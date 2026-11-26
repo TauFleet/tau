@@ -16,4 +16,4 @@ export {
   kindAt,
   readContents,
 } from './content.js';
-export {deliver, mergeOutputs, removeAll} from './deliver.js';
+export {deliver, putOutputs, removeAll} from './deliver.js';

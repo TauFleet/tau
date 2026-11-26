@@ -16,7 +16,7 @@ import path from 'node:path';
 import {after, test} from 'node:test';
 import type {CallFile, Output} from '../core/model.js';
 import {readContents} from './content.js';
-import {deliver, mergeOutputs} from './deliver.js';
+import {deliver, putOutputs} from './deliver.js';
 
 const tmp = mkdtempSync(path.join(os.tmpdir(), 'tau-deliver-'));
 after(() => rmSync(tmp, {recursive: true, force: true}));
@@ -64,7 +64,7 @@ function deliverFrom(
   return deliver({ok: true, text: '', outputs}, contents, {files, targets});
 }
 
-test("a directory given back merges into the caller's, entry by entry, and anything else replaces what is there", async () => {
+test("what is given back replaces what is at the caller's path whole, a directory and all it holds included", async () => {
   const caller = write('home4', {
     'site/kept.md': 'kept\n',
     'site/index.md': 'old\n',
@@ -90,7 +90,6 @@ test("a directory given back merges into the caller's, entry by entry, and anyth
   assert.equal(report.ok, true);
   assert.deepEqual(readdirSync(path.join(caller, 'site')).sort(), [
     'index.md',
-    'kept.md',
     'link.md',
     'new',
     'old',
@@ -103,7 +102,7 @@ test("a directory given back merges into the caller's, entry by entry, and anyth
     readFileSync(path.join(caller, 'site', 'old'), 'utf8'),
     'a file now\n',
   );
-  // The caller's link was replaced, not followed.
+  // The caller's link was removed, not followed.
   assert.ok(lstatSync(path.join(caller, 'site', 'link.md')).isFile());
   assert.equal(
     readFileSync(path.join(caller, 'outside.md'), 'utf8'),
@@ -130,22 +129,19 @@ test("a target's symlink is followed, an inner target is put last, and an output
     a: 'from the inner file\n',
     'pages/a.md': 'from the outer file\n',
   });
-  await mergeOutputs(
+  await putOutputs(
     {a: path.join(staged, 'a'), pages: path.join(staged, 'pages')},
     {a: path.join(caller, 'pages', 'a.md'), pages: path.join(caller, 'pages')},
   );
   assert.equal(readlinkSync(path.join(caller, 'pages')), 'real');
-  assert.deepEqual(readdirSync(path.join(caller, 'real')).sort(), [
-    'a.md',
-    'kept.md',
-  ]);
+  assert.deepEqual(readdirSync(path.join(caller, 'real')), ['a.md']);
   assert.equal(
     readFileSync(path.join(caller, 'real', 'a.md'), 'utf8'),
     'from the inner file\n',
   );
 
   await assert.rejects(
-    mergeOutputs(
+    putOutputs(
       {a: path.join(staged, 'a'), pages: path.join(staged, 'pages')},
       {a: path.join(caller, 'b.md')},
     ),
@@ -161,7 +157,7 @@ test('what does not fit the run, or breaks the protocol, is a run that failed, a
     report: path.join(caller, 'report.md'),
   };
   const files: Record<string, CallFile> = {
-    site: {mode: 'inout', kind: 'dir', base: 'site'},
+    site: {mode: 'replace', kind: 'dir', base: 'site'},
     report: {mode: 'out', kind: 'file', base: 'report.md'},
   };
   const staged = write('staged6', {

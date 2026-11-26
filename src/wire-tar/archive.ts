@@ -54,8 +54,8 @@ const CALL = 'call.json';
 const RESULT = 'result.json';
 
 /**
- * A job's archive: its envelope, then the tau, then each `in` and `inout` file,
- * read from the caller's paths as it is read.
+ * A job's archive: its envelope, then the tau, then each `in` and `replace`
+ * file, read from the caller's paths as it is read.
  */
 export function packCall(job: Job): AsyncGenerator<Uint8Array> {
   return encodeCall(job.envelope, jobContents(job));
@@ -66,7 +66,7 @@ export function packCall(job: Job): AsyncGenerator<Uint8Array> {
  * first, at `layout.tau`, which is not there yet; then `layout.place` is given
  * the envelope, and may refuse the call, before any file's content is read, or
  * give each file's place, absolute and not there yet, where each `in` and
- * `inout` file's content then goes, the directories it lies in made, as they
+ * `replace` file's content then goes, the directories it lies in made, as they
  * are for each `out` file's. Throws {@link ArchiveError} for an archive that
  * breaks the spec.
  * @returns the envelope.
@@ -384,7 +384,7 @@ async function* contentsOf(
 
 /**
  * `call.json`: an envelope; the tau's content always comes, and each `in` and
- * `inout` file's.
+ * `replace` file's.
  */
 function callContents(json: unknown): {
   value: Envelope;

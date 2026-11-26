@@ -7,9 +7,9 @@
 
 /**
  * What the agent does with a file (docs/spec/calls.md): `in`, reads it; `out`,
- * leaves something there; `inout`, changes it in place.
+ * leaves something there; `replace`, changes it in place.
  */
-export type Mode = 'in' | 'out' | 'inout';
+export type Mode = 'in' | 'out' | 'replace';
 
 /** What a file is: a file, or a directory. */
 export type Kind = 'file' | 'dir';
@@ -53,7 +53,7 @@ export interface CallFile {
 /**
  * A call, checked against its tau, without the caller's paths: what the client
  * sends the backend (docs/spec/protocol.md). In an envelope that is sent, each
- * `in` and `inout` file has the kind of its content.
+ * `in` and `replace` file has the kind of its content.
  */
 export interface Envelope {
   /**
@@ -83,7 +83,7 @@ export interface Outcome {
   readonly failure?: string;
 }
 
-/** What a run left at an `out` or `inout` file. */
+/** What a run left at an `out` or `replace` file. */
 export interface Output {
   readonly kind: Kind;
 }
@@ -92,7 +92,7 @@ export interface Output {
  * How a run ended, and what it gives back: what the backend sends the client.
  */
 export interface Report extends Outcome {
-  /** By the name of each `out` and `inout` file it gives back. */
+  /** By the name of each `out` and `replace` file it gives back. */
   readonly outputs: {readonly [name: string]: Output};
 }
 
@@ -135,7 +135,7 @@ export interface Trace {
  */
 export interface Job {
   /**
-   * The call, without the caller's paths, each `in` and `inout` file with the
+   * The call, without the caller's paths, each `in` and `replace` file with the
    * kind of what is at its path.
    */
   readonly envelope: Envelope;
@@ -147,8 +147,8 @@ export interface Job {
    */
   readonly exclude: readonly string[];
   /**
-   * The caller's path of each `in` and `inout` file, absolute, by its name, or,
-   * for an `in`, its paths.
+   * The caller's path of each `in` and `replace` file, absolute, by its name,
+   * or, for an `in`, its paths.
    */
   readonly inputs: {readonly [name: string]: string | readonly string[]};
 }
@@ -160,7 +160,7 @@ export interface Delivery {
   /** The envelope's files, which the report is checked against. */
   readonly files: {readonly [name: string]: CallFile};
   /**
-   * The caller's path of each `out` and `inout` file, absolute, by its name.
+   * The caller's path of each `out` and `replace` file, absolute, by its name.
    */
   readonly targets: {readonly [name: string]: string};
 }
@@ -189,6 +189,6 @@ export const NAME: RegExp = /^[A-Za-z_][A-Za-z0-9_]*$/u;
  */
 export const SELF = 'self';
 /** Every mode a file may have. */
-export const MODES: readonly Mode[] = ['in', 'out', 'inout'];
+export const MODES: readonly Mode[] = ['in', 'out', 'replace'];
 /** Every kind a file may be. */
 export const KINDS: readonly Kind[] = ['file', 'dir'];

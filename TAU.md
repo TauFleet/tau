@@ -14,7 +14,7 @@ anything, `tau.json`, which declares what:
   "description": "Plan a trip for a group, and write its itinerary.",
   "files": {
     "wishes": { "kind": "file", "mode": "in", "description": "What the group likes and avoids." },
-    "trip": { "kind": "dir", "mode": "inout", "description": "The trip's bookings." },
+    "trip": { "kind": "dir", "mode": "replace", "description": "The trip's bookings." },
     "itinerary": { "kind": "file", "mode": "out", "description": "The plan, day by day." }
   },
   "args": {
@@ -29,7 +29,7 @@ anything, `tau.json`, which declares what:
 ```
 
 - **Files** are the caller's files and directories the agent works with, each by name, with its
-  `mode`: `in`, the agent reads it; `out`, it leaves one there; `inout`, it changes it. Its `kind`
+  `mode`: `in`, the agent reads it; `out`, it leaves one there; `replace`, it starts from it and leaves what replaces it. Its `kind`
   is `file` or `dir`, or, without one, either.
 - **Args** are JSON that fits `args`, a JSON Schema (draft 2020-12) of an object.
 
@@ -63,13 +63,13 @@ A **call** gives a path of the caller's for each file, and the args:
 
 - **It succeeds** if the agent finishes on its own, neither stopped nor failing, or the TAU's init
   does the run in its place (TAU_DEV.md), and leaves a file or a directory, as declared, at each
-  `out` and `inout` file's place. The caller's paths then hold what it left: a file replaces what is
-  there, and a directory merges into one there, so what the agent removed from it may stay.
+  `out` and `replace` file's place. The caller's paths then hold what it left, which replaces what was
+  there whole: what the agent removed from a directory is gone there too.
 - **The caller gets** whether it succeeded, why if not, and the agent's final text, or init's.
   Success says the agent finished, not that it did well: a TAU that must say so does it in its
   outputs or its text. Beside them, the run has a **trace**, what its agent did, as its runtime
   records it, for a person looking into the run: nothing may rely on what it holds.
-- **Its effects** are its final text, its `out` and `inout` files, and what it did through what its
+- **Its effects** are its final text, its `out` and `replace` files, and what it did through what its
   runtime gives it, such as a command that reaches a service, which takes effect when done, and
   stays if the run fails. What the agent writes anywhere else is scratch. The agent learns of the
   caller only what the call gives it, and cannot ask the caller anything.

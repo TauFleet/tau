@@ -174,6 +174,11 @@ function fileNames(
   ];
 }
 
+/** A mode with its article, as in "an `in`". */
+function aMode(mode: Mode): string {
+  return `${mode === 'replace' ? 'a' : 'an'} \`${mode}\``;
+}
+
 /**
  * Why a file of `mode` and `kind`, if given, does not fit what tau.json
  * declares, if it declares it.
@@ -185,7 +190,7 @@ function fitProblem(
 ): string | undefined {
   if (declared === undefined) return undefined;
   if (mode !== declared.mode) {
-    return `is an \`${mode}\` in the call, and an \`${declared.mode}\` in the tau`;
+    return `is ${aMode(mode)} in the call, and ${aMode(declared.mode)} in the tau`;
   }
   if (
     declared.kind !== undefined &&

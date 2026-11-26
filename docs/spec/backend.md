@@ -12,7 +12,7 @@ const sdk = createBackendSdk();
 // … the tau that came with the call is at `${work}/tau` …
 const admitted = sdk.admit(envelope, `${work}/tau`);            // or refuse, before any file comes
 const places = placesUnder(`${work}/files`, admitted.envelope);
-// … each `in` and `inout` file's content goes to its place, as it comes …
+// … each `in` and `replace` file's content goes to its place, as it comes …
 const placed = admitted.place(places);
 const rendered = placed.render();        // prompt, args, init, context, skills
 // … run init, and decide by initDecision(code); run the agent on rendered.prompt …
@@ -26,7 +26,7 @@ const { report, sources } = placed.collect({ ok, text, failure });   // send the
   placeholders (see [Calls](calls.md)). It throws when the call cannot run as declared, before the
   backend need take any file.
 - **Place the files.** The backend chooses each file's place, absolute and ending in its file's base
-  name (`placesUnder(dir, envelope)` gives `<dir>/<name>/<base>`), puts each `in` and `inout`
+  name (`placesUnder(dir, envelope)` gives `<dir>/<name>/<base>`), puts each `in` and `replace`
   file's content there, and makes the directory of each `out` file's place. `admitted.place(places)`
   checks that it did, each content of its kind and holding what a path may (see [Paths](paths.md)),
   and throws, listing every problem, when it did not.
@@ -40,7 +40,7 @@ const { report, sources } = placed.collect({ ok, text, failure });   // send the
   `run` or `fallback`, which an ending without a code, such as by a signal, is too.
 - **Collect.** `placed.collect(outcome)` gives the run's `report`, and the place of each output it
   gives back, its `sources`, for the backend to send: if the agent ended well, or init skipped it,
-  what it left at each `out` and `inout` file's place, checked as [Paths](paths.md) asks; if that
+  what it left at each `out` and `replace` file's place, checked as [Paths](paths.md) asks; if that
   does not fit, or the run failed, a run that failed, giving back nothing. It may be collected
   again as the run goes on, each time giving the latest, for a client that asks for its result
   again (see [Protocol](protocol.md#a-runs-life)).

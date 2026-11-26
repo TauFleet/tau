@@ -22,7 +22,7 @@ taus included.
 How it exits says what comes next, each code with a name of its own:
 - **0, `TAU_SKIP`**: the agent does not run. The run succeeds as if the agent returned normally,
   with init's stdout as its final text (see [Results](results.md)): init leaves what each `out`
-  and `inout` file needs.
+  and `replace` file needs.
 - **100, `TAU_RUN`**: the agent runs on the prompt, as it would without init.
 - **101, `TAU_FALLBACK`**, or any other ending, such as another code or a signal: init failed, and
   the agent runs on the prompt, which the runtime tells that init failed, with what init wrote to

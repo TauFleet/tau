@@ -17,7 +17,7 @@ the agent with the **backend SDK**, and puts what comes back at the caller's pat
 | `src/core` | `@sleepymug/tau/core` | The format and the semantics: a tau, a call, its paths, placeholders, envelopes, jobs, deliveries, reports |
 | `src/client` | `@sleepymug/tau` | The client SDK: `createClient`, the `WireAdaptor` it takes, run stores ([client.md](docs/spec/client.md)) |
 | `src/backend` | `@sleepymug/tau/backend` | The backend SDK: `admit`, `place`, `render`, `collect` ([backend.md](docs/spec/backend.md)) |
-| `src/transfer` | `@sleepymug/tau/transfer` | Helpers for moving files: contents, checked as they come, and outputs merged at their targets |
+| `src/transfer` | `@sleepymug/tau/transfer` | Helpers for moving files: contents, checked as they come, and outputs put at their targets |
 | `src/wire-tar` | `@sleepymug/tau/wire-tar` | Calls and results as tar archives ([serialization.md](docs/spec/serialization.md)) |
 | `src/adaptors` | `@sleepymug/tau/adaptors` | The dummy adaptor, a loopback to a backend in the same process |
 | `src/rpc` | `@sleepymug/tau/rpc` | The rpc adaptor, runs on a backend that serves `tau.v1.Runs` over Connect, the fleet adaptor, the rpc adaptor to fleet's tau service, and the routes for such a backend ([rpc.md](docs/spec/rpc.md)) |

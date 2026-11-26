@@ -3,7 +3,7 @@
 How a wire adaptor carries a run to its backend, and back, is its own (see
 [Protocol](protocol.md)). This is one way, which `@sleepymug/tau/wire-tar` writes and reads, and
 the dummy adaptor uses: a **call**, its envelope, the tau and the content of the files the agent
-reads, and a **result**, its report and the content the agent left at its `out` and `inout` files,
+reads, and a **result**, its report and the content the agent left at its `out` and `replace` files,
 each as a tar archive. Each stands alone: a result is read without its call. A call always carries
 the tau it runs; a result never does.
 
@@ -46,7 +46,7 @@ Compressing the archive, as a whole, is up to whatever carries it.
 {
   "files": {
     "notes":  { "mode": "in",    "kind": "file", "base": "notes.txt" },
-    "site":   { "mode": "inout", "kind": "dir",  "base": "site" },
+    "site":   { "mode": "replace", "kind": "dir",  "base": "site" },
     "counts": { "mode": "out",                   "base": "counts.txt" }
   },
   "args": { "top": 10 }
@@ -57,10 +57,10 @@ Compressing the archive, as a whole, is up to whatever carries it.
   the caller's: its `mode`, as the tau declares it, or the call gives it for an extra file; its
   `base`, the base name of its path, or, for an `in` file given a list of paths, its name, which
   its place keeps (see [Running](running.md)): not empty, not `.` or `..`, with no `/` and no NUL;
-  and its `kind`, `file` or `dir`: for an `in` or an `inout`, what its content is, so that a call
+  and its `kind`, `file` or `dir`: for an `in` or a `replace`, what its content is, so that a call
   that does not fit the tau can be refused before its content is read; for an `out`, optional,
   what the agent leaves there, as the tau or the call says. An `in` file given a list of paths is
-  a `dir`, holding what is at each path under its base name. Each `in` and `inout` file has its
+  a `dir`, holding what is at each path under its base name. Each `in` and `replace` file has its
   content in the archive, at `files/<name>`; an `out` has none, since what its place holds at
   first is not specified.
 - `args` are the call's args, as the caller gave them, their placeholders not yet expanded.
@@ -86,7 +86,7 @@ files/site/logo.png -> assets/logo.png
 ## Results
 
 `result.json` holds how the run ended, as [Results](results.md) defines it, and what it left at
-each `out` and `inout` file, and no other key:
+each `out` and `replace` file, and no other key:
 
 ```json
 {
@@ -101,9 +101,9 @@ each `out` and `inout` file, and no other key:
 
 - `ok` says whether the run succeeded; `text` is the agent's final text, empty when it gave none;
   `failure` says why the run failed, and is there only when it did.
-- `outputs` has what the agent left at the place of each `out` and `inout` file, by the file's
+- `outputs` has what the agent left at the place of each `out` and `replace` file, by the file's
   name: its `kind`, `file` or `dir`, and its content, at `files/<name>`.
-- When the run succeeded, there is an output for every `out` and `inout` file of the call, of the
+- When the run succeeded, there is an output for every `out` and `replace` file of the call, of the
   kind [Paths](paths.md) asks. When it failed, there are outputs for any of them, or none, since
   what a failed run leaves is not specified.
 
@@ -120,9 +120,8 @@ files/counts
 ```
 
 A result says what to put where by the files' names, never by the caller's paths, which no archive
-holds. A caller that keeps the path of each of its `out` and `inout` files puts each output at its
-file's path, as [Results](results.md) says: a directory merging into a directory already there,
-anything else replacing what is there.
+holds. A caller that keeps the path of each of its `out` and `replace` files puts each output at its
+file's path, as [Results](results.md) says, replacing what is there.
 
 ## Open
 

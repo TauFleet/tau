@@ -168,7 +168,7 @@ async function* walk(
 /**
  * A job's contents: the tau's, but its `.tau/` and what its `exclude` leaves
  * out, which no client carries (docs/spec/directory.md), then each `in` and
- * `inout` file's, in the envelope's order, each read as it is read.
+ * `replace` file's, in the envelope's order, each read as it is read.
  */
 export function jobContents(job: Job): AsyncGenerator<Content> {
   const files = Object.keys(job.envelope.files).filter(name =>

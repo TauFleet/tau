@@ -11,7 +11,7 @@ The names tau gives things, what each means, and the names it no longer uses. [T
 | **prompt** | `PROMPT.md`, what the agent is asked, with its placeholders. |
 | **metadata** | `tau.json`: the tau's description, files, args, its init, what it excludes, and what it asks of backends. |
 | **file** | A file or a directory of the caller's that the tau takes, by its **name**, which `files` in `tau.json` declares, with its mode, its kind and a description, as what the prompt and init need. A file of kind `dir` is a directory: file as Unix means it. Files do not nest. |
-| **mode** | What the agent does with a file: `in`, reads it; `out`, leaves something there; `inout`, changes it in place. |
+| **mode** | What the agent does with a file: `in`, reads it; `out`, leaves something there; `replace`, starts from what is there and leaves what replaces it. |
 | **kind** | What a file is: `file` or `dir`; a file declared without one may be either. |
 | **args** | The JSON a run takes beside its files: an object, nesting to any depth. **An arg** is one of its properties. |
 | **schema** | `args` in `tau.json`: a JSON Schema (draft 2020-12) that a call's args fit. |
@@ -45,8 +45,8 @@ The names tau gives things, what each means, and the names it no longer uses. [T
 | **isolated**, **unisolated** | A runtime that keeps the agent to its files and what it gives it, or one that runs it with the caller's access. |
 | **result** | How a run ended: whether it succeeded, its final text, and why it failed, if it did; numbered, from 1, a later one the next number. |
 | **trace** | What a run's agent did, so far, in a format its backend names, for a person looking into the run: no result, and nothing relies on it. |
-| **outputs** | What a run leaves at its `out` and `inout` files' places, which the caller's paths hold once it succeeds. |
-| **targets** | The caller's paths of a run's `out` and `inout` files, by name, where its outputs go. |
+| **outputs** | What a run leaves at its `out` and `replace` files' places, which the caller's paths hold once it succeeds. |
+| **targets** | The caller's paths of a run's `out` and `replace` files, by name, where its outputs go. |
 | **archive** | A call or a result as a tar file, one way to carry it: its JSON, then the tau, and each file's content under its name. |
 
 ## The runtime
@@ -79,6 +79,7 @@ The names tau gives things, what each means, and the names it no longer uses. [T
 |---|---|
 | parameter, `params` | A file, or an arg. |
 | value, values | A file's path, or the args. |
+| `inout`, a mode whose directory merged into the caller's | `replace`, whose output replaces what is at the path whole, as every output does. |
 | handle, `{"$in": path}`, `{"$out": path}`, `{"$inout": path}` | A file: the call gives its path, and `tau.json` its mode. |
 | type, `text`, `list`, `record`, `of`, `fields` | A file's kind and mode, or the schema: JSON Schema's `string`, `array` and `object`. |
 | `path`, as a kind | A file declared without a kind. |

@@ -128,11 +128,11 @@ test('a call that cannot run as declared is refused before any file is taken', (
     {
       files: {
         ...ENVELOPE.files,
-        total: {mode: 'inout', kind: 'file', base: 'total.txt'},
+        total: {mode: 'replace', kind: 'file', base: 'total.txt'},
       },
       args: {},
     },
-    /total: is an `inout` in the call, and an `out` in the tau/u,
+    /total: is a `replace` in the call, and an `out` in the tau/u,
   );
 });
 

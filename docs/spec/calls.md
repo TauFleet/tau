@@ -3,7 +3,7 @@
 A run takes a **call**: a path for each of the tau's files, and for any other the caller gives the
 agent, and the args (see
 [Metadata](metadata.md)). It gives back the agent's final text and, if it succeeds, what the agent
-left at its `out` and `inout` files (see [Results](results.md)).
+left at its `out` and `replace` files (see [Results](results.md)).
 
 ## Syntax
 
@@ -19,7 +19,7 @@ paths := path | [path, …]
   **path** is the caller's, not empty: relative to the caller's working directory, or absolute.
   An `in` file whose kind is not `file` may be given a list of paths instead, whose base names
   differ: the agent sees one directory, holding what is at each path under its base name.
-- An extra file is given as an object, with its `mode`, `in`, `out` or `inout`, its `path` or
+- An extra file is given as an object, with its `mode`, `in`, `out` or `replace`, its `path` or
   paths, and, optionally, its `kind`, `file` or `dir`; without one, it may be either. A declared
   file may be given so too, its `mode` the one `tau.json` declares, and its `kind`, if given, the
   declared one, or either when the tau declares none.
@@ -48,13 +48,14 @@ does with it:
 - `in`: the agent reads what is at the path when the run starts.
 - `out`: the agent leaves at the file's place what goes at the path. What the place holds at
   first, nothing or what is at the path, is not specified, so the agent makes what it leaves.
-- `inout`: the agent changes in place what is at the path when the run starts.
+- `replace`: the agent starts from what is at the path when the run starts, and what it leaves at
+  the file's place replaces it whole.
 
 A runtime gives the agent either the caller's own file or directory, or a copy, which it puts at
 the path once the run succeeds (see [Results](results.md)). Both are allowed, so a tau relies on
 nothing that sets them apart:
 - whether what the caller does at a path after the run starts reaches the agent;
-- whether what the agent does at an `out` or `inout` file's place reaches the path as it does it,
+- whether what the agent does at an `out` or `replace` file's place reaches the path as it does it,
   or once the run succeeds, and so what a run that fails leaves there;
 - what writing at an `in` file's place does to the path: the agent does not write one.
 
@@ -63,7 +64,7 @@ The files `tau.json` declares are what the prompt and init need, and they name t
 the args, which name it with a placeholder, and through the run's context (see
 [The run context](context.md)), and the runtime places and puts it as any other.
 
-The paths of the `out` and `inout` files are every path of the caller's the run may change: a run
+The paths of the `out` and `replace` files are every path of the caller's the run may change: a run
 writes nowhere its caller has not given it as such a file, and a runtime can list them all, from
 the call and the tau, before the run starts. Anything else a run changes, it changes through what
 the runtime gives it (see [Running](running.md)).
@@ -97,7 +98,7 @@ files, here the tau to run, `inner`, and the call's files, to a tau whose schema
   "files": {
     "inner": { "mode": "in", "kind": "dir", "path": "plan-trip" },
     "wishes": { "mode": "in", "path": "wishes.md" },
-    "trip": { "mode": "inout", "path": "portugal" }
+    "trip": { "mode": "replace", "path": "portugal" }
   },
   "args": {
     "tau": "${inner}",
@@ -117,5 +118,5 @@ own places: it gives each run a copy of `trip` of its own, and leaves the best a
 
 ## Open
 
-- Whether a tau may name a file as the agent's working directory, such as the `inout` project of a
+- Whether a tau may name a file as the agent's working directory, such as the `replace` project of a
   coding agent.

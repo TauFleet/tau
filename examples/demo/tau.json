@@ -2,7 +2,7 @@
   "description": "Add notes to the pages of a site, and report what changed.",
   "files": {
     "notes": { "kind": "file", "mode": "in", "description": "What to add." },
-    "site": { "kind": "dir", "mode": "inout", "description": "The pages to edit." },
+    "site": { "kind": "dir", "mode": "replace", "description": "The pages to edit." },
     "report": { "kind": "file", "mode": "out", "description": "What changed." }
   },
   "args": {

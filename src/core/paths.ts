@@ -24,10 +24,11 @@ export function kindAt(file: string): Kind {
 
 /**
  * Before a run, on the client: whether the caller's paths fit the call. Each
- * `in` and `inout` path is a file or a directory as its kind says, and each of
- * a list's either, and holds what a path may (see `valueProblems`); each `out`
- * path lies in a directory that exists, and is not there yet, or is of its
- * kind, symlinks followed. Paths may overlap. Throws, listing every problem.
+ * `in` and `replace` path is a file or a directory as its kind says, and each
+ * of a list's either, and holds what a path may (see `valueProblems`); each
+ * `out` path lies in a directory that exists, and is not there yet, or is
+ * of its kind, symlinks followed. Paths may overlap. Throws, listing every
+ * problem.
  */
 export function checkInputs(call: ResolvedCall): void {
   const problems: string[] = [];
@@ -71,7 +72,7 @@ export function checkInputs(call: ResolvedCall): void {
 /**
  * Before a run, on the backend: whether `places`, where the backend placed each
  * file of `call`, fit it. Each place is absolute and ends in its file's base
- * name; each `in` and `inout` place holds what its path did, a file or a
+ * name; each `in` and `replace` place holds what its path did, a file or a
  * directory as its kind says, which holds what a path may (see
  * `valueProblems`); and each `out` place lies in a directory that exists.
  * Throws, listing every problem.
@@ -115,7 +116,7 @@ export function checkPlaced(
 
 /**
  * When the run ends, on the backend, if the agent returned normally: whether it
- * left what the call asks. What is at each `out` and `inout` file's place, in
+ * left what the call asks. What is at each `out` and `replace` file's place, in
  * `places`, is a file or a directory as its kind says, and holds what a path
  * may (see `valueProblems`). Throws, listing every problem.
  */
@@ -143,9 +144,9 @@ export function checkOutputs(
 }
 
 /**
- * Why `file`, an `in` or `inout` file's path, or what the agent left at an
- * `out` or `inout` one's place, is not of `kind`, either when undefined: it is
- * not a symlink, and each symlink in a directory is relative, and leads,
+ * Why `file`, an `in` or `replace` file's path, or what the agent left at an
+ * `out` or `replace` one's place, is not of `kind`, either when undefined: it
+ * is not a symlink, and each symlink in a directory is relative, and leads,
  * through any further symlinks, all relative, to something that exists in it.
  */
 function valueProblems(file: string, kind: Kind | undefined): string[] {

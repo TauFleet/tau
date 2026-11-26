@@ -20,7 +20,7 @@ import {isObject, refuseKeys} from './util.js';
 
 /**
  * `json` as an envelope that is sent: `files`, each by a file's name, with its
- * `mode`, its `base`, and its `kind`, which an `in` and an `inout` have, the
+ * `mode`, its `base`, and its `kind`, which an `in` and a `replace` have, the
  * kind of their content; and `args`, an object. Throws TypeError for the first
  * problem.
  */
@@ -40,7 +40,7 @@ export function readEnvelope(json: unknown): Envelope {
       typeof mode !== 'string' ||
       !(MODES as readonly string[]).includes(mode)
     ) {
-      throw new TypeError(`${at}: \`mode\` is "in", "out" or "inout"`);
+      throw new TypeError(`${at}: \`mode\` is "in", "out" or "replace"`);
     }
     checkBase(base, at);
     // An `out` has no content, so its kind is what the agent must leave, if the
@@ -119,7 +119,7 @@ export function readTrace(json: unknown): Trace {
 }
 
 /**
- * Whether a report fits the run of `files`: each output an `out` or `inout`
+ * Whether a report fits the run of `files`: each output an `out` or `replace`
  * file's, of the kind it is, if it has one; and if the run succeeded, every
  * such file has one. Throws, listing every problem.
  */
@@ -134,7 +134,7 @@ export function checkReport(
   for (const [name, {kind}] of Object.entries(report.outputs)) {
     const file = given.get(name);
     if (file === undefined) {
-      problems.push(`${name}: is no \`out\` or \`inout\` file of the run`);
+      problems.push(`${name}: is no \`out\` or \`replace\` file of the run`);
       continue;
     }
     if (file.kind !== undefined && kind !== file.kind) {
@@ -160,7 +160,7 @@ export function checkReport(
 }
 
 /**
- * The kind of what each `in` and `inout` file of an envelope holds, by its
+ * The kind of what each `in` and `replace` file of an envelope holds, by its
  * name.
  */
 export function inputKinds(envelope: Envelope): Map<string, Kind> {

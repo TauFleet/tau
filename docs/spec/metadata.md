@@ -7,7 +7,7 @@ its directory does not go with a call, and what it asks of particular backends. 
 {
   "description": "Replace text in every file of a directory, and report what changed.",
   "files": {
-    "site": { "kind": "dir", "mode": "inout", "description": "The files to edit." },
+    "site": { "kind": "dir", "mode": "replace", "description": "The files to edit." },
     "rules": { "kind": "file", "mode": "in", "description": "How to edit." },
     "report": { "kind": "file", "mode": "out", "description": "What changed." }
   },
@@ -60,7 +60,7 @@ Files and the args the schema declares are named as a run's scope has it (see
 ## Files
 
 A file is an object with these keys, and no other:
-- `mode`: what the agent does with it, `in`, `out` or `inout` (see [Calls](calls.md)).
+- `mode`: what the agent does with it, `in`, `out` or `replace` (see [Calls](calls.md)).
 - `kind`: optional, `file` or `dir`, what it is; without it, it may be either.
 - `description`: what it is, a string that is not blank.
 

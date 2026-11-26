@@ -52,7 +52,7 @@ const TAU = write('tau', {
     'Edit ${site} by ${rules}, in a ${tone} tone, with ${extras}; report to ${report}, and write ${pages}.\n',
   'tau.json': JSON.stringify({
     files: {
-      site: {kind: 'dir', mode: 'inout', description: 'The site.'},
+      site: {kind: 'dir', mode: 'replace', description: 'The site.'},
       rules: {kind: 'file', mode: 'in', description: 'How.'},
       report: {kind: 'file', mode: 'out', description: 'What changed.'},
       pages: {kind: 'dir', mode: 'out', description: 'New pages.'},
@@ -144,7 +144,7 @@ test("a run goes from the caller's paths, through a wire adaptor, to a backend, 
   assert.deepEqual(job.exclude, ['tests']);
   assert.deepEqual(job.envelope, {
     files: {
-      site: {mode: 'inout', base: 'site', kind: 'dir'},
+      site: {mode: 'replace', base: 'site', kind: 'dir'},
       rules: {mode: 'in', base: 'style.md', kind: 'file'},
       report: {mode: 'out', kind: 'file', base: 'report.md'},
       pages: {mode: 'out', kind: 'dir', base: 'pages'},
@@ -449,7 +449,7 @@ test('finishing again gives the latest result, and waiting is finishing, then re
   // The adaptor is told where each output goes, and what the run's files are.
   assert.deepEqual(adaptor.deliveries[0], {
     files: {
-      site: {mode: 'inout', base: 'site', kind: 'dir'},
+      site: {mode: 'replace', base: 'site', kind: 'dir'},
       rules: {mode: 'in', base: 'style.md', kind: 'file'},
       report: {mode: 'out', kind: 'file', base: 'report.md'},
       pages: {mode: 'out', kind: 'dir', base: 'pages'},

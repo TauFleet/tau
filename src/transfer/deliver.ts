@@ -28,8 +28,8 @@ class Unfit extends Error {}
  * Put what a backend gave back at the caller's paths: `json`, its report, as it
  * came, and `contents`, the content of each output, as they come. The report is
  * checked, as a report and against `delivery.files`, and each content whole,
- * before anything is put; then each output is merged at its target (see {@link
- * mergeOutputs}).
+ * before anything is put; then each output is put at its target (see {@link
+ * putOutputs}).
  * @returns the report; or, when what came breaks the protocol or does not fit
  *     the run, a run that failed, with why, which puts nothing.
  */
@@ -84,7 +84,7 @@ export async function deliver(
         outputs: {},
       };
     }
-    await mergeOutputs(staged, delivery.targets);
+    await putOutputs(staged, delivery.targets);
   } finally {
     await removeAll(scratch);
   }
@@ -93,14 +93,13 @@ export async function deliver(
 
 /**
  * Put each output, `staged` at a path of its own, by its file's name, at its
- * target: a directory merges into a directory there, each of its entries put
- * the same way, and anything else replaces what is there, as a copy that keeps
- * modes and symlinks; a target's symlinks are followed, and targets that lie in
- * one another are put outer first. What is staged is not checked here; see
- * `checkOutputs`, of the core, for that.
+ * target, replacing whatever is there, a directory and all it holds included,
+ * with a copy that keeps modes and symlinks; a target's symlinks are followed,
+ * and targets that lie in one another are put outer first. What is staged is
+ * not checked here; see `checkOutputs`, of the core, for that.
  * @throws for an output with no target, before anything is put.
  */
-export async function mergeOutputs(
+export async function putOutputs(
   staged: {readonly [name: string]: string},
   targets: {readonly [name: string]: string},
 ): Promise<void> {
@@ -120,15 +119,6 @@ function depth(file: string): number {
 }
 
 async function put(from: string, to: string): Promise<void> {
-  if (
-    (await lstat(from)).isDirectory() &&
-    (await lstat(to).catch(() => undefined))?.isDirectory() === true
-  ) {
-    for (const name of await readdir(from)) {
-      await put(path.join(from, name), path.join(to, name));
-    }
-    return;
-  }
   await rm(to, {recursive: true, force: true});
   await cp(from, to, {recursive: true, verbatimSymlinks: true});
 }

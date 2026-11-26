@@ -44,7 +44,7 @@ const REPLACE = {
   description:
     'Replace text in every file of a directory, and report what changed.',
   files: {
-    site: {kind: 'dir', mode: 'inout', description: 'The files to edit.'},
+    site: {kind: 'dir', mode: 'replace', description: 'The files to edit.'},
     rules: {kind: 'file', mode: 'in', description: 'How to edit.'},
     report: {kind: 'file', mode: 'out', description: 'What changed.'},
     guides: {mode: 'in', description: 'Guides to follow.'},
@@ -112,7 +112,7 @@ test("a call is resolved against the caller's folder, and expanded with where th
   const resolved = tau.resolve(CALL, cwd);
   assert.deepEqual(resolved, {
     files: {
-      site: {mode: 'inout', kind: 'dir', base: 'site'},
+      site: {mode: 'replace', kind: 'dir', base: 'site'},
       rules: {mode: 'in', kind: 'file', base: 'style.md'},
       report: {mode: 'out', kind: 'file', base: 'report.md'},
       guides: {mode: 'in', base: 'house'},
@@ -301,7 +301,7 @@ test('an `in` given a list of paths is a directory holding each under its base n
 
 test("an arg's placeholders name files, the tau's own directory and args, at any depth, each expanding to its value's expansion, and `$`s before a `{` lose one", () => {
   const tau = tauOf('argsplaceholders', {
-    files: {site: {kind: 'dir', mode: 'inout', description: 'The site.'}},
+    files: {site: {kind: 'dir', mode: 'replace', description: 'The site.'}},
     args: {type: 'object', properties: {later: {type: 'string'}}},
   });
   const args = {
@@ -381,7 +381,7 @@ test("an arg's placeholders name files, the tau's own directory and args, at any
       return true;
     },
   );
-  const site = {mode: 'inout', kind: 'dir', base: 's'} as const;
+  const site = {mode: 'replace', kind: 'dir', base: 's'} as const;
   assert.throws(
     () => tau.check({files: {site}, args: {loop: '${loop}'}}),
     /args\.loop: names itself/,
@@ -397,7 +397,7 @@ test('a call may give extra files, each with its mode, which the args name, and 
   const tau = tauOf(
     'extras',
     {
-      files: {site: {kind: 'dir', mode: 'inout', description: 'The site.'}},
+      files: {site: {kind: 'dir', mode: 'replace', description: 'The site.'}},
       args: {type: 'object', properties: {call: {type: 'object'}}},
     },
     'Edit ${site}, then make ${call}.',
@@ -405,7 +405,7 @@ test('a call may give extra files, each with its mode, which the args name, and 
   const call = {
     files: {
       notes: {mode: 'in', path: 'notes.md'},
-      site: {mode: 'inout', path: 's', kind: 'dir'},
+      site: {mode: 'replace', path: 's', kind: 'dir'},
       drafts: {mode: 'in', path: ['a.md', 'b.md']},
       best: {mode: 'out', kind: 'file', path: 'out/best.md'},
     },
@@ -419,7 +419,7 @@ test('a call may give extra files, each with its mode, which the args name, and 
   const resolved = tau.resolve(call, cwd);
   // Declared files first, in tau.json's order, then extra files, in the call's.
   assert.deepEqual(resolved.files, {
-    site: {mode: 'inout', kind: 'dir', base: 's'},
+    site: {mode: 'replace', kind: 'dir', base: 's'},
     notes: {mode: 'in', base: 'notes.md'},
     drafts: {mode: 'in', kind: 'dir', base: 'drafts'},
     best: {mode: 'out', kind: 'file', base: 'best.md'},
@@ -471,7 +471,7 @@ test('a call may give extra files, each with its mode, which the args name, and 
         "  self: names the tau's own directory, which no file does",
         "  no-name: is not a file's name, which matches ^[A-Za-z_][A-Za-z0-9_]*$",
         "  taken: is an arg's name, which no file has",
-        '  site: is an `in` in the call, and an `inout` in the tau',
+        '  site: is an `in` in the call, and a `replace` in the tau',
         '  x: is no file the tau declares, so the call gives its mode, as {"mode": "in", "path": "x.md"}',
         '  y: {"path":"y.md"} is neither a path, a list of paths, nor a file with its mode, {mode, path, kind}',
         '  z: is given a list of paths, which only an `in` that may be a directory takes',
@@ -482,7 +482,7 @@ test('a call may give extra files, each with its mode, which the args name, and 
   assert.throws(
     () =>
       tau.resolve(
-        {files: {site: {mode: 'inout', kind: 'file', path: 's'}}},
+        {files: {site: {mode: 'replace', kind: 'file', path: 's'}}},
         cwd,
       ),
     /site: holds a file, where a directory goes/,
@@ -615,12 +615,12 @@ test('tau.json outside the spec is refused, naming the file and the reason', () 
     [
       'modeless',
       {files: {a: {description: 'A.'}}},
-      /a: needs a `mode`, one of in, out, inout/,
+      /a: needs a `mode`, one of in, out, replace/,
     ],
     [
       'mode',
       {files: {a: {...file, mode: 'share'}}},
-      /a: `mode` "share" is not one of in, out, inout/,
+      /a: `mode` "share" is not one of in, out, replace/,
     ],
     [
       'kind',
@@ -805,7 +805,7 @@ test('a call an archive carries is checked against the tau, as one from a caller
     notes: {mode: 'in', base: 'notes.md', kind: 'file'},
     report: {mode: 'out', base: 'report.md'},
     guides: {mode: 'in', base: 'house', kind: 'dir'},
-    site: {mode: 'inout', base: 'site', kind: 'dir'},
+    site: {mode: 'replace', base: 'site', kind: 'dir'},
     rules: {mode: 'in', base: 'style.md', kind: 'file'},
   } as const;
   const checked = tau.check({files, args: CALL.args});
@@ -813,7 +813,7 @@ test('a call an archive carries is checked against the tau, as one from a caller
   // then extra files.
   assert.deepEqual(checked, {
     files: {
-      site: {mode: 'inout', kind: 'dir', base: 'site'},
+      site: {mode: 'replace', kind: 'dir', base: 'site'},
       rules: {mode: 'in', kind: 'file', base: 'style.md'},
       report: {mode: 'out', kind: 'file', base: 'report.md'},
       guides: {mode: 'in', kind: 'dir', base: 'house'},
@@ -841,7 +841,7 @@ test('a call an archive carries is checked against the tau, as one from a caller
         'the call does not fit the tau:',
         "  edits: is an arg's name, which no file has",
         '  no path for guides',
-        '  site: is an `in` in the call, and an `inout` in the tau',
+        '  site: is an `in` in the call, and a `replace` in the tau',
         '  rules: holds a directory, where a file goes',
         '  report: holds a directory, where a file goes',
         '  args.edits: must be array',

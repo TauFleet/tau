@@ -35,7 +35,7 @@ so that they can do it as well as they know how.
 - **The envelope**: the call, checked against the tau, without the caller's paths. Its `files`,
   by name, each with its `mode`; its `base`, the base name its place keeps (see
   [Running](running.md)), not empty, not `.` or `..`, with no `/` and no NUL; and its `kind`,
-  `file` or `dir`, which an `in` and an `inout` have, the kind of what is at its path, and an `out`
+  `file` or `dir`, which an `in` and a `replace` have, the kind of what is at its path, and an `out`
   may, as what the agent must leave; and `args`, as the caller gave them, their placeholders not
   yet expanded. Nothing else: the caller's paths stay the caller's.
 
@@ -43,7 +43,7 @@ so that they can do it as well as they know how.
   {
     "files": {
       "notes":  { "mode": "in",    "kind": "file", "base": "notes.txt" },
-      "site":   { "mode": "inout", "kind": "dir",  "base": "site" },
+      "site":   { "mode": "replace", "kind": "dir",  "base": "site" },
       "counts": { "mode": "out",                   "base": "counts.txt" }
     },
     "args": { "top": 10 }
@@ -53,12 +53,12 @@ so that they can do it as well as they know how.
 - **The job**: what the client hands its adaptor: the envelope; the tau's directory, which always
   goes with the call, all of it but `.tau/` and what `tau.json`'s `exclude` leaves out, whose
   patterns the job carries (see [Directory](directory.md)); and the caller's path of each `in` and
-  `inout` file, or, for an `in`, its paths.
+  `replace` file, or, for an `in`, its paths.
 - **The delivery**: where the client asks its adaptor to put a run's outputs: the envelope's
-  files, and the caller's path of each `out` and `inout` file, its **target**.
+  files, and the caller's path of each `out` and `replace` file, its **target**.
 - **The report**: how a run ended, and what it gives back: `ok`, whether it succeeded; `text`, the
   agent's final text, or init's, empty when it gave none; `failure`, why it failed, only when it
-  did; and `outputs`, by the name of each `out` and `inout` file it gives back, its `kind`. A run
+  did; and `outputs`, by the name of each `out` and `replace` file it gives back, its `kind`. A run
   that succeeded gives back every one; one that failed gives back none.
 
   ```json
@@ -100,11 +100,11 @@ interface WireAdaptor {
 - **Status.** The adaptor gives the run's status, at once: running, or ended, with its latest
   result's number and how that result ended.
 - **Result.** The adaptor puts the outputs of the run's latest result at the targets, as
-  [Results](results.md) has it, a directory merging into one there, and gives the result's number
+  [Results](results.md) has it, each replacing what is there, and gives the result's number
   and its report, at once. It refuses a run that has no result yet. It deletes nothing, here or on
   the backend, and may be asked again: each time it gives a whole result, the latest, which need
   not be the same, as when the agent has since been asked to improve it, and puts its outputs
-  again, merging as before, so what an earlier result alone left in a directory stays.
+  again, replacing what an earlier result put there.
 - **Trace.** The adaptor gives the run's trace, what its agent did so far, whether the run has
   ended or not (see [Traces](#traces)).
 - **Release.** The backend drops the run, stopping it if it has not ended; then nothing else
@@ -157,8 +157,8 @@ they will:
   checks them as they come from elsewhere: each content as named, once, its entries in order, and
   its symlinks inside it.
 - **Delivery**: `deliver` checks a report against the delivery's files, stages each output's
-  content apart, checked whole, and only then merges each at its target; `mergeOutputs` merges
-  outputs staged otherwise, which the core's `checkOutputs` checks.
+  content apart, checked whole, and only then puts each at its target, replacing what is there;
+  `putOutputs` puts outputs staged otherwise, which the core's `checkOutputs` checks.
 
 [Serialization](serialization.md) gives one way to carry it all, tar archives, which the dummy
 adaptor uses.

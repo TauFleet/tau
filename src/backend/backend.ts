@@ -48,7 +48,7 @@ export interface Admitted {
   /** The call, checked against the tau. */
   readonly envelope: Envelope;
   /**
-   * The run, once the backend placed its files: each `in` and `inout` file's
+   * The run, once the backend placed its files: each `in` and `replace` file's
    * content at its place, and each `out` file's place in a directory that
    * exists, each place absolute and ending in its file's base name. Throws,
    * listing every problem, when they are not placed as the call asks.
@@ -68,10 +68,11 @@ export interface Placed extends Omit<Admitted, 'place'> {
   render(self?: string): Rendered;
   /**
    * The run's report, once it ended as `outcome` says: if it succeeded, the
-   * kind of what the agent left at each `out` and `inout` file's place, checked
-   * as docs/spec/paths.md asks, and where each is, for the backend to send; if
-   * that does not fit, a run that failed, with why, giving back nothing. It may
-   * be collected again, as the run goes on, such as after a follow-up.
+   * kind of what the agent left at each `out` and `replace` file's place,
+   * checked as docs/spec/paths.md asks, and where each is, for the backend to
+   * send; if that does not fit, a run that failed, with why, giving back
+   * nothing. It may be collected again, as the run goes on, such as after a
+   * follow-up.
    */
   collect(outcome: Outcome): Collected;
 }

@@ -71,7 +71,7 @@ function tree(dir: string, at = ''): string[] {
 const CALL: Envelope = {
   files: {
     notes: {mode: 'in', kind: 'file', base: 'notes.txt'},
-    site: {mode: 'inout', kind: 'dir', base: 'site'},
+    site: {mode: 'replace', kind: 'dir', base: 'site'},
     pages: {mode: 'in', kind: 'dir', base: 'pages'},
     counts: {mode: 'out', base: 'counts.txt'},
   },
@@ -207,7 +207,7 @@ async function readWhole(bytes: Buffer): Promise<void> {
 }
 
 const DIR: Envelope = {
-  files: {site: {mode: 'inout', kind: 'dir', base: 'site'}},
+  files: {site: {mode: 'replace', kind: 'dir', base: 'site'}},
   args: {},
 };
 
@@ -242,7 +242,7 @@ test('a call that breaks the spec is refused, naming why, its contents as they a
   );
   await refused(
     call({files: {a: {mode: 'share', kind: 'file', base: 'a'}}, args: {}}, []),
-    'call.json: `files`.a: `mode` is "in", "out" or "inout"',
+    'call.json: `files`.a: `mode` is "in", "out" or "replace"',
   );
   await refused(
     call({files: {a: {mode: 'in', base: 'a'}}, args: {}}, []),
@@ -471,7 +471,7 @@ test("a job packs into a call, which unpacks where the backend says, once it adm
   const envelope: Envelope = {
     files: {
       notes: {mode: 'in', kind: 'file', base: 'notes.txt'},
-      site: {mode: 'inout', kind: 'dir', base: 'site'},
+      site: {mode: 'replace', kind: 'dir', base: 'site'},
       counts: {mode: 'out', base: 'counts.txt'},
     },
     args: {},
