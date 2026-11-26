@@ -24,7 +24,9 @@ const installed = realpathSync(
 ).split('/node_modules/.pnpm/')[0];
 const volumes = [
   root,
-  ...(installed === root || installed.startsWith(`${root}/`) ? [] : [installed]),
+  ...(installed === root || installed.startsWith(`${root}/`)
+    ? []
+    : [installed]),
 ].flatMap(dir => ['--volume', `${dir}:${dir}:ro`]);
 console.log(`== tau on ${image}`);
 const {status} = spawnSync(
