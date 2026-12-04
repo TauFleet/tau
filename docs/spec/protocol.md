@@ -177,7 +177,7 @@ uses as arguments, never loading it by name:
 | `wire-tar` (`@sleepymug/tau/wire-tar`) | Calls and results as tar archives | `core`, `transfer` |
 | `adaptors` (`@sleepymug/tau/adaptors`) | The dummy adaptor | any of the above |
 | `rpc` (`@sleepymug/tau/rpc`) | The rpc adaptor, its transport, the routes for a backend, and `tau.v1.Runs`, generated | any of the above |
-| `setup` (`@sleepymug/tau/setup`) | The default client, which puts the client and its adaptors together as the environment and the config file say | `core`, `client`, `adaptors`, `rpc` |
+| `setup` (`@sleepymug/tau`) | The default client, which puts the client and its adaptors together as the environment and the config file say | `core`, `client`, `adaptors`, `rpc` |
 | `cli` | The `tau` command, on the default client | `core`, `client`, `setup` |
 
 Neither the client nor the backend SDK knows how files move.

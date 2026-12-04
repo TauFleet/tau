@@ -38,10 +38,6 @@
       "types": "./dist/rpc/index.d.ts",
       "import": "./dist/rpc/index.js"
     },
-    "./setup": {
-      "types": "./dist/setup/index.d.ts",
-      "import": "./dist/setup/index.js"
-    },
     "./TAU.md": "./TAU.md",
     "./TAU_DEV.md": "./TAU_DEV.md",
     "./cli": "./dist/cli/main.js",

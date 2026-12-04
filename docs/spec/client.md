@@ -2,9 +2,9 @@
 
 The client runs a tau for a caller, where the caller is (see [Protocol](protocol.md)): it checks
 the tau and the call there, and hands the run to a wire adaptor, which carries it to a backend and
-puts what comes back at the caller's paths. It is `@sleepymug/tau`, the client SDK; the default
-client, `@sleepymug/tau/setup`, which puts the SDK and the adaptors built into tau together as the
-environment and a config file say; and the `tau` command, built on the default client.
+puts what comes back at the caller's paths. It is `@sleepymug/tau`: the client SDK, and the
+default client, which puts the SDK and the adaptors built into tau together as the environment and
+a config file say; and the `tau` command, built on the default client.
 
 ## The SDK
 
@@ -94,7 +94,7 @@ to its service `tau`, which fleet finds, so that tau names nothing of fleet's (s
 ## The default client
 
 ```ts
-import { defaultClient } from "@sleepymug/tau/setup";
+import { defaultClient } from "@sleepymug/tau";
 
 const tau = await defaultClient();              // as the tau command makes its client
 const outcome = await tau.run("plan-trip", call);

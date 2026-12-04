@@ -21,7 +21,7 @@ the agent with the **backend SDK**, and puts what comes back at the caller's pat
 | `src/wire-tar` | `@sleepymug/tau/wire-tar` | Calls and results as tar archives ([serialization.md](docs/spec/serialization.md)) |
 | `src/adaptors` | `@sleepymug/tau/adaptors` | The dummy adaptor, a loopback to a backend in the same process |
 | `src/rpc` | `@sleepymug/tau/rpc` | The rpc adaptor, runs on a backend that serves `tau.v1.Runs` over Connect, the fleet adaptor, the rpc adaptor to fleet's tau service, and the routes for such a backend ([rpc.md](docs/spec/rpc.md)) |
-| `src/setup` | `@sleepymug/tau/setup` | The default client, `defaultClient()`, as the `tau` command makes its client: its adaptor, the config file, the state directory ([client.md](docs/spec/client.md#the-default-client)) |
+| `src/setup` | `@sleepymug/tau` | The default client, `defaultClient()`, as the `tau` command makes its client: its adaptor, the config file, the state directory ([client.md](docs/spec/client.md#the-default-client)) |
 | `src/cli` | the `tau` command, and `@sleepymug/tau/cli`, which runs it | `check`, `describe`, `run`, `start`, `status`, `result`, `trace`, `finish`, `release`, `wait` |
 
 ## Commands

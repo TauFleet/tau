@@ -1,9 +1,11 @@
 /**
  * `@sleepymug/tau`: the client SDK (docs/spec/client.md). It checks a tau and a
  * call where the caller is, and hands the run to a wire adaptor, which carries
- * it to a backend and puts what comes back at the caller's paths.
+ * it to a backend and puts what comes back at the caller's paths; and the
+ * default client, which the `tau` command runs on.
  */
 export * from './client/index.js';
+export * from './setup/index.js';
 export {
   createDummyAdaptor,
   type DummyAgent,
