@@ -111,10 +111,10 @@ interface WireAdaptor {
   knows it. There is no other way to stop a run.
 
 These five are the whole contract of a run, of an adaptor and of the backend behind it: none of
-them waits for the run. **Finish** and **wait** are not among them: they are the client's verbs, in
-the SDK and the `tau` command. Finish asks the run's status until it has ended, pausing between,
-each pause longer than the last, then asks for its result; wait finishes the run, then releases
-it. So an adaptor and a backend never see a finish or a wait.
+them waits for the run. **Finish** is not among them: it is the client's verb, in the SDK and the
+`tau` command, which asks the run's status until it has ended, pausing between, each pause longer
+than the last, then asks for its result. So an adaptor and a backend never see a finish, nor what
+the client makes of these, such as its `run`, which starts a run, finishes it and releases it.
 
 The client keeps, for each run it started, its adaptor, its id, and its delivery, in a **run
 store**, until it is released, so that whoever finishes or releases the run, in the process that

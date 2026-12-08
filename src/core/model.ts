@@ -35,6 +35,36 @@ export interface FileDeclaration {
   readonly description: string;
 }
 
+/**
+ * A file's path, as a caller gives it, or, for an `in` file whose kind is not
+ * `file`, a list of paths, whose base names differ (docs/spec/calls.md).
+ */
+export type CallPaths = string | readonly string[];
+
+/**
+ * A file a caller gives with its mode (docs/spec/calls.md): an extra file,
+ * which must be given so, or a declared one, its mode, and its kind, if given,
+ * those tau.json declares.
+ */
+export interface GivenFile {
+  readonly mode: Mode;
+  readonly path: CallPaths;
+  /** What it is; without it, it may be either. */
+  readonly kind?: Kind;
+}
+
+/**
+ * A call as a caller gives it (docs/spec/calls.md): a path for each file
+ * tau.json declares, and for any extra file, by name, and the args, either left
+ * out when it would be empty. Its paths are relative to the caller's working
+ * directory, or absolute. Whatever takes one checks it as it is given, so a
+ * call parsed from JSON may be passed as it is.
+ */
+export interface Call {
+  readonly files?: {readonly [name: string]: CallPaths | GivenFile};
+  readonly args?: {readonly [name: string]: Json};
+}
+
 /** A file of a call, checked against the tau. */
 export interface CallFile {
   readonly mode: Mode;
@@ -71,7 +101,7 @@ export interface ResolvedCall extends Envelope {
    * Each file's path, by name, absolute, or, for an `in` given a list, each of
    * its paths.
    */
-  readonly paths: {readonly [name: string]: string | readonly string[]};
+  readonly paths: {readonly [name: string]: CallPaths};
 }
 
 /** How a run ended (docs/spec/results.md). */
@@ -150,7 +180,7 @@ export interface Job {
    * The caller's path of each `in` and `replace` file, absolute, by its name,
    * or, for an `in`, its paths.
    */
-  readonly inputs: {readonly [name: string]: string | readonly string[]};
+  readonly inputs: {readonly [name: string]: CallPaths};
 }
 
 /**

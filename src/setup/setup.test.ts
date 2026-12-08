@@ -48,10 +48,10 @@ test("the default client runs as the tau command does: its adaptor the environme
     {cwd: root},
   );
   // Another default client, as the tau command makes one, finds the run.
-  const again = await defaultClient({cwd: root, env});
-  assert.equal((await again.finish(run)).ok, true);
+  const again = await (await defaultClient({cwd: root, env})).hydrate(run.id);
+  assert.equal((await again.finish()).ok, true);
   assert.equal(readFileSync(path.join(root, 'card.txt'), 'utf8'), '');
-  await again.release(run);
+  await again.release();
 });
 
 test('the default client takes its adaptor from its options first, and dummy without any', async () => {

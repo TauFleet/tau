@@ -13,10 +13,13 @@ export {
   readTrace,
 } from './forms.js';
 export {
+  type Call,
   type CallFile,
+  type CallPaths,
   type Delivery,
   type Envelope,
   type FileDeclaration,
+  type GivenFile,
   type Job,
   type Json,
   type Kind,
@@ -32,6 +35,7 @@ export {
   TAU_SKIP,
   type Trace,
 } from './model.js';
+export {readCall} from './call.js';
 export {checkInputs, checkOutputs, checkPlaced, kindAt} from './paths.js';
 export {
   describeTau,

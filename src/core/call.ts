@@ -1,9 +1,12 @@
 import path from 'node:path';
 import type {ErrorObject, ValidateFunction} from 'ajv/dist/2020.js';
 import {
+  type Call,
   type CallFile,
+  type CallPaths,
   type Envelope,
   type FileDeclaration,
+  type GivenFile,
   type Json,
   KINDS,
   type Kind,
@@ -15,9 +18,9 @@ import {expansion, type Scope, scopeOf} from './placeholders.js';
 import {isObject} from './util.js';
 
 /**
- * A call checked against its tau (docs/spec/calls.md): a caller's, with its
- * paths, on the client; and an envelope from a client not trusted, on the
- * backend.
+ * A call checked against its tau (docs/spec/calls.md): a caller's, its form
+ * read, then resolved, with its paths, on the client; and an envelope from a
+ * client not trusted, on the backend.
  */
 
 /** What a tau declares that a call is checked against. */
@@ -29,47 +32,68 @@ export interface Declared {
 }
 
 /**
- * `call`, as a caller gives it, checked against the tau, each path resolved
- * against `cwd`. Throws TypeError, listing every problem.
+ * `json` as a call (docs/spec/calls.md), its form checked, not yet against a
+ * tau: an object of `files`, each a path, a list of paths, or a file with its
+ * mode, `{mode, path, kind}`, and `args`, an object; either `{}` when left
+ * out. Throws TypeError, listing every problem.
+ */
+export function readCall(json: unknown): Call {
+  const problems: string[] = [];
+  const {files, args} = callParts(json, problems);
+  for (const [name, given] of Object.entries(files ?? {})) {
+    const problem = givenProblem(given);
+    if (problem !== undefined) problems.push(`${name}: ${problem}`);
+  }
+  if (problems.length > 0) {
+    throw new TypeError(`the call is malformed:\n  ${problems.join('\n  ')}`);
+  }
+  // Each is an object, or its problem was refused above.
+  return {
+    files: files as NonNullable<Call['files']>,
+    args: args as NonNullable<Call['args']>,
+  };
+}
+
+/**
+ * `call`, as a caller gives it, its form read as {@link readCall} reads it,
+ * then checked against the tau, each path resolved against `cwd`. Throws
+ * TypeError, listing every problem.
  */
 export function resolveCall(
   declared: Declared,
-  call: unknown,
+  call: Call,
   cwd: string,
 ): ResolvedCall {
   const {files} = declared;
+  const {files: given = {}, args: givenArgs = {}} = readCall(call);
   const problems: string[] = [];
-  const {files: given, args: givenArgs} = callParts(call, problems);
   const scope = scopeOf(
     files,
     declared.declaredArgs,
-    givenArgs ?? {},
-    Object.keys(given ?? {}),
+    givenArgs,
+    Object.keys(given),
     problems,
   );
   const resolved: Record<string, CallFile> = {};
-  const paths: Record<string, string | readonly string[]> = {};
-  if (given !== undefined) {
-    for (const name of fileNames(files, given, problems)) {
-      if (scope.get(name) !== 'file') continue;
-      const file = resolveFile(
-        name,
-        files[name],
-        given[name],
-        cwd,
-        text => void problems.push(`${name}: ${text}`),
-      );
-      if (file === undefined) continue;
-      resolved[name] = file.file;
-      paths[name] = file.paths;
-    }
+  const paths: Record<string, CallPaths> = {};
+  for (const name of fileNames(files, given, problems)) {
+    if (scope.get(name) !== 'file') continue;
+    const file = resolveFile(
+      name,
+      files[name],
+      given[name] as CallPaths | GivenFile,
+      cwd,
+      text => void problems.push(`${name}: ${text}`),
+    );
+    if (file === undefined) continue;
+    resolved[name] = file.file;
+    paths[name] = file.paths;
   }
-  refuseUnfit(
-    givenArgs === undefined
-      ? problems
-      : [...problems, ...argsProblems(givenArgs, scope, declared.validate)],
-  );
-  return {files: resolved, paths, args: givenArgs ?? {}};
+  refuseUnfit([
+    ...problems,
+    ...argsProblems(givenArgs, scope, declared.validate),
+  ]);
+  return {files: resolved, paths, args: givenArgs};
 }
 
 /**
@@ -234,34 +258,59 @@ function refuseUnfit(problems: readonly string[]): void {
 }
 
 /**
- * The file `name`, as `given` in a call: a path; for an `in` whose kind is not
- * `file`, a list of paths whose base names differ; or the file with its mode,
- * `{mode, path, kind}`, which an extra file is given as. For a file tau.json
+ * Why `given`, a file in a call, is not one: a path, not empty; a list of such
+ * paths; or a file with its mode, `{mode, path, kind}`, its path one of those.
+ * Undefined when it is one.
+ */
+function givenProblem(given: unknown): string | undefined {
+  if (!isObject(given)) return pathsProblem(given);
+  const {mode, path: paths, kind, ...rest} = given;
+  if (
+    Object.keys(rest).length > 0 ||
+    paths === undefined ||
+    !MODES.includes(mode as Mode) ||
+    (kind !== undefined && !KINDS.includes(kind as Kind))
+  ) {
+    return `${JSON.stringify(given)} is neither a path, a list of paths, nor a file with its mode, {mode, path, kind}`;
+  }
+  return pathsProblem(paths);
+}
+
+/** Why `paths` is neither a path nor a list of paths; undefined when it is. */
+function pathsProblem(paths: unknown): string | undefined {
+  if (paths === '') return 'a path cannot be empty';
+  if (typeof paths === 'string') return undefined;
+  if (!Array.isArray(paths)) return `${JSON.stringify(paths)} is not a path`;
+  const odd = paths.find(item => typeof item !== 'string' || item === '');
+  return odd === undefined ? undefined : `${JSON.stringify(odd)} is not a path`;
+}
+
+/**
+ * The file `name`, as `given` in a call, its form read: a path; for an `in`
+ * whose kind is not `file`, a list of paths whose base names differ; or the
+ * file with its mode, which an extra file is given as. For a file tau.json
  * declares, `declared`, the mode and kind given fit it. Undefined once its
  * problem is recorded.
  */
 function resolveFile(
   name: string,
   declared: FileDeclaration | undefined,
-  given: unknown,
+  given: CallPaths | GivenFile,
   cwd: string,
   problem: (text: string) => void,
-): {file: CallFile; paths: string | readonly string[]} | undefined {
-  let paths = given;
+): {file: CallFile; paths: CallPaths} | undefined {
+  let paths: CallPaths;
   let mode = declared?.mode;
   let kind = declared?.kind;
-  if (isObject(given)) {
-    const stated = modedFile(given);
-    if (stated === undefined) {
-      return void problem(
-        `${JSON.stringify(given)} is neither a path, a list of paths, nor a file with its mode, {mode, path, kind}`,
-      );
-    }
+  if (typeof given === 'string' || Array.isArray(given)) {
+    paths = given as CallPaths;
+  } else {
+    const stated = given as GivenFile;
     const misfit = fitProblem(declared, stated.mode, stated.kind);
     if (misfit !== undefined) return void problem(misfit);
     mode = stated.mode;
     kind = stated.kind ?? kind;
-    paths = given.path;
+    paths = stated.path;
   }
   if (mode === undefined) {
     return void problem(
@@ -269,7 +318,6 @@ function resolveFile(
     );
   }
   if (typeof paths === 'string') {
-    if (paths === '') return void problem('a path cannot be empty');
     const host = path.resolve(cwd, paths);
     return {
       file: {
@@ -280,51 +328,20 @@ function resolveFile(
       paths: host,
     };
   }
-  if (Array.isArray(paths)) {
-    if (mode !== 'in' || kind === 'file') {
-      return void problem(
-        'is given a list of paths, which only an `in` that may be a directory takes',
-      );
-    }
-    const hosts: string[] = [];
-    for (const item of paths) {
-      if (typeof item !== 'string' || item === '') {
-        return void problem(`${JSON.stringify(item)} is not a path`);
-      }
-      hosts.push(path.resolve(cwd, item));
-    }
-    const bases = hosts.map(host => path.basename(host));
-    const twice = bases.filter((base, index) => bases.indexOf(base) !== index);
-    if (twice.length > 0) {
-      return void problem(
-        `is given several paths named ${[...new Set(twice)].join(', ')}, which one directory cannot hold`,
-      );
-    }
-    return {file: {mode, kind: 'dir', base: name}, paths: hosts};
+  if (mode !== 'in' || kind === 'file') {
+    return void problem(
+      'is given a list of paths, which only an `in` that may be a directory takes',
+    );
   }
-  return void problem(`${JSON.stringify(paths)} is not a path`);
-}
-
-/**
- * A file given with its mode, `{mode, path, kind}`, its path checked later; or
- * undefined when it is not one.
- */
-function modedFile(
-  value: Record<string, unknown>,
-): {mode: Mode; kind?: Kind} | undefined {
-  const {mode, path: paths, kind, ...rest} = value;
-  if (
-    Object.keys(rest).length > 0 ||
-    paths === undefined ||
-    !MODES.includes(mode as Mode)
-  ) {
-    return undefined;
+  const hosts = paths.map(item => path.resolve(cwd, item));
+  const bases = hosts.map(host => path.basename(host));
+  const twice = bases.filter((base, index) => bases.indexOf(base) !== index);
+  if (twice.length > 0) {
+    return void problem(
+      `is given several paths named ${[...new Set(twice)].join(', ')}, which one directory cannot hold`,
+    );
   }
-  if (kind !== undefined && !KINDS.includes(kind as Kind)) return undefined;
-  return {
-    mode: mode as Mode,
-    ...(kind === undefined ? {} : {kind: kind as Kind}),
-  };
+  return {file: {mode, kind: 'dir', base: name}, paths: hosts};
 }
 
 /** A problem JSON Schema found in the args, where it is in them. */

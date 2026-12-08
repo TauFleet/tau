@@ -17,51 +17,72 @@ const client = createClient({
   runs: fileRunStore("state/runs"),                 // where runs are kept; by default in memory
 });
 
-const outcome = await client.run("plan-trip", call, { cwd, signal });   // start, and wait
-const run = await client.start("plan-trip", call, { cwd });             // or start …
-const { state } = await client.status(run);                             // … look in, at once …
-const first = await client.finish(run);                                 // … finish, as often as asked …
-const { format, events } = await client.trace(run);                     // … see what its agent did …
-await client.release(run);                                              // … and release
+const result = await client.run("plan-trip", call, { cwd, signal });    // start, finish, release
+
+const run = await client.start("plan-trip", call, { cwd });             // or start a run …
+const { state } = await run.status();                                   // … look in, at once …
+const first = await run.finish();                                       // … finish, as often as asked …
+const { format, events } = await run.trace();                           // … see what its agent did …
+await run.release();                                                    // … and release
+
+const same = await client.hydrate(run.id);           // the run again, in any process sharing the store
 ```
 
-- `load(dir)` reads and checks the tau at `dir`, as [Directory](directory.md),
-  [Metadata](metadata.md) and [Placeholders](placeholders.md) have it, and gives its
-  `description`, `files`, `args`, `skills`, `init` and `backends`. It reads nothing of `.tau/`, and
-  loads no TypeScript.
-- `describe(dir)` gives what the tau at `dir` takes and needs, as JSON, as `tau describe` prints it:
-  its `dir`, and its `description`, `files`, `args`, the names of its `skills`, its `init` and its
-  `backends`, each it has; for whoever runs it, such as to show its usage, or offer it as a tool.
-  The core's `describeTau(tau)` gives it of a tau loaded.
-- `check(dir, call, cwd)` reads the tau, resolves `call` against it, its paths against `cwd`, and
-  checks the args against the schema and their placeholders (see [Calls](calls.md)), and the
-  caller's paths, as a run's are when it starts (see [Paths](paths.md)), without starting it.
-  Each check throws, listing every problem it finds.
+A **call** is typed as `Call`, `{ files?, args? }`, each file a path, a list of paths, or a
+`GivenFile`, `{ mode, path, kind? }`, as [Calls](calls.md) has it. `readCall(json)` reads any JSON
+as one, such as what a command line or a model gives, its form checked, not yet against a tau,
+throwing, listing every problem. The client reads every call so before it checks it against its
+tau, whatever its type says, so a call parsed from JSON may be passed as it is.
+
+The client:
+
+- `describe(dir)` reads and checks the tau at `dir`, as [Directory](directory.md),
+  [Metadata](metadata.md) and [Placeholders](placeholders.md) have it, and gives what it takes and
+  needs, as JSON, as `tau describe` prints it: its `dir`, and its `description`, `files`, `args`,
+  the names of its `skills`, its `init` and its `backends`, each it has; for whoever runs it, such
+  as to show its usage, or offer it as a tool. It reads nothing of `.tau/`, and loads no
+  TypeScript. The core's `loadTau(dir)` gives the tau itself, and `describeTau(tau)` the same of
+  it.
+- `check(dir, call, { cwd })` reads the tau, resolves `call` against it, its paths against `cwd`,
+  and checks the args against the schema and their placeholders (see [Calls](calls.md)), and the
+  caller's paths, as a run's are when it starts (see [Paths](paths.md)), without starting it. It
+  gives the call resolved: each file's mode, kind and base, its path, absolute, and the args, from
+  which a caller lists the run's targets before it starts. It throws, listing every problem it
+  finds.
 - `start(dir, call, { cwd, adaptor, signal })` checks the run as `check` does, then hands the
   adaptor its job (see [Protocol](protocol.md#what-is-modelled)), keeps the run in the run store,
-  and gives its id, `<adaptor>:<the adaptor's id>`. It throws when the run cannot start: the call
-  does not fit the tau, or the backend refuses it.
-- `status(run, { signal })` gives where the run is, at once, as its adaptor says: `{ state:
+  and gives the **run**, a handle on it. It throws when the run cannot start: the call does not
+  fit the tau, or the backend refuses it.
+- `hydrate(id)` makes the run of `id` again, as `start` gave it, from what the run store keeps of
+  it: a run started by this client or another sharing its store, in this process or another. It
+  throws for one the store does not keep.
+- `run(dir, call, { cwd, adaptor, signal, trace })` starts a run, finishes it, gives its trace to
+  `trace`, if given, then releases it, and gives its result. Once it started, whatever stops it,
+  aborting `signal`, the finishing failing, or `trace` throwing, releases it, and `run` throws
+  why.
+
+A run, as `start` and `hydrate` give it:
+
+- `id` is the run's id, `<adaptor>:<the adaptor's id>`, by which the store keeps it.
+- `status({ signal })` gives where the run is, at once, as its adaptor says: `{ state:
   "running" }`, or `{ state: "ended", result, ok, failure }`, with its latest result's number (see
   [Protocol](protocol.md#what-is-modelled)).
-- `result(run, { signal })` has the adaptor put the outputs of the run's latest result at the
-  caller's paths, at once, and gives how it ended: `result`, its number, `ok`, `text`, and
-  `failure`, when it failed. It throws for a run that has no result yet. The run is kept: asking
-  again gives the latest result, which need not be the same, and puts its outputs again (see
-  [Protocol](protocol.md#a-runs-life)). A report that does not fit the run is a result that
-  failed.
-- `trace(run, { signal })` gives the run's trace, what its agent did so far, `{ format, events }`,
-  as its backend records it (see [Protocol](protocol.md#traces)).
-- `finish(run, { signal })` asks the run's status until it has ended, pausing between, at first for
-  a tenth of a second, each pause twice the last, up to two seconds; then gives its result, as
-  `result` does, without the number: `ok`, `text`, and `failure`. Aborting `signal` stops the
-  waiting, not the run.
-- `release(run)` drops the run, here and on its backend, stopping it if it has not ended.
-- `wait(run, { signal, trace })` finishes the run, then gives its trace to `trace`, if given, then
-  releases it: the client's own verb, which the adaptor never sees. What `trace` throws, or the
-  adaptor does while giving it, `wait` throws, once the run is released.
-- `run(dir, call, { cwd, adaptor, signal, trace })` starts a run and waits for it; aborting `signal`
-  once it started releases it, and it fails.
+- `result({ signal })` has the adaptor put the outputs of the run's latest result at the caller's
+  paths, at once, and gives the **result**, `{ result, ok, text, failure }`: its number, whether
+  it succeeded, the agent's final text, and why it failed, when it did. It throws for a run that
+  has no result yet. The run is kept: asking again gives the latest result, which need not be the
+  same, and puts its outputs again (see [Protocol](protocol.md#a-runs-life)). A report that does
+  not fit the run is a result that failed.
+- `trace({ signal })` gives the run's trace, what its agent did so far, `{ format, events }`, as
+  its backend records it (see [Protocol](protocol.md#traces)).
+- `finish({ signal })` asks the run's status until it has ended, pausing between, at first for a
+  tenth of a second, each pause twice the last, up to two seconds; then gives its result, as
+  `result` does: the client's own verb, which the adaptor never sees.
+- `release()` drops the run, here and on its backend, stopping it if it has not ended; then the
+  run's every verb throws, as `hydrate` does.
+
+Aborting `signal` stops the verb it is given to, which throws its reason: it stops the waiting,
+not the run, but for the client's `run`, which releases it.
 
 ## Wire adaptors
 
@@ -82,10 +103,7 @@ directory at each `out` file's place, and gives back the prompt, rendered, as it
 
 The **rpc** adaptor, `createRpcAdaptor({ transport, project })`, carries a run to a backend that
 serves `tau.v1.Runs`, over a Connect transport, such as `rpcTransport({ socket, path })`'s (see
-[The rpc adaptor](rpc.md)). `rpcClient({ place, transport, project, runs })` is a client of it
-alone, over `transport`, or its backend at `place`, by default `$TAU_RPC_SOCKET` below
-`$TAU_RPC_PATH`, and its project the working directory, unless given, its runs in memory: for a
-program where a runtime sets those, which reads no config file.
+[The rpc adaptor](rpc.md)).
 
 The **fleet** adaptor, `createFleetAdaptor({ project })`, is the rpc adaptor over fleet's transport
 to its service `tau`, which fleet finds, so that tau names nothing of fleet's (see
@@ -97,7 +115,7 @@ to its service `tau`, which fleet finds, so that tau names nothing of fleet's (s
 import { defaultClient } from "@sleepymug/tau";
 
 const tau = await defaultClient();              // as the tau command makes its client
-const outcome = await tau.run("plan-trip", call);
+const result = await tau.run("plan-trip", call);
 tau.adaptor;                                    // the adaptor its runs go through, such as "rpc"
 ```
 
@@ -135,13 +153,12 @@ tau wait <run> [--trace <file>]
 
 A call is JSON, `{"files": {...}, "args": {...}}`: `--call <file>`, `-` for stdin, or
 `--call-json '<json>'`; without one, `{}`. Its paths are relative to the working directory. `run`,
-`result`, `finish` and `wait` print how the run ended as JSON, `{ok, text, failure}`, and for
-`result` its number too, `{result, ok, text, failure}`, exiting 1 when it failed; `status` prints
-the status as JSON. `trace` prints the trace as JSON Lines: a line `{"format": …}`, then
+`result`, `finish` and `wait` print the result as JSON, `{result, ok, text, failure}`, exiting 1
+when it failed; `status` prints the status as JSON. `trace` prints the trace as JSON Lines: a line `{"format": …}`, then
 each event, a line each; `--trace <file>` has `run` and `wait` write it so to the file, relative
 to the working directory, once the run finished, before they release it. The command runs on the
 default client, its working directory the caller's folder: a run goes through `--adaptor`, or as
-the default client chooses. Interrupting `run` releases the run, which then fails; interrupting
+the default client chooses. Interrupting `run` releases the run, and the command fails; interrupting
 `finish` or `wait` stops the waiting, not the run.
 
 ### The config file

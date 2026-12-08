@@ -10,9 +10,11 @@ import os from 'node:os';
 import path from 'node:path';
 import {after, test} from 'node:test';
 import {
+  type Call,
   checkInputs,
   checkOutputs,
   loadTau,
+  readCall,
   type ResolvedCall,
 } from './index.js';
 
@@ -170,25 +172,66 @@ Then write each changed file, and how many replacements it got, to /home/u/out/r
   );
 });
 
+test("a call's form is read before any tau, listing every problem", () => {
+  assert.throws(
+    () =>
+      readCall({
+        files: {
+          site: 'site',
+          rules: '',
+          notes: {path: 'x'},
+          report: 7,
+          pages: ['a', ''],
+        },
+        args: {},
+        more: 1,
+      }),
+    (error: Error) => {
+      assert.deepEqual(error.message.split('\n'), [
+        'the call is malformed:',
+        '  the call has no "more", only "files" and "args"',
+        '  rules: a path cannot be empty',
+        '  notes: {"path":"x"} is neither a path, a list of paths, nor a file with its mode, {mode, path, kind}',
+        '  report: 7 is not a path',
+        '  pages: "" is not a path',
+      ]);
+      return true;
+    },
+  );
+  assert.throws(
+    () => readCall([]),
+    /the call must be an object, \{"files": \{\.\.\.\}, "args": \{\.\.\.\}\}/,
+  );
+  assert.throws(
+    () => readCall({files: [], args: 'x'}),
+    (error: Error) => {
+      assert.match(
+        error.message,
+        /`files` must be an object, from each file's name to its path/,
+      );
+      assert.match(error.message, /`args` must be an object/);
+      return true;
+    },
+  );
+  assert.deepEqual(readCall({}), {files: {}, args: {}});
+});
+
 test('a call must fit the tau, listing every problem', () => {
   const tau = replace();
   assert.throws(
     () =>
       tau.resolve(
         {
-          files: {site: 'site', extra: 'x', rules: ''},
+          files: {site: 'site', extra: 'x'},
           args: {site: 'x', opts: {tone: 1}},
-          more: 1,
         },
         cwd,
       ),
     (error: Error) => {
       assert.deepEqual(error.message.split('\n'), [
         'the call does not fit the tau:',
-        '  the call has no "more", only "files" and "args"',
         "  args.site: is a file's name, which no arg has",
-        '  no path for report, guides',
-        '  rules: a path cannot be empty',
+        '  no path for rules, report, guides',
         '  extra: is no file the tau declares, so the call gives its mode, as {"mode": "in", "path": "x"}',
         "  args: must have required property 'edits'",
         '  args.opts.tone: must be string',
@@ -196,12 +239,7 @@ test('a call must fit the tau, listing every problem', () => {
       return true;
     },
   );
-  const files = {
-    ...CALL.files,
-    site: ['a', 'b'],
-    rules: {path: 'x'},
-    report: 7,
-  };
+  const files = {...CALL.files, site: ['a', 'b']};
   const args = {
     edits: [{old: 'a'}, {old: 'a', new: 'b', why: 'c'}, 'x'],
     opts: {tone: 'dry'},
@@ -212,27 +250,10 @@ test('a call must fit the tau, listing every problem', () => {
       assert.deepEqual(error.message.split('\n'), [
         'the call does not fit the tau:',
         '  site: is given a list of paths, which only an `in` that may be a directory takes',
-        '  rules: {"path":"x"} is neither a path, a list of paths, nor a file with its mode, {mode, path, kind}',
-        '  report: 7 is not a path',
         "  args.edits.0: must have required property 'new'",
         '  args.edits.1: must NOT have additional properties: why',
         '  args.edits.2: must be object',
       ]);
-      return true;
-    },
-  );
-  assert.throws(
-    () => tau.resolve([], cwd),
-    /the call must be an object, \{"files": \{\.\.\.\}, "args": \{\.\.\.\}\}/,
-  );
-  assert.throws(
-    () => tau.resolve({files: [], args: 'x'}, cwd),
-    (error: Error) => {
-      assert.match(
-        error.message,
-        /`files` must be an object, from each file's name to its path/,
-      );
-      assert.match(error.message, /`args` must be an object/);
       return true;
     },
   );
@@ -402,7 +423,7 @@ test('a call may give extra files, each with its mode, which the args name, and 
     },
     'Edit ${site}, then make ${call}.',
   );
-  const call = {
+  const call: Call = {
     files: {
       notes: {mode: 'in', path: 'notes.md'},
       site: {mode: 'replace', path: 's', kind: 'dir'},
@@ -452,10 +473,9 @@ test('a call may give extra files, each with its mode, which the args name, and 
     `Edit /work/s, then make ${JSON.stringify(passed)}.`,
   );
 
-  const files = {
+  const files: Call['files'] = {
     site: {mode: 'in', path: 's'},
     x: 'x.md',
-    y: {path: 'y.md'},
     z: {mode: 'out', path: ['a', 'b']},
     call: {mode: 'in', path: 'c'},
     self: {mode: 'in', path: 's'},
@@ -473,7 +493,6 @@ test('a call may give extra files, each with its mode, which the args name, and 
         "  taken: is an arg's name, which no file has",
         '  site: is an `in` in the call, and a `replace` in the tau',
         '  x: is no file the tau declares, so the call gives its mode, as {"mode": "in", "path": "x.md"}',
-        '  y: {"path":"y.md"} is neither a path, a list of paths, nor a file with its mode, {mode, path, kind}',
         '  z: is given a list of paths, which only an `in` that may be a directory takes',
       ]);
       return true;

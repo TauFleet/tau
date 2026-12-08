@@ -10,6 +10,7 @@ import {excluder} from './exclude.js';
 import {excludedProblems, linkProblems} from './links.js';
 import {readMetadata} from './metadata.js';
 import {
+  type Call,
   type Envelope,
   type FileDeclaration,
   type Json,
@@ -77,10 +78,10 @@ export interface Tau {
   };
   /**
    * The client's side of a run: `call`, as a caller gives it
-   * (docs/spec/calls.md), checked against the tau, each path resolved against
-   * `cwd`. Throws TypeError, listing every problem.
+   * (docs/spec/calls.md), its form read, then checked against the tau, each
+   * path resolved against `cwd`. Throws TypeError, listing every problem.
    */
-  resolve(call: unknown, cwd: string): ResolvedCall;
+  resolve(call: Call, cwd: string): ResolvedCall;
   /**
    * The backend's side: an envelope from a client it does not trust, its form
    * checked, checked against the tau: each file's mode and kind, each extra

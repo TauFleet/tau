@@ -4,8 +4,9 @@ import {parseArgs} from 'node:util';
 import type {WireAdaptor} from '../client/adaptor.js';
 import {traceLines} from '../client/trace.js';
 import type {RunStore} from '../client/store.js';
-import type {Outcome, Trace} from '../core/model.js';
-import {loadTau} from '../core/tau.js';
+import type {Result, TauRun} from '../client/client.js';
+import {readCall} from '../core/call.js';
+import type {Call, Trace} from '../core/model.js';
 import {messageOf} from '../core/util.js';
 import {defaultClient} from '../setup/index.js';
 
@@ -31,8 +32,8 @@ const USAGE = [
   '',
   'A call is JSON, {"files": {...}, "args": {...}}: --call <file>, - for stdin, or --call-json \'<json>\'.',
   'Its paths are relative to the working directory. Without one, the call is {}.',
-  'How a run ended is printed as JSON, {ok, text, failure}, its final text and why it failed, if it did, with',
-  "result's number for result; status prints the status as JSON. A run that failed exits 1.",
+  "How a run ended is printed as JSON, {result, ok, text, failure}: the result's number, whether it succeeded,",
+  'its final text, and why it failed, if it did; status prints the status as JSON. A run that failed exits 1.',
   "--trace writes the run's trace to the file, as tau trace prints it, once it finished, before it is released.",
   '',
   "A run goes through --adaptor, or $TAU_ADAPTOR, or the config's adaptor, or dummy: dummy, a dry run in",
@@ -116,11 +117,11 @@ export async function main(
       ...(context.runs === undefined ? {} : {runs: context.runs}),
     });
     const dir = path.resolve(context.cwd, target);
-    const call = async (): Promise<unknown> => readCall(values, context);
+    const call = async (): Promise<Call> => givenCall(values, context);
     const signal = context.signal === undefined ? {} : {signal: context.signal};
-    const ended = (outcome: Outcome): number => {
-      context.stdout(`${JSON.stringify(outcome)}\n`);
-      return outcome.ok ? 0 : 1;
+    const ended = (result: Result): number => {
+      context.stdout(`${JSON.stringify(result)}\n`);
+      return result.ok ? 0 : 1;
     };
     const tracing =
       values.trace === undefined
@@ -132,14 +133,15 @@ export async function main(
               await writeFile(file, traceLines(trace));
             },
           };
+    const run = async (): Promise<TauRun> => client.hydrate(target);
     switch (command) {
       case 'check': {
         const given =
           values.call !== undefined || values['call-json'] !== undefined;
         if (given) {
-          client.check(dir, await call(), context.cwd);
+          client.check(dir, await call(), {cwd: context.cwd});
         } else {
-          loadTau(dir);
+          client.describe(dir);
         }
         context.stdout(
           `${dir}: ${given ? 'the call fits the tau' : 'a tau'}\n`,
@@ -161,28 +163,38 @@ export async function main(
         );
       case 'start':
         context.stdout(
-          `${await client.start(dir, await call(), {cwd: context.cwd})}\n`,
+          `${(await client.start(dir, await call(), {cwd: context.cwd})).id}\n`,
         );
         return 0;
       case 'status': {
-        const status = await client.status(target, signal);
+        const status = await (await run()).status(signal);
         context.stdout(`${JSON.stringify(status)}\n`);
         return 0;
       }
-      case 'result': {
-        const {result, ...outcome} = await client.result(target, signal);
-        context.stdout(`${JSON.stringify({result, ...outcome})}\n`);
-        return outcome.ok ? 0 : 1;
-      }
+      case 'result':
+        return ended(await (await run()).result(signal));
       case 'trace':
-        context.stdout(traceLines(await client.trace(target, signal)));
+        context.stdout(traceLines(await (await run()).trace(signal)));
         return 0;
       case 'finish':
-        return ended(await client.finish(target, signal));
-      case 'wait':
-        return ended(await client.wait(target, {...signal, ...tracing}));
+        return ended(await (await run()).finish(signal));
+      case 'wait': {
+        // Finish, then, if asked, write the trace, then release, even when
+        // the trace could not be written; what stops the finishing releases
+        // nothing.
+        const waited = await run();
+        const result = await waited.finish(signal);
+        try {
+          if (tracing.trace !== undefined) {
+            await tracing.trace(await waited.trace(signal));
+          }
+        } finally {
+          await waited.release();
+        }
+        return ended(result);
+      }
       default:
-        await client.release(target);
+        await (await run()).release();
         return 0;
     }
   } catch (error) {
@@ -206,10 +218,14 @@ function parse(argv: readonly string[]) {
   });
 }
 
-async function readCall(
+/**
+ * The call the command line gives: `--call`'s file, or stdin for `-`, or
+ * `--call-json`, read as a call, or else `{}`.
+ */
+async function givenCall(
   values: ReturnType<typeof parse>['values'],
   context: CliContext,
-): Promise<unknown> {
+): Promise<Call> {
   if (values.call !== undefined && values['call-json'] !== undefined) {
     throw new Error('give a call once: --call or --call-json');
   }
@@ -227,9 +243,11 @@ async function readCall(
   } else {
     return {};
   }
+  let json: unknown;
   try {
-    return JSON.parse(text);
+    json = JSON.parse(text);
   } catch (error) {
     throw new Error(`the call is not JSON: ${messageOf(error)}`);
   }
+  return readCall(json);
 }

@@ -68,10 +68,11 @@ The names tau gives things, what each means, and the names it no longer uses. [T
 | **report** | How a run ended, and the kind of each output it gives back. |
 | **status** | Where a run is: running, until it has a result; then ended, with its latest result's number and how it ended. |
 | **submit**, **status**, **result**, **trace**, **release** | A run's life, the whole contract of a run, of a wire adaptor and its backend, none of which waits: hand it over; where it is; have its latest result put at the targets, as often as asked, refused till it has one; what its agent did so far; drop it, stopping it if it has not ended. |
-| **finish** | The client's verb, in the SDK and the `tau` command: its status, asked again, a longer pause each time, until it has ended, then its result; no adaptor or backend sees it. |
-| **wait** | The client's verb, in the SDK and the `tau` command: finish, then, if asked, the trace, then release; no adaptor or backend sees it. |
+| **finish** | The client's verb, a run's in the SDK, and the `tau` command's: its status, asked again, a longer pause each time, until it has ended, then its result; no adaptor or backend sees it. |
+| **wait** | The `tau` command's verb: finish, then, if asked, the trace, then release; no adaptor or backend sees it. |
 | **content** | A file or a directory as a stream of entries, which the transfer helpers read, check and make: the tau's, an input's, or an output's. |
 | **run store** | Where the client keeps each run it started, by its id, until it is released: its adaptor, its files, and its targets. |
+| **hydrate** | The client's verb: a run made again from its id, as `start` gave it, from what its run store keeps, in any process that shares the store. |
 
 ## Names no longer used
 
@@ -99,3 +100,7 @@ The names tau gives things, what each means, and the names it no longer uses. [T
 | `@packageDocumentation`, as what describes a package | Its `package.json`'s `description`. |
 | package, the tau's `node_modules/`, `exposes`, `exposed`, `Exposed`; program directory | Nothing in the format: anything in a tau's directory but its prompt, metadata and skills is its author's, which init and the agent may read at `${self}`; what else the agent's programs reach is the runtime's. |
 | `at`, `share`, `role`, `vars`, `paths`; `args` as a positional list | Earlier designs: places were declared, then are the runtime's; `share` and `role` became modes; texts and paths became files and args. |
+| `rpcClient`, a client of the rpc adaptor alone | The default client, `defaultClient()`, or `createClient` given `createRpcAdaptor`. |
+| the client's `load` | The client's `describe`; the core's `loadTau`, for the tau itself. |
+| `Delivered`, a result with its number, beside an outcome without, from `finish`, `wait` and `run` | `Result`, `{result, ok, text, failure}`, from each of them. |
+| the client's verbs on a run's id, `client.status(id)` and the rest; the client's `wait` | A run, `TauRun`, as `start` and `hydrate` give it, with its own verbs; the client's `run`, which finishes and releases a run it starts. |

@@ -25,7 +25,6 @@ import {
   createRpcAdaptor,
   defaultRpcPlace,
   type RunBackend,
-  rpcClient,
   rpcTransport,
   runsRoutes,
 } from './index.js';
@@ -148,47 +147,36 @@ for (const [name, transport] of [
     const backend = writer();
     const client = createClient(adaptor(await transport(backend), caller));
     const run = await client.start(TAU, CALL, {cwd: caller});
-    assert.match(run, /^rpc:session-[0-9a-f-]+$/u);
+    assert.match(run.id, /^rpc:session-[0-9a-f-]+$/u);
     // The backend is told what to call the run, and where its caller is; never
     // the caller's paths.
     assert.deepEqual(backend.submitted, [{title: 'greet', project: caller}]);
-    assert.deepEqual(await client.finish(run), {ok: true, text: 'Wrote 1.'});
+    assert.deepEqual(await run.finish(), {
+      result: 1,
+      ok: true,
+      text: 'Wrote 1.',
+    });
     assert.equal(
       readFileSync(path.join(caller, 'card.txt'), 'utf8'),
       'Hello, warmly. (1)\n',
     );
-    assert.deepEqual(await client.status(run), {
+    assert.deepEqual(await run.status(), {
       state: 'ended',
       result: 1,
       ok: true,
     });
-    assert.deepEqual(await client.trace(run), {
+    assert.deepEqual(await run.trace(), {
       format: FAKE_TRACE,
       events: [
         {type: 'placed', files: ['style', 'card']},
         {type: 'ended', ok: true, text: 'Wrote 1.'},
       ],
     });
-    await client.release(run);
-    assert.deepEqual(backend.released, [run.slice('rpc:'.length)]);
-    await assert.rejects(client.finish(run), /^Error: no run rpc:/u);
+    await run.release();
+    assert.deepEqual(backend.released, [run.id.slice('rpc:'.length)]);
+    await assert.rejects(run.finish(), /^Error: no run rpc:/u);
   });
 }
-
-test("rpcClient runs through the rpc adaptor to the backend at its place, its caller's folder its project", async () => {
-  const caller = home('home-rpc-client');
-  const backend = writer();
-  const client = rpcClient({place: await listening(backend), project: caller});
-  assert.deepEqual(await client.run(TAU, CALL, {cwd: caller}), {
-    ok: true,
-    text: 'Wrote 1.',
-  });
-  assert.deepEqual(backend.submitted, [{title: 'greet', project: caller}]);
-  assert.equal(
-    readFileSync(path.join(caller, 'card.txt'), 'utf8'),
-    'Hello, warmly. (1)\n',
-  );
-});
 
 test('finishing again gives the latest result, which puts its outputs again', async () => {
   const caller = home('home-again');
@@ -198,18 +186,26 @@ test('finishing again gives the latest result, which puts its outputs again', as
   });
   const client = createClient(adaptor(await serving(backend)));
   const run = await client.start(TAU, CALL, {cwd: caller});
-  assert.deepEqual(await client.finish(run), {ok: true, text: 'Done.'});
+  assert.deepEqual(await run.finish(), {
+    result: 1,
+    ok: true,
+    text: 'Done.',
+  });
   assert.equal(readFileSync(path.join(caller, 'card.txt'), 'utf8'), 'first\n');
   // As if the run's session were asked to do better: what its agent left since
   // is collected again.
   writeFileSync(
-    backend.places(run.slice('rpc:'.length)).card as string,
+    backend.places(run.id.slice('rpc:'.length)).card as string,
     'second\n',
   );
-  assert.deepEqual(await client.finish(run), {ok: true, text: 'Done.'});
+  assert.deepEqual(await run.finish(), {
+    result: 1,
+    ok: true,
+    text: 'Done.',
+  });
   assert.equal(readFileSync(path.join(caller, 'card.txt'), 'utf8'), 'second\n');
   assert.deepEqual(backend.submitted, [{title: 'greet'}]);
-  await client.wait(run);
+  await run.release();
 });
 
 /**
@@ -302,8 +298,9 @@ test("a run's status and trace are checked as from a backend the adaptor does no
       },
       ...answers,
     });
-    const client = createClient(adaptor(loopback(backend)));
-    return {client, run: await client.start(TAU, CALL, {cwd: caller})};
+    return createClient(adaptor(loopback(backend))).start(TAU, CALL, {
+      cwd: caller,
+    });
   };
   for (const [status, problem] of [
     [
@@ -315,20 +312,20 @@ test("a run's status and trace are checked as from a backend the adaptor does no
       '`failure` is a string, only when the result failed',
     ],
   ] as const) {
-    const {client, run} = await started({status: async () => status as Status});
+    const run = await started({status: async () => status as Status});
     await assert.rejects(
-      client.status(run),
+      run.status(),
       (error: Error) =>
         error.message.startsWith(
           'the backend broke the protocol: status gave no status: ',
         ) && error.message.includes(problem),
     );
   }
-  const {client, run} = await started({
+  const run = await started({
     trace: async (): Promise<Trace> => ({format: '', events: []}),
   });
   await assert.rejects(
-    client.trace(run),
+    run.trace(),
     /trace gave what is no trace: `format` is a string, not empty/u,
   );
 });
@@ -340,20 +337,24 @@ test('a run is running until it ended, with no result, and its trace is what its
   backend.gate = new Promise(resolve => (open = resolve));
   const client = createClient(adaptor(await serving(backend)));
   const run = await client.start(TAU, CALL, {cwd: caller});
-  assert.deepEqual(await client.status(run), {state: 'running'});
-  await assert.rejects(client.result(run), /has no result yet/u);
-  assert.deepEqual(await client.trace(run), {
+  assert.deepEqual(await run.status(), {state: 'running'});
+  await assert.rejects(run.result(), /has no result yet/u);
+  assert.deepEqual(await run.trace(), {
     format: FAKE_TRACE,
     events: [{type: 'placed', files: ['style', 'card']}],
   });
   open();
-  assert.deepEqual(await client.finish(run), {ok: true, text: 'Wrote 1.'});
-  assert.deepEqual(await client.result(run), {
+  assert.deepEqual(await run.finish(), {
     result: 1,
     ok: true,
     text: 'Wrote 1.',
   });
-  await client.release(run);
+  assert.deepEqual(await run.result(), {
+    result: 1,
+    ok: true,
+    text: 'Wrote 1.',
+  });
+  await run.release();
 });
 
 test('aborting a finish stops the waiting, and not the run', async () => {
@@ -364,13 +365,18 @@ test('aborting a finish stops the waiting, and not the run', async () => {
   const client = createClient(adaptor(await serving(backend)));
   const run = await client.start(TAU, CALL, {cwd: caller});
   const waiting = new AbortController();
-  const finishing = client.finish(run, {signal: waiting.signal});
+  const finishing = run.finish({signal: waiting.signal});
   await new Promise(resolve => setTimeout(resolve, 50));
   waiting.abort(new Error('enough'));
   await assert.rejects(finishing, /^Error: enough$/u);
   assert.deepEqual(backend.released, []);
   open();
-  assert.deepEqual(await client.wait(run), {ok: true, text: 'Wrote 1.'});
+  assert.deepEqual(await run.finish(), {
+    result: 1,
+    ok: true,
+    text: 'Wrote 1.',
+  });
+  await run.release();
 });
 
 test('aborting a run once it started releases it', async () => {
@@ -381,12 +387,8 @@ test('aborting a run once it started releases it', async () => {
   const stopping = new AbortController();
   const running = client.run(TAU, CALL, {cwd: caller, signal: stopping.signal});
   await new Promise(resolve => setTimeout(resolve, 50));
-  stopping.abort();
-  assert.deepEqual(await running, {
-    ok: false,
-    text: '',
-    failure: 'the run was stopped',
-  });
+  stopping.abort(new Error('stop'));
+  await assert.rejects(running, /^Error: stop$/u);
   assert.equal(backend.released.length, 1);
 });
 
@@ -413,7 +415,7 @@ test('the backend serving a call is the one its context gives, as by who calls',
     },
   );
   const client = createClient(adaptor(transport));
-  await client.wait(await client.start(TAU, CALL, {cwd: caller}));
+  await client.run(TAU, CALL, {cwd: caller});
   assert.equal(backends.get('ana')?.submitted.length, 0);
   assert.equal(backends.get('bo')?.submitted.length, 1);
 });

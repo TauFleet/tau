@@ -10,7 +10,7 @@ import {
 import path from 'node:path';
 import {pipeline} from 'node:stream/promises';
 import {excluder} from '../core/exclude.js';
-import type {Job, Kind} from '../core/model.js';
+import type {CallPaths, Job, Kind} from '../core/model.js';
 import {kindAt} from '../core/paths.js';
 
 export {kindAt};
@@ -60,7 +60,7 @@ export interface Content {
  */
 export interface ContentSource {
   readonly file?: string;
-  readonly from: string | readonly string[];
+  readonly from: CallPaths;
   /**
    * What a directory at `from` holds that its content leaves out, given its
    * path in the content, `/`-separated.
@@ -178,7 +178,7 @@ export function jobContents(job: Job): AsyncGenerator<Content> {
     {from: job.tau, leave: excluder(job.exclude)},
     ...files.map(file => ({
       file,
-      from: job.inputs[file] as string | readonly string[],
+      from: job.inputs[file] as CallPaths,
     })),
   ]);
 }

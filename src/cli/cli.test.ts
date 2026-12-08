@@ -274,7 +274,7 @@ test('a wire adaptor is chosen by name, among those the command is given', async
     },
   };
   assert.equal(await main(['run', 'greet', '--call', 'call.json'], context), 0);
-  assert.deepEqual(JSON.parse(stdout), {ok: true, text: ''});
+  assert.deepEqual(JSON.parse(stdout), {result: 1, ok: true, text: ''});
   assert.equal(readFileSync(path.join(home, 'card.txt'), 'utf8'), 'Hi.\n');
 });
 
@@ -307,7 +307,11 @@ test('tau run --adaptor rpc runs on the backend at $TAU_RPC_SOCKET, below $TAU_R
     ),
     0,
   );
-  assert.deepEqual(JSON.parse(stdout), {ok: true, text: 'Sent.'});
+  assert.deepEqual(JSON.parse(stdout), {
+    result: 1,
+    ok: true,
+    text: 'Sent.',
+  });
   assert.equal(
     readFileSync(path.join(home, 'card.txt'), 'utf8'),
     'From the backend.\n',

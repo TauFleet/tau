@@ -1,6 +1,8 @@
 import {checkReport} from '../core/forms.js';
 import type {
+  Call,
   CallFile,
+  CallPaths,
   Outcome,
   ResolvedCall,
   Status,
@@ -39,114 +41,110 @@ export interface ClientOptions {
   readonly runs?: RunStore;
 }
 
-/** How a run is started. */
-export interface StartOptions {
-  /** What the call's paths are relative to; by default `process.cwd()`. */
-  readonly cwd?: string;
-  /** The wire adaptor to hand the run to, by name. */
-  readonly adaptor?: string;
-  /**
-   * Aborting it stops handing the run over; once {@link TauClient.run} has, it
-   * releases the run.
-   */
+/** What may stop a verb that does not end at once. */
+export interface AbortOptions {
+  /** Aborting it stops the verb, which throws its reason. */
   readonly signal?: AbortSignal;
 }
 
-/** How a run is waited for. */
-export interface WaitOptions {
-  /** Aborting it stops the waiting, not the run. */
-  readonly signal?: AbortSignal;
+/** How a call is checked. */
+export interface CheckOptions {
+  /** What the call's paths are relative to; by default `process.cwd()`. */
+  readonly cwd?: string;
+}
+
+/** How a run is started. */
+export interface StartOptions extends CheckOptions, AbortOptions {
+  /** The wire adaptor to hand the run to, by name. */
+  readonly adaptor?: string;
+}
+
+/** How a run is started, finished and released, at once. */
+export interface RunOptions extends StartOptions {
   /**
    * Given the run's trace once it finished, before it is released; what it
-   * throws, the waiting throws, the run released.
+   * throws, the run throws, released.
    */
   readonly trace?: (trace: Trace) => void | Promise<void>;
 }
 
 /**
- * How a run's result ended, as the client put its outputs: its number, as the
- * run's status counts them, too.
+ * A run's result, as the client put its outputs at the caller's paths: how it
+ * ended, and its number, as the run's status counts them, from 1.
  */
-export interface Delivered extends Outcome {
+export interface Result extends Outcome {
   readonly result: number;
+}
+
+/**
+ * A run the client started, as {@link TauClient.start} and
+ * {@link TauClient.hydrate} give it, kept in the client's run store until it is
+ * released; then each of its verbs throws.
+ */
+export interface TauRun {
+  /**
+   * Its id, `<adaptor>:<the adaptor's id>`, by which the run store keeps it,
+   * and {@link TauClient.hydrate} gives it again.
+   */
+  readonly id: string;
+  /**
+   * Where it is, at once: running, or ended, with its latest result's number
+   * and how that result ended.
+   */
+  status(options?: AbortOptions): Promise<Status>;
+  /**
+   * Put the outputs of its latest result at the caller's paths, and give the
+   * result, at once. Throws while it has no result yet. The run is kept: asking
+   * again gives the latest result, which need not be the same, and puts its
+   * outputs again.
+   */
+  result(options?: AbortOptions): Promise<Result>;
+  /**
+   * What its agent did so far, in its backend's format, for a person to look
+   * into.
+   */
+  trace(options?: AbortOptions): Promise<Trace>;
+  /**
+   * Wait for it to have a result, asking its status until it has ended, then
+   * give its result, as {@link TauRun.result} does: the client's own verb, made
+   * of the two. Aborting stops the waiting, not the run.
+   */
+  finish(options?: AbortOptions): Promise<Result>;
+  /**
+   * Drop it, here and on its backend, stopping it if it has not ended.
+   */
+  release(): Promise<void>;
 }
 
 /** The client, as {@link createClient} gives it. */
 export interface TauClient {
-  /** The tau at `dir`, read and checked. */
-  load(dir: string): Tau;
-  /** What the tau at `dir` takes, and what it needs, as JSON. */
+  /** What the tau at `dir` takes, and what it needs, read and checked. */
   describe(dir: string): TauDescription;
   /**
-   * The tau at `dir`, and `call` resolved against it and `cwd`, its paths
-   * checked as a run's are when it starts (docs/spec/paths.md), without
+   * `call` of the tau at `dir`, resolved against the tau and its paths against
+   * `cwd`, checked as a run's is when it starts (docs/spec/paths.md), without
    * starting it. Throws, listing every problem.
    */
-  check(
-    dir: string,
-    call: unknown,
-    cwd?: string,
-  ): {readonly tau: Tau; readonly call: ResolvedCall};
+  check(dir: string, call: Call, options?: CheckOptions): ResolvedCall;
   /**
    * Check a run of the tau at `dir` for `call`, and hand it to a wire adaptor.
-   * @returns the run's id, by which this client, or another with the same run
-   *     store, finishes it.
+   * @returns the run, kept in the run store.
    * @throws when the run cannot start: the call does not fit the tau, or the
    *     backend refuses it.
    */
-  start(dir: string, call: unknown, options?: StartOptions): Promise<string>;
+  start(dir: string, call: Call, options?: StartOptions): Promise<TauRun>;
   /**
-   * Where the run `run` is, at once: running, or ended, with its latest
-   * result's number and how that result ended.
+   * The run of `id` made again, as {@link TauClient.start} gave it, from what
+   * the run store keeps of it: started by this client or another sharing its
+   * store. Throws for one it does not keep.
    */
-  status(
-    run: string,
-    options?: {readonly signal?: AbortSignal},
-  ): Promise<Status>;
+  hydrate(id: string): Promise<TauRun>;
   /**
-   * Put the outputs of the run `run`'s latest result at the caller's paths, and
-   * give how it ended, and its number, at once. Throws for a run that has no
-   * result yet. The run is kept: asking again gives the latest result, which
-   * need not be the same, and puts its outputs again.
+   * Start a run, finish it, give its trace to `options.trace`, if asked, then
+   * release it, and give its result. Once it started, whatever stops it,
+   * aborting included, releases it.
    */
-  result(
-    run: string,
-    options?: {readonly signal?: AbortSignal},
-  ): Promise<Delivered>;
-  /**
-   * What the run `run`'s agent did so far, in its backend's format, for a
-   * person to look into.
-   */
-  trace(run: string, options?: {readonly signal?: AbortSignal}): Promise<Trace>;
-  /**
-   * Wait for the run `run` to have a result, asking its status until it has
-   * ended, then put its outputs at the caller's paths, and give how it ended:
-   * the client's own verb, made of the two. Aborting `signal` stops the
-   * waiting, not the run.
-   */
-  finish(
-    run: string,
-    options?: {readonly signal?: AbortSignal},
-  ): Promise<Outcome>;
-  /**
-   * Drop the run `run`, here and on its backend, stopping it if it has not
-   * ended.
-   */
-  release(run: string): Promise<void>;
-  /**
-   * Finish the run `run`, give its trace to `options.trace`, if asked, then
-   * release it: the client's own verb.
-   */
-  wait(run: string, options?: WaitOptions): Promise<Outcome>;
-  /**
-   * Start a run, and wait for it. Aborting `signal` once it started releases
-   * it, and it fails, having put nothing.
-   */
-  run(
-    dir: string,
-    call: unknown,
-    options?: StartOptions & WaitOptions,
-  ): Promise<Outcome>;
+  run(dir: string, call: Call, options?: RunOptions): Promise<Result>;
 }
 
 /**
@@ -190,15 +188,74 @@ export function createClient(options: ClientOptions): TauClient {
     return adaptor;
   };
   adaptorNamed(fallback);
-  const recordOf = async (run: string) => {
-    const record = await runs.get(run);
-    if (record === undefined) throw new Error(`no run ${run}`);
+  const recordOf = async (id: string) => {
+    const record = await runs.get(id);
+    if (record === undefined) throw new Error(`no run ${id}`);
     return record;
   };
 
-  const check = (
+  /** The run kept by `id`, each verb finding it in the store as it is asked. */
+  const runOf = (id: string): TauRun => {
+    const run: TauRun = {
+      id,
+      async status({signal} = {}) {
+        signal?.throwIfAborted();
+        const {adaptor, id: their} = await recordOf(id);
+        return adaptorNamed(adaptor).status(their, signal);
+      },
+      async result({signal} = {}) {
+        signal?.throwIfAborted();
+        const {adaptor, id: their, files, targets} = await recordOf(id);
+        const {result, report} = await adaptorNamed(adaptor).result(
+          their,
+          {files, targets},
+          signal,
+        );
+        // The adaptor checked what the backend gave back; this checks the
+        // adaptor.
+        try {
+          checkReport(report, files);
+        } catch (error) {
+          return {
+            result,
+            ok: false,
+            text: report.text,
+            failure: `the wire adaptor ${adaptor} broke the protocol: ${messageOf(error)}`,
+          };
+        }
+        const {ok, text, failure} = report;
+        return failure === undefined
+          ? {result, ok, text}
+          : {result, ok, text, failure};
+      },
+      async trace({signal} = {}) {
+        signal?.throwIfAborted();
+        const {adaptor, id: their} = await recordOf(id);
+        return adaptorNamed(adaptor).trace(their, signal);
+      },
+      async finish(options = {}) {
+        for (
+          let pause = FIRST_PAUSE;
+          (await run.status(options)).state !== 'ended';
+          pause = Math.min(pause * 2, MOST_PAUSE)
+        ) {
+          await sleep(pause, options.signal);
+        }
+        return run.result(options);
+      },
+      async release() {
+        const {adaptor, id: their} = await recordOf(id);
+        await adaptorNamed(adaptor).release(their);
+        await runs.delete(id);
+      },
+    };
+    return run;
+  };
+
+  /** The tau at `dir`, and `call` resolved against it, as a run checks them. */
+  const resolve = (
     dir: string,
-    call: unknown,
+    call: Call,
     cwd = process.cwd(),
   ): {tau: Tau; call: ResolvedCall} => {
     const tau = loadTau(dir);
@@ -208,18 +265,17 @@ export function createClient(options: ClientOptions): TauClient {
   };
 
   const client: TauClient = {
-    load: loadTau,
     describe: dir => describeTau(loadTau(dir)),
-    check,
+    check: (dir, call, {cwd} = {}) => resolve(dir, call, cwd).call,
     async start(dir, call, {cwd, adaptor: name = fallback, signal} = {}) {
       signal?.throwIfAborted();
       const adaptor = adaptorNamed(name);
-      const {tau, call: resolved} = check(dir, call, cwd);
+      const {tau, call: resolved} = resolve(dir, call, cwd);
       const files: Record<string, CallFile> = {};
-      const inputs: Record<string, string | readonly string[]> = {};
+      const inputs: Record<string, CallPaths> = {};
       const targets: Record<string, string> = {};
       for (const [file, given] of Object.entries(resolved.files)) {
-        const from = resolved.paths[file] as string | readonly string[];
+        const from = resolved.paths[file] as CallPaths;
         if (given.mode !== 'in') targets[file] = from as string;
         if (given.mode === 'out') {
           files[file] = given;
@@ -231,7 +287,7 @@ export function createClient(options: ClientOptions): TauClient {
         };
         inputs[file] = from;
       }
-      const id = await adaptor.submit(
+      const their = await adaptor.submit(
         {
           envelope: {files, args: resolved.args},
           tau: tau.dir,
@@ -240,92 +296,33 @@ export function createClient(options: ClientOptions): TauClient {
         },
         signal,
       );
-      const run = `${name}:${id}`;
-      await runs.put(run, {adaptor: name, id, files, targets});
-      return run;
+      const id = `${name}:${their}`;
+      await runs.put(id, {adaptor: name, id: their, files, targets});
+      return runOf(id);
     },
-    async status(run, {signal} = {}) {
-      signal?.throwIfAborted();
-      const {adaptor, id} = await recordOf(run);
-      return adaptorNamed(adaptor).status(id, signal);
+    async hydrate(id) {
+      await recordOf(id);
+      return runOf(id);
     },
-    async result(run, {signal} = {}) {
-      signal?.throwIfAborted();
-      const {adaptor, id, files, targets} = await recordOf(run);
-      const {result, report} = await adaptorNamed(adaptor).result(
-        id,
-        {files, targets},
-        signal,
-      );
-      // The adaptor checked what the backend gave back; this checks the
-      // adaptor.
+    async run(dir, call, {trace, ...options} = {}) {
+      const run = await client.start(dir, call, options);
+      let result: Result;
       try {
-        checkReport(report, files);
+        result = await run.finish(options);
+        if (trace !== undefined) await trace(await run.trace(options));
       } catch (error) {
-        return {
-          result,
-          ok: false,
-          text: report.text,
-          failure: `the wire adaptor ${adaptor} broke the protocol: ${messageOf(error)}`,
-        };
-      }
-      const {ok, text, failure} = report;
-      return failure === undefined
-        ? {result, ok, text}
-        : {result, ok, text, failure};
-    },
-    async trace(run, {signal} = {}) {
-      signal?.throwIfAborted();
-      const {adaptor, id} = await recordOf(run);
-      return adaptorNamed(adaptor).trace(id, signal);
-    },
-    async finish(run, options = {}) {
-      const {signal} = options;
-      for (
-        let pause = FIRST_PAUSE;
-        (await client.status(run, options)).state !== 'ended';
-        pause = Math.min(pause * 2, MOST_PAUSE)
-      ) {
-        await sleep(pause, signal);
-      }
-      const {result: _number, ...outcome} = await client.result(run, options);
-      return outcome;
-    },
-    async release(run) {
-      const {adaptor, id} = await recordOf(run);
-      await adaptorNamed(adaptor).release(id);
-      await runs.delete(run);
-    },
-    async wait(run, {signal, trace} = {}) {
-      const outcome = await client.finish(
-        run,
-        signal === undefined ? {} : {signal},
-      );
-      try {
-        if (trace !== undefined) {
-          await trace(
-            await client.trace(run, signal === undefined ? {} : {signal}),
+        try {
+          await run.release();
+        } catch (releasing) {
+          throw new AggregateError(
+            [error, releasing],
+            `the run ${run.id} failed, and could not be released: ${messageOf(releasing)}`,
           );
         }
-      } finally {
-        await client.release(run);
+        throw error;
       }
-      return outcome;
-    },
-    async run(dir, call, options = {}) {
-      const run = await client.start(dir, call, options);
-      const {signal} = options;
-      try {
-        return await client.wait(run, {
-          ...(signal === undefined ? {} : {signal}),
-          ...(options.trace === undefined ? {} : {trace: options.trace}),
-        });
-      } catch (error) {
-        if (signal?.aborted !== true) throw error;
-        // Unless waiting released it already, as it does once the run finished.
-        if ((await runs.get(run)) !== undefined) await client.release(run);
-        return {ok: false, text: '', failure: 'the run was stopped'};
-      }
+      await run.release();
+      return result;
     },
   };
   return client;

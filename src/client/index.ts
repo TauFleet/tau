@@ -1,11 +1,14 @@
 export type {WireAdaptor} from './adaptor.js';
 export {
+  type AbortOptions,
+  type CheckOptions,
   type ClientOptions,
   createClient,
-  type Delivered,
+  type Result,
+  type RunOptions,
   type StartOptions,
   type TauClient,
-  type WaitOptions,
+  type TauRun,
 } from './client.js';
 export {
   fileRunStore,
