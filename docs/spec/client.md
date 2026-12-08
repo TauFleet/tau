@@ -131,9 +131,11 @@ given:
   file's; each told `cwd`, by default the working directory, as the run's `project`.
 - A run goes through `adaptor`, or `$TAU_ADAPTOR`, or the config file's `adaptor`, or `dummy`,
   which the client's `adaptor` says, so that a program can tell a dry run.
-- Its runs are kept in the state directory, `stateDir(env)`: `$TAU_STATE_DIR`, by default `tau` in
-  `$XDG_STATE_HOME`, or in `~/.local/state`; so the `tau` command finds the runs it started, and it
-  the command's.
+- Its runs are kept in memory, a program's own, as a run is a program's alone from its start to
+  its release; `runs` keeps them elsewhere, such as `fileRunStore(runsDir(env))`, in the state
+  directory, as the `tau` command keeps the runs `start` starts, for any process to finish. The
+  state directory, `stateDir(env)`, is `$TAU_STATE_DIR`, by default `tau` in `$XDG_STATE_HOME`,
+  or in `~/.local/state`.
 
 It reads the config file as it is made (see [The config file](#the-config-file)), which fails
 for one that is not one; `loadConfig(configFile(env))` reads it alone.
@@ -145,6 +147,7 @@ tau check <dir> [call]                          check a tau, and a call of it, w
 tau describe <dir>                              what a tau takes and needs, as JSON
 tau usage <dir>                                 how to run a tau, as text
 tau run <dir> [call] [--adaptor <name>] [--trace <file>] [--text]
+tau exec <program> [arg …]                      run a node program on the SDK
 tau start <dir> [call] [--adaptor <name>]
 tau list
 tau status <run>
@@ -182,6 +185,29 @@ A name is split from its value at its first `=`, and a `:` before it makes the v
 command reads the tau before the call, to tell a file from an arg, then reads the call as
 `readCall` does, and checks it as `check` does. Without pairs or JSON, the call is `{}`.
 
+### Programs
+
+`tau exec <program> [arg …]` runs `program`, such as a script written for the task at hand, a file
+of JavaScript, or of TypeScript that Node.js runs as is, with the `node` that runs the command,
+given the args after it as its own, and exits as it exits. Its imports of `@sleepymug/tau`, and of
+its subpaths, find the package the command is of, wherever the program is and whatever is around
+it, so a script on the SDK needs no `node_modules` of its own, and is of the command's version. Its
+runs are its own: the default client keeps them in memory, unless the program asks it otherwise.
+
+```sh
+cat > trips.mts <<'EOF'
+import { defaultClient } from "@sleepymug/tau";
+
+const tau = await defaultClient();
+console.log(await Promise.all(["Lisbon", "Porto"].map(city =>
+  tau.run("plan-trip", {
+    files: { wishes: "wishes.md", trip: city.toLowerCase(), itinerary: `${city}.md` },
+    args: { cities: [city], travelers: ["Ana", "Ben"] },
+  }))));
+EOF
+tau exec trips.mts
+```
+
 ### What it prints
 
 - `start` prints the run's id; `list` the id of each run the run store keeps, a line each, as
@@ -208,14 +234,18 @@ It exits with:
 | 3 | it could not do what it was asked: the tau or the call does not fit, the backend refuses or cannot be reached, or the run store does not keep the run |
 | 130 | it was interrupted |
 
-`run` keeps its run in memory, it being the command's alone, from its start to its release, so it
-keeps no record of it in the state directory, and runs where the command may write nothing but the
+`exec` exits as its program does, or, for a program a signal ended, with 128 and the signal's
+number.
+
+`run` keeps its run in memory, it being the command's alone, from its start to its release, as
+the default client does, so it keeps no record of it in the state directory, and runs where the command may write nothing but the
 run's targets, as in a sandbox, through an adaptor that writes nothing else either, as fleet's. `start` keeps its run in the state directory, for the commands that
 take it later, and `list` lists those.
 
 A run goes through `--adaptor`, or as the default client chooses. An interrupt stops what the
 command waits for: `run` releases its run, and `finish` stops waiting, leaving the run as it is;
-a second interrupt ends the command at once, releasing nothing.
+a second interrupt ends the command at once, releasing nothing. `exec` leaves an interrupt to its
+program, which a terminal sends it too, and waits for it to end.
 
 ### The config file
 

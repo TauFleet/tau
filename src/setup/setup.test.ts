@@ -9,7 +9,8 @@ import {
 import os from 'node:os';
 import path from 'node:path';
 import {after, test} from 'node:test';
-import {defaultClient} from './index.js';
+import {fileRunStore} from '../client/store.js';
+import {defaultClient, runsDir} from './index.js';
 
 const tmp = mkdtempSync(path.join(os.tmpdir(), 'tau-setup-'));
 after(() => rmSync(tmp, {recursive: true, force: true}));
@@ -29,7 +30,7 @@ function home(name: string, config: string): string {
   return root;
 }
 
-test("the default client runs as the tau command does: its adaptor the environment's, or the config's, and its runs kept in the state directory, which another finds", async () => {
+test("the default client runs as the tau command does: its adaptor the environment's, or the config's; its runs its own, in memory, unless it keeps them in the state directory, as the command does, for another to find", async () => {
   const root = home('chosen', 'adaptor: rpc\n');
   const env = {
     TAU_CONFIG: path.join(root, 'config.yaml'),
@@ -42,13 +43,27 @@ test("the default client runs as the tau command does: its adaptor the environme
     env: {...env, TAU_ADAPTOR: 'dummy'},
   });
   assert.equal(client.adaptor, 'dummy');
-  const run = await client.start(
-    path.join(root, 'greet'),
+  const greet = path.join(root, 'greet');
+  const own = await client.start(
+    greet,
     {files: {card: 'card.txt'}},
-    {cwd: root},
+    {
+      cwd: root,
+    },
   );
-  // Another default client, as the tau command makes one, finds the run.
-  const again = await (await defaultClient({cwd: root, env})).hydrate(run.id);
+  await assert.rejects(
+    (await defaultClient({cwd: root, env})).hydrate(own.id),
+    /^Error: no run dummy:/u,
+  );
+  await own.release();
+  const runs = fileRunStore(runsDir(env));
+  const run = await (
+    await defaultClient({cwd: root, env: {...env, TAU_ADAPTOR: 'dummy'}, runs})
+  ).start(greet, {files: {card: 'card.txt'}}, {cwd: root});
+  // Another, as the tau command makes one, finds the run.
+  const again = await (
+    await defaultClient({cwd: root, env, runs})
+  ).hydrate(run.id);
   assert.equal((await again.finish()).ok, true);
   assert.equal(readFileSync(path.join(root, 'card.txt'), 'utf8'), '');
   await again.release();

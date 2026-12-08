@@ -3,7 +3,7 @@ import path from 'node:path';
 import {createDummyAdaptor} from '../adaptors/dummy.js';
 import type {WireAdaptor} from '../client/adaptor.js';
 import {createClient, type TauClient} from '../client/client.js';
-import {fileRunStore, type RunStore} from '../client/store.js';
+import type {RunStore} from '../client/store.js';
 import {
   createFleetAdaptor,
   createRpcAdaptor,
@@ -33,6 +33,14 @@ export function stateDir(env: Env): string {
     env.XDG_STATE_HOME || path.join(os.homedir(), '.local', 'state'),
     'tau',
   );
+}
+
+/**
+ * Where the `tau` command keeps the runs `start` starts, in the state
+ * directory, for any process to finish: `runs` in {@link stateDir}.
+ */
+export function runsDir(env: Env): string {
+  return path.join(stateDir(env), 'runs');
 }
 
 /**
@@ -97,8 +105,8 @@ export interface DefaultClientOptions {
   /** The wire adaptors, by name; by default {@link defaultAdaptors}. */
   readonly adaptors?: {readonly [name: string]: WireAdaptor};
   /**
-   * Where runs are kept; by default files in the state directory, which the
-   * `tau` command keeps its in, so that each finds the other's runs.
+   * Where runs are kept; by default in memory, the program's own. The `tau`
+   * command keeps the runs `start` starts in `fileRunStore(runsDir(env))`.
    */
   readonly runs?: RunStore;
 }
@@ -128,7 +136,7 @@ export async function defaultClient({
   const client = createClient({
     adaptors: adaptors ?? defaultAdaptors(state, env, cwd, config),
     adaptor: chosen,
-    runs: runs ?? fileRunStore(path.join(state, 'runs')),
+    ...(runs === undefined ? {} : {runs}),
   });
   return {...client, adaptor: chosen};
 }

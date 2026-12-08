@@ -1,14 +1,16 @@
+import {spawn} from 'node:child_process';
 import {mkdir, readFile, writeFile} from 'node:fs/promises';
+import os from 'node:os';
 import path from 'node:path';
 import {parseArgs} from 'node:util';
 import type {WireAdaptor} from '../client/adaptor.js';
 import type {Result, TauClient} from '../client/client.js';
-import {memoryRunStore, type RunStore} from '../client/store.js';
+import {fileRunStore, type RunStore} from '../client/store.js';
 import {traceLines} from '../client/trace.js';
 import {readCall} from '../core/call.js';
 import {type Call, type Json, NAME, type Trace} from '../core/model.js';
 import {messageOf} from '../core/util.js';
-import {defaultClient} from '../setup/index.js';
+import {defaultClient, runsDir} from '../setup/index.js';
 import {usageOf} from './usage.js';
 
 /** The `tau` command (docs/spec/client.md#the-tau-command). */
@@ -19,6 +21,8 @@ const USAGE = [
   '       tau usage <dir>                    how to run a tau, as text',
   '       tau run <dir> [call] [--adaptor <name>] [--trace <file>] [--text]',
   '                                          run a tau, wait for it, release it, and print its result',
+  '       tau exec <program> [arg …]         run a node program, its imports of @sleepymug/tau finding this',
+  "                                          command's; and exit as it exits",
   '       tau start <dir> [call] [--adaptor <name>]',
   '                                          start a run, and print its id',
   '       tau list                           the id of each run kept, a line each, the first started first',
@@ -37,7 +41,7 @@ const USAGE = [
   'extra file, goes as JSON, {"files": {...}, "args": {...}}: --call <file>, - for stdin, or',
   "--call-json '<json>', which the pairs add to. Its paths are relative to the working directory.",
   '`tau usage <dir>` shows the pairs a tau takes. Several runs, or calls made from data, are a',
-  "program's, on the SDK, @sleepymug/tau.",
+  "script's, written for the task at hand, on the SDK, @sleepymug/tau, which tau exec runs.",
   '',
   'A result is printed as JSON, {result, ok, text, failure}: its number, whether it succeeded, its final',
   'text, and why it failed, if it did; --text prints the text alone, and why it failed on stderr.',
@@ -72,7 +76,8 @@ export interface CliContext {
   readonly runs?: RunStore;
   /**
    * Aborted when the command is interrupted: a run started by `run` is
-   * released, and `finish` stops waiting.
+   * released, and `finish` stops waiting; `exec` leaves it to its program,
+   * whose stdio is the process's own.
    */
   readonly signal?: AbortSignal;
 }
@@ -125,6 +130,7 @@ export async function main(
   argv: readonly string[],
   context: CliContext,
 ): Promise<number> {
+  if (argv[0] === 'exec') return exec(argv.slice(1), context);
   let command: Command | 'help';
   try {
     command = commandOf(argv);
@@ -144,13 +150,12 @@ export async function main(
         ? {}
         : {adaptor: command.values.adaptor}),
       ...(context.adaptors === undefined ? {} : {adaptors: context.adaptors}),
-      // `run` keeps its run in memory, it being the command's alone from its
-      // start to its release; every other verb, in the run store.
+      // `run` keeps its run in memory, as the default client does, it being
+      // the command's alone from its start to its release; every other verb
+      // keeps the runs `start` starts in the state directory.
       ...(command.verb === 'run'
-        ? {runs: memoryRunStore()}
-        : context.runs === undefined
-          ? {}
-          : {runs: context.runs}),
+        ? {}
+        : {runs: context.runs ?? fileRunStore(runsDir(context.env))}),
     });
     return await execute(command, client, context);
   } catch (error) {
@@ -165,6 +170,41 @@ export async function main(
     context.stderr(`tau: ${messageOf(error)}\n`);
     return 3;
   }
+}
+
+/**
+ * `tau exec <program> [arg …]`: run `program` with this `node`, its args after
+ * it, its imports of `@sleepymug/tau` finding this package (./sdk-hooks.ts),
+ * its stdio the command's; gives its exit code, or, for one a signal ended,
+ * 128 and the signal's number. An interrupt is the program's, which a
+ * terminal sends it too: the command waits for it to end.
+ */
+async function exec(
+  argv: readonly string[],
+  context: CliContext,
+): Promise<number> {
+  const [program, ...args] = argv;
+  if (program === undefined || program.startsWith('-')) {
+    context.stderr(`tau: tau exec takes a program\n${USAGE}\n`);
+    return 2;
+  }
+  const hooks = new URL('./sdk-hooks.js', import.meta.url).href;
+  const child = spawn(process.execPath, ['--import', hooks, program, ...args], {
+    cwd: context.cwd,
+    env: context.env,
+    stdio: 'inherit',
+  });
+  return await new Promise<number>(resolve => {
+    child.once('error', error => {
+      context.stderr(`tau: could not run ${program}: ${messageOf(error)}\n`);
+      resolve(3);
+    });
+    child.once('exit', (code, signal) =>
+      resolve(
+        code ?? 128 + (signal === null ? 0 : os.constants.signals[signal]),
+      ),
+    );
+  });
 }
 
 /** Do what `command` asks of `client`; gives the exit code. */

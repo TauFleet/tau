@@ -100,22 +100,23 @@ wait`, or with `tau start`, which starts a run and prints its id, for `tau finis
 says the rest.
 
 More than that, several runs, runs that depend on one another, or calls made from data, is a
-program's, run with `node`, on the SDK:
+script's, on the SDK, written for the task at hand and run with `tau exec`, where it imports
+`@sleepymug/tau` wherever it is:
 
-```ts
+```sh
+cat > trips.mts <<'EOF'
 import { defaultClient } from "@sleepymug/tau";
 
 const tau = await defaultClient();
-const runs = await Promise.all(
+const results = await Promise.all(
   ["Lisbon", "Porto"].map(city =>
-    tau.start("plan-trip", {
+    tau.run("plan-trip", {
       files: { wishes: "wishes.md", trip: city.toLowerCase(), itinerary: `${city}.md` },
       args: { cities: [city], travelers: ["Ana", "Ben"] },
     }),
   ),
 );
-for (const run of runs) {
-  const { ok, text, failure } = await run.finish();
-  await run.release();
-}
+console.log(results);
+EOF
+tau exec trips.mts
 ```

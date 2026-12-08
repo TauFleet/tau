@@ -22,7 +22,7 @@ the agent with the **backend SDK**, and puts what comes back at the caller's pat
 | `src/adaptors` | `@sleepymug/tau/adaptors` | The dummy adaptor, a loopback to a backend in the same process |
 | `src/rpc` | `@sleepymug/tau/rpc` | The rpc adaptor, runs on a backend that serves `tau.v1.Runs` over Connect, the fleet adaptor, the rpc adaptor to fleet's tau service, and the routes for such a backend ([rpc.md](docs/spec/rpc.md)) |
 | `src/setup` | `@sleepymug/tau` | The default client, `defaultClient()`, as the `tau` command makes its client: its adaptor, the config file, the state directory ([client.md](docs/spec/client.md#the-default-client)) |
-| `src/cli` | the `tau` command, and `@sleepymug/tau/cli`, which runs it | `check`, `describe`, `usage`, `run`, `start`, `list`, `status`, `result`, `trace`, `finish`, `release` |
+| `src/cli` | the `tau` command, and `@sleepymug/tau/cli`, which runs it | `check`, `describe`, `usage`, `run`, `exec`, `start`, `list`, `status`, `result`, `trace`, `finish`, `release` |
 
 ## Commands
 

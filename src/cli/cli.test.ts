@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {spawnSync} from 'node:child_process';
 import {
   mkdirSync,
   mkdtempSync,
@@ -9,6 +10,7 @@ import {
 import os from 'node:os';
 import path from 'node:path';
 import {after, test} from 'node:test';
+import {fileURLToPath} from 'node:url';
 import {createDummyAdaptor} from '../adaptors/dummy.js';
 import {createServer, type ServerHttp2Session} from 'node:http2';
 import {connectNodeAdapter} from '@connectrpc/connect-node';
@@ -640,4 +642,34 @@ test('tau run keeps no record of its run, so it runs where the state directory c
   assert.equal(code, 0);
   assert.deepEqual(JSON.parse(stdout), {result: 1, ok: true, text: 'Hi.'});
   assert.deepEqual(released, ['done-1']);
+});
+
+test("tau exec runs a node program, its imports of @sleepymug/tau finding the command's, wherever it is, with its args, and exits as it exits", () => {
+  const dir = mkdtempSync(path.join(os.tmpdir(), 'tau-exec-'));
+  after(() => rmSync(dir, {recursive: true, force: true}));
+  writeFileSync(
+    path.join(dir, 'program.mts'),
+    [
+      'import {readCall} from "@sleepymug/tau";',
+      'import {loadTau} from "@sleepymug/tau/core";',
+      'const call: {args: {n: number}} = {args: {n: 1}};',
+      'console.log(typeof loadTau, JSON.stringify(readCall(call)), process.argv.slice(2).join(" "));',
+      'process.exit(7);',
+      '',
+    ].join('\n'),
+  );
+  const {status, stdout, stderr} = spawnSync(
+    process.execPath,
+    [
+      fileURLToPath(new URL('./main.js', import.meta.url)),
+      'exec',
+      'program.mts',
+      'a',
+      '--b',
+    ],
+    {cwd: dir, encoding: 'utf8'},
+  );
+  assert.equal(stderr, '');
+  assert.equal(stdout, 'function {"files":{},"args":{"n":1}} a --b\n');
+  assert.equal(status, 7);
 });

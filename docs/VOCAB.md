@@ -54,7 +54,7 @@ The names tau gives things, what each means, and the names it no longer uses. [T
 | Name | What it is |
 |---|---|
 | **client** | What runs a tau where the caller is, the `tau` command or the client SDK: it checks the tau, the call and the paths, and hands the run to a wire adaptor. |
-| **default client** | The client the `tau` command runs on, `defaultClient()`: the adaptors built into tau, the one a run goes through, and the run store, as the environment and the config file say. |
+| **default client** | The client the `tau` command runs on, `defaultClient()`: the adaptors built into tau, and the one a run goes through, as the environment and the config file say; its runs in memory, unless it is given a run store. |
 | **wire adaptor** | The part of the client that talks to one backend, given to it by name: it packages a run, carries it, checks what comes back, and puts the outputs at the targets. |
 | **dummy adaptor** | A wire adaptor built in: a loopback to a **dummy backend** of its own, in the client's process. |
 | **rpc adaptor** | A wire adaptor built in: runs on a backend that serves `tau.v1.Runs` over Connect, such as dsh's, through fleet's gateway, each in a session and a container of its own. |
@@ -73,6 +73,7 @@ The names tau gives things, what each means, and the names it no longer uses. [T
 | **run store** | Where the client keeps each run it started, by its id, until it is released: its adaptor, its files, and its targets. |
 | **hydrate** | The client's verb: a run made again from its id, as `start` gave it, from what its run store keeps, in any process that shares the store. |
 | **pair** | How the `tau` command takes a call's declared files and top-level args: `name=value`, a path or a string, and `name:=json`, any JSON; the rest of a call it takes as JSON. |
+| **exec** | The `tau` command's verb: run a program, such as a script written for the task at hand, with `node`, its imports of `@sleepymug/tau` finding the command's own. |
 
 ## Names no longer used
 
