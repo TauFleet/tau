@@ -19,5 +19,6 @@ the run may rely on it, and a runtime may keep it or throw it away. Whether the 
 was asked is not the runtime's to judge: a tau that needs to say so defines how, in its prompt, its
 `out` files, and its final text.
 
-Run as a command, without a person at the terminal, a runtime writes the agent's final text to
-stdout, and why a run failed to stderr, and exits with 0 only when the run succeeded.
+Run as a command, a runtime exits with 0 only when the run succeeded, and gives the caller what
+it gets on stdout: the `tau` command, as JSON, or, asked, the final text alone (see
+[The `tau` command](client.md#what-it-prints)).

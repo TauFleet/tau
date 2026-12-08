@@ -56,6 +56,7 @@ The client:
 - `hydrate(id)` makes the run of `id` again, as `start` gave it, from what the run store keeps of
   it: a run started by this client or another sharing its store, in this process or another. It
   throws for one the store does not keep.
+- `list()` gives every run the run store keeps, as `hydrate` gives each, oldest first.
 - `run(dir, call, { cwd, adaptor, signal, trace })` starts a run, finishes it, gives its trace to
   `trace`, if given, then releases it, and gives its result. Once it started, whatever stops it,
   aborting `signal`, the finishing failing, or `trace` throwing, releases it, and `run` throws
@@ -139,27 +140,76 @@ for one that is not one; `loadConfig(configFile(env))` reads it alone.
 ## The `tau` command
 
 ```
-tau check <dir> [call]                    check a tau, and a call of it, without running it
-tau describe <dir>                        what a tau takes, as JSON
-tau run <dir> [call] [--adaptor <name>] [--trace <file>]
+tau check <dir> [call]                          check a tau, and a call of it, without running it
+tau describe <dir>                              what a tau takes and needs, as JSON
+tau usage <dir>                                 how to run a tau, as text
+tau run <dir> [call] [--adaptor <name>] [--trace <file>] [--text]
 tau start <dir> [call] [--adaptor <name>]
+tau list
 tau status <run>
-tau result <run>
+tau result <run> [--text]
 tau trace <run>
-tau finish <run>
+tau finish <run> [--release] [--trace <file>] [--text]
 tau release <run>
-tau wait <run> [--trace <file>]
 ```
 
-A call is JSON, `{"files": {...}, "args": {...}}`: `--call <file>`, `-` for stdin, or
-`--call-json '<json>'`; without one, `{}`. Its paths are relative to the working directory. `run`,
-`result`, `finish` and `wait` print the result as JSON, `{result, ok, text, failure}`, exiting 1
-when it failed; `status` prints the status as JSON. `trace` prints the trace as JSON Lines: a line `{"format": …}`, then
-each event, a line each; `--trace <file>` has `run` and `wait` write it so to the file, relative
-to the working directory, once the run finished, before they release it. The command runs on the
-default client, its working directory the caller's folder: a run goes through `--adaptor`, or as
-the default client chooses. Interrupting `run` releases the run, and the command fails; interrupting
-`finish` or `wait` stops the waiting, not the run.
+The command is the SDK on the default client, its working directory the caller's folder: a
+verb of the client's, or of a run's, by its id. It is made for one run with simple inputs, as
+a person or an agent types it: what is more, several runs, runs that depend on one another, or
+a call made from data, is a program's, on the SDK.
+
+### The call
+
+A call is given as **pairs**, after the tau's directory, each a name, and its value:
+
+```
+tau run plan-trip wishes=wishes.md trip=portugal itinerary=itinerary.md \
+    cities:='["Lisbon", "Porto"]' notes='Ben booked his flight: ${trip}/ben.pdf'
+```
+
+- `name=value` gives `value`, a string: to a file `tau.json` declares, as its path, relative to the
+  working directory; to anything else, as an arg.
+- `name:=json` gives the JSON `json`, parsed: to a declared file, as it is given in a call, a path,
+  a list of paths, or the file with its mode; to anything else, as an arg.
+- A declared file given `=` more than once is given the list of its paths, in order. Any other
+  name given more than once is refused.
+- Pairs give the top-level args alone, and the declared files: an extra file, or anything else of a
+  call, the call gives as JSON, `--call <file>`, `-` for stdin, or `--call-json '<json>'`, which
+  the pairs then add to, each replacing what the JSON gives its name.
+
+A name is split from its value at its first `=`, and a `:` before it makes the value JSON. The
+command reads the tau before the call, to tell a file from an arg, then reads the call as
+`readCall` does, and checks it as `check` does. Without pairs or JSON, the call is `{}`.
+
+### What it prints
+
+- `start` prints the run's id; `list` the id of each run the run store keeps, a line each, as
+  `list` gives them (see [The SDK](#the-sdk)).
+- `run`, `result` and `finish` print the result as JSON, `{result, ok, text, failure}`; with
+  `--text`, the agent's final text alone, and why the run failed, if it did, on stderr.
+- `status` prints the status as JSON; `describe`, the tau's description, as JSON; `usage`, how to
+  run the tau, for whoever types it: its description, the pairs of its files, with their modes,
+  kinds and descriptions, and of its top-level args, with their types and descriptions, and where
+  the rest of its schema is, `tau describe`.
+- `trace` prints the trace as JSON Lines: a line `{"format": …}`, then each event, a line each.
+  `--trace <file>` has `run` and `finish` write it so to the file, relative to the working
+  directory, once the run finished.
+- `finish --release` releases the run once it finished, and its trace, if asked, is written, even
+  when the trace could not be: what stops the finishing releases nothing.
+
+It exits with:
+
+| Code | When |
+|---|---|
+| 0 | it did what it was asked; for `run`, `result` and `finish`, the run succeeded |
+| 1 | the run failed |
+| 2 | the command line is not one: a verb, an option, or a pair it does not take |
+| 3 | it could not do what it was asked: the tau or the call does not fit, the backend refuses or cannot be reached, or the run store does not keep the run |
+| 130 | it was interrupted |
+
+A run goes through `--adaptor`, or as the default client chooses. An interrupt stops what the
+command waits for: `run` releases its run, and `finish` stops waiting, leaving the run as it is;
+a second interrupt ends the command at once, releasing nothing.
 
 ### The config file
 

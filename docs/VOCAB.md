@@ -69,10 +69,10 @@ The names tau gives things, what each means, and the names it no longer uses. [T
 | **status** | Where a run is: running, until it has a result; then ended, with its latest result's number and how it ended. |
 | **submit**, **status**, **result**, **trace**, **release** | A run's life, the whole contract of a run, of a wire adaptor and its backend, none of which waits: hand it over; where it is; have its latest result put at the targets, as often as asked, refused till it has one; what its agent did so far; drop it, stopping it if it has not ended. |
 | **finish** | The client's verb, a run's in the SDK, and the `tau` command's: its status, asked again, a longer pause each time, until it has ended, then its result; no adaptor or backend sees it. |
-| **wait** | The `tau` command's verb: finish, then, if asked, the trace, then release; no adaptor or backend sees it. |
 | **content** | A file or a directory as a stream of entries, which the transfer helpers read, check and make: the tau's, an input's, or an output's. |
 | **run store** | Where the client keeps each run it started, by its id, until it is released: its adaptor, its files, and its targets. |
 | **hydrate** | The client's verb: a run made again from its id, as `start` gave it, from what its run store keeps, in any process that shares the store. |
+| **pair** | How the `tau` command takes a call's declared files and top-level args: `name=value`, a path or a string, and `name:=json`, any JSON; the rest of a call it takes as JSON. |
 
 ## Names no longer used
 
@@ -104,3 +104,4 @@ The names tau gives things, what each means, and the names it no longer uses. [T
 | the client's `load` | The client's `describe`; the core's `loadTau`, for the tau itself. |
 | `Delivered`, a result with its number, beside an outcome without, from `finish`, `wait` and `run` | `Result`, `{result, ok, text, failure}`, from each of them. |
 | the client's verbs on a run's id, `client.status(id)` and the rest; the client's `wait` | A run, `TauRun`, as `start` and `hydrate` give it, with its own verbs; the client's `run`, which finishes and releases a run it starts. |
+| `tau wait`, finish, then the trace, then release | `tau finish --release`, with `--trace` if asked. |

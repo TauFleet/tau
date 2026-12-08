@@ -116,9 +116,9 @@ them waits for the run. **Finish** is not among them: it is the client's verb, i
 than the last, then asks for its result. So an adaptor and a backend never see a finish, nor what
 the client makes of these, such as its `run`, which starts a run, finishes it and releases it.
 
-The client keeps, for each run it started, its adaptor, its id, and its delivery, in a **run
-store**, until it is released, so that whoever finishes or releases the run, in the process that
-started it or another sharing the store, can. Runs nest: an agent that runs a tau, through the
+The client keeps, for each run it started, its adaptor, its id, its delivery, and when it started,
+in a **run store**, until it is released, so that whoever finishes or releases the run, in the
+process that started it or another sharing the store, can, and lists it. Runs nest: an agent that runs a tau, through the
 `tau` command, is the caller of that run (see [Runs that nest](running.md#runs-that-nest)), and the
 backend can make it as a client does.
 

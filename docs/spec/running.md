@@ -29,8 +29,8 @@ and stays if the run fails.
 ## Runs that nest
 
 A runtime may let the agent run taus: it gives it the `tau` command (see
-[Client](client.md#the-tau-command)), whose runs are the agent's, as with `tau run <dir> --call-json
-'<call>'`, which the agent, or a program of its, runs. The agent is the new run's caller: the
+[Client](client.md#the-tau-command)), whose runs are the agent's, as with `tau run <dir> name=value`,
+and the SDK, for a program of the agent's that makes several, or makes its calls from data. The agent is the new run's caller: the
 paths it gives are in its own view, such as its files' places, and the run may change only those it
 gives for `out` and `replace` files. Runs share nothing but the caller's files and what the runtime
 gives each, so an agent can make several at once. A runtime that gives the command says so to the

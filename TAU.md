@@ -81,3 +81,40 @@ whether a file is the caller's own or a copy, so a caller relies on nothing that
 whether its later changes reach the agent, what an `out` holds at first, and what a failed run
 leaves at its paths. An isolated runtime keeps these promises whatever the agent does; one that runs
 the agent with the caller's access, only as far as the agent keeps to its files.
+
+## Running one
+
+The `tau` command runs one, given its directory and its call as pairs: `name=value`, a declared
+file's path or a string arg; `name:=json`, any JSON; a declared `in` file named again, a list of
+paths. It prints the result as JSON, `{result, ok, text, failure}`, and exits with 0 only when the
+run succeeded:
+
+```sh
+tau run plan-trip wishes=wishes.md trip=portugal itinerary=itinerary.md \
+    cities:='["Lisbon", "Porto"]' travelers:='["Ana, from Madrid", "Ben, who booked his flight: ${trip}/ben.pdf"]'
+```
+
+`tau usage <dir>` shows the pairs a TAU takes. Extra files, or anything else of a call, go as its
+JSON, `--call-json '<call>'`. `tau start` starts a run and prints its id, for `tau finish <id>`, so
+that several go at once; `tau --help` says the rest.
+
+More than that, several runs, runs that depend on one another, or calls made from data, is a
+program's, run with `node`, on the SDK:
+
+```ts
+import { defaultClient } from "@sleepymug/tau";
+
+const tau = await defaultClient();
+const runs = await Promise.all(
+  ["Lisbon", "Porto"].map(city =>
+    tau.start("plan-trip", {
+      files: { wishes: "wishes.md", trip: city.toLowerCase(), itinerary: `${city}.md` },
+      args: { cities: [city], travelers: ["Ana", "Ben"] },
+    }),
+  ),
+);
+for (const run of runs) {
+  const { ok, text, failure } = await run.finish();
+  await run.release();
+}
+```

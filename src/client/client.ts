@@ -140,6 +140,11 @@ export interface TauClient {
    */
   hydrate(id: string): Promise<TauRun>;
   /**
+   * Every run the run store keeps, as {@link TauClient.hydrate} gives each,
+   * the one that started first first.
+   */
+  list(): Promise<TauRun[]>;
+  /**
    * Start a run, finish it, give its trace to `options.trace`, if asked, then
    * release it, and give its result. Once it started, whatever stops it,
    * aborting included, releases it.
@@ -297,13 +302,20 @@ export function createClient(options: ClientOptions): TauClient {
         signal,
       );
       const id = `${name}:${their}`;
-      await runs.put(id, {adaptor: name, id: their, files, targets});
+      await runs.put(id, {
+        adaptor: name,
+        id: their,
+        files,
+        targets,
+        started: new Date().toISOString(),
+      });
       return runOf(id);
     },
     async hydrate(id) {
       await recordOf(id);
       return runOf(id);
     },
+    list: async () => (await runs.list()).map(runOf),
     async run(dir, call, {trace, ...options} = {}) {
       const run = await client.start(dir, call, options);
       let result: Result;

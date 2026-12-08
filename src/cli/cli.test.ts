@@ -14,6 +14,7 @@ import {createServer, type ServerHttp2Session} from 'node:http2';
 import {connectNodeAdapter} from '@connectrpc/connect-node';
 import {FakeBackend} from '../rpc/fake-backend.test.util.js';
 import {runsRoutes} from '../rpc/index.js';
+import type {WireAdaptor} from '../client/adaptor.js';
 import {type CliContext, main} from './cli.js';
 
 const tmp = mkdtempSync(path.join(os.tmpdir(), 'tau-cli-'));
@@ -118,7 +119,7 @@ test('tau check and tau describe read a tau, and check a call of it, without run
     '--call-json',
     '{"files": {"card": "card.txt"}}',
   ]);
-  assert.equal(unfit.code, 1);
+  assert.equal(unfit.code, 3);
   assert.match(
     unfit.stderr,
     /^tau: the call does not fit the tau:\n {2}args: must have required property 'name'\n$/u,
@@ -151,36 +152,138 @@ test('tau run runs a tau through the dummy adaptor, whose backend echoes the pro
   assert.equal(readFileSync(path.join(home, 'card.txt'), 'utf8'), '');
 });
 
-test("tau start gives a run's id, which later commands finish, as often as asked, and release; tau wait does both", async () => {
+test("tau start gives a run's id, which tau list lists, and later commands finish, as often as asked, and release; finish --release does both", async () => {
   const started = await tau(['start', 'greet', '--call', 'call.json']);
   assert.equal(started.code, 0);
   const run = started.stdout.trim();
   assert.match(run, /^dummy:[0-9a-f-]+$/u);
+  const second = (
+    await tau(['start', 'greet', '--call', 'call.json'])
+  ).stdout.trim();
+  assert.deepEqual(await tau(['list']), {
+    code: 0,
+    stdout: `${run}\n${second}\n`,
+    stderr: '',
+  });
   const finished = await tau(['finish', run]);
   assert.equal(finished.code, 0);
   assert.equal(JSON.parse(finished.stdout).ok, true);
+  assert.equal((await tau(['finish', run])).code, 0);
   assert.deepEqual(await tau(['release', run]), {
     code: 0,
     stdout: '',
     stderr: '',
   });
   assert.deepEqual(await tau(['finish', run]), {
-    code: 1,
+    code: 3,
     stdout: '',
     stderr: `tau: no run ${run}\n`,
   });
-  const again = (
-    await tau(['start', 'greet', '--call', 'call.json'])
-  ).stdout.trim();
-  assert.equal((await tau(['wait', again])).code, 0);
-  assert.deepEqual(await tau(['release', again]), {
-    code: 1,
-    stdout: '',
-    stderr: `tau: no run ${again}\n`,
+  assert.equal((await tau(['finish', second, '--release'])).code, 0);
+  assert.deepEqual(await tau(['list']), {code: 0, stdout: '', stderr: ''});
+});
+
+test('a call is given as pairs, a declared file its path, or its paths, an arg a string or JSON, over the JSON of a call', async () => {
+  const pairs = write('pairs', {
+    'sort/PROMPT.md':
+      'Sort ${notes} into ${out}, ${count} at most, as ${style}.\n',
+    'sort/tau.json': JSON.stringify({
+      files: {
+        notes: {mode: 'in', description: 'What to sort.'},
+        out: {kind: 'file', mode: 'out', description: 'Sorted.'},
+      },
+      args: {
+        type: 'object',
+        properties: {count: {type: 'integer'}, style: {type: 'string'}},
+        required: ['count'],
+      },
+    }),
+    'a.md': 'a\n',
+    'b.md': 'b\n',
+    'call.json': JSON.stringify({
+      files: {notes: 'a.md', out: 'old.txt'},
+      args: {count: 1, style: 'plain'},
+    }),
+  });
+  const at = async (argv: readonly string[]) => {
+    let stdout = '';
+    let stderr = '';
+    const code = await main(argv, {
+      cwd: pairs,
+      env: {
+        TAU_STATE_DIR: path.join(tmp, 'state'),
+        TAU_CONFIG: path.join(tmp, 'no-config.yaml'),
+      },
+      stdin: (async function* () {})(),
+      stdout: text => void (stdout += text),
+      stderr: text => void (stderr += text),
+    });
+    return {code, stdout, stderr};
+  };
+  const ran = await at([
+    'run',
+    'sort',
+    'notes=a.md',
+    'notes=b.md',
+    'out=sorted.txt',
+    'count:=3',
+    'style=terse, as in ${notes}/a.md',
+    '--text',
+  ]);
+  assert.deepEqual(
+    {...ran, stdout: ran.stdout.replaceAll(/\S+?\/(notes|out)\//gu, '<$1>/')},
+    {
+      code: 0,
+      stdout:
+        'Sort <notes>/notes into <out>/sorted.txt, 3 at most, as terse, as in <notes>/notes/a.md.\n',
+      stderr: '',
+    },
+  );
+  assert.equal(readFileSync(path.join(pairs, 'sorted.txt'), 'utf8'), '');
+  // The pairs replace what the call's JSON gives their names.
+  const over = await at(['run', 'sort', '--call', 'call.json', 'out=new.txt']);
+  assert.equal(over.code, 0);
+  assert.match(
+    JSON.parse(over.stdout).text,
+    /new\.txt, 1 at most, as plain\.$/mu,
+  );
+  // A string where the schema asks a number is the call's, refused.
+  const unfit = await at(['check', 'sort', 'notes=a.md', 'out=x', 'count=3']);
+  assert.equal(unfit.code, 3);
+  assert.match(unfit.stderr, /args\.count: must be integer/u);
+  for (const argv of [
+    ['run', 'sort', 'notes=a.md', 'out=x', 'count:=1', 'count:=2'],
+    ['run', 'sort', 'count:=nope'],
+    ['run', 'sort', '=a'],
+  ]) {
+    const refused = await at(argv);
+    assert.equal(refused.code, 2, argv.join(' '));
+    assert.match(refused.stderr, /usage: tau check/u);
+  }
+});
+
+test('tau usage shows how to run a tau, its files and its top-level args as pairs', async () => {
+  assert.deepEqual(await tau(['usage', 'greet']), {
+    code: 0,
+    stdout: [
+      'Write a greeting card.',
+      '',
+      'usage: tau run greet card=<path> name=<string>',
+      '',
+      'Files:',
+      '  card=<path>  out, a file: The card.',
+      '',
+      'Args:',
+      '  name=<string>  string, required',
+      '',
+      '`tau describe greet` gives the whole schema of its args.',
+      '',
+    ].join('\n'),
+    stderr: '',
   });
 });
 
-test('tau status, result and trace look into a run without waiting for it; --trace writes its trace as run and wait finish it', async () => {
+test('tau status, result and trace look into a run without waiting for it; --trace writes its trace as run and finish finish it', async () => {
   const run = (
     await tau(['start', 'greet', '--call', 'call.json'])
   ).stdout.trim();
@@ -207,7 +310,8 @@ test('tau status, result and trace look into a run without waiting for it; --tra
     ['admitted', 'rendered', 'ended'],
   );
   assert.equal(
-    (await tau(['wait', run, '--trace', 'traces/wait.jsonl'])).code,
+    (await tau(['finish', run, '--release', '--trace', 'traces/wait.jsonl']))
+      .code,
     0,
   );
   assert.equal(
@@ -215,7 +319,7 @@ test('tau status, result and trace look into a run without waiting for it; --tra
     traced.stdout,
   );
   assert.deepEqual(await tau(['status', run]), {
-    code: 1,
+    code: 3,
     stdout: '',
     stderr: `tau: no run ${run}\n`,
   });
@@ -247,7 +351,7 @@ test('a wire adaptor is chosen by name, among those the command is given', async
     '--adaptor',
     'elsewhere',
   ]);
-  assert.equal(unknown.code, 1);
+  assert.equal(unknown.code, 3);
   assert.equal(
     unknown.stderr,
     'tau: no wire adaptor "elsewhere"; there are dummy, fleet, rpc\n',
@@ -325,7 +429,7 @@ test('tau run --adaptor rpc runs on the backend at $TAU_RPC_SOCKET, below $TAU_R
       env: {...context.env, TAU_RPC_SOCKET: undefined},
       stderr: text => void (stderr += text),
     }),
-    1,
+    3,
   );
   assert.equal(
     stderr,
@@ -376,7 +480,7 @@ test("the config file chooses the adaptor, and the backend's socket, a path rela
   assert.equal(await run({TAU_ADAPTOR: 'dummy'}), 0);
   assert.equal(backend.submitted.length, 1);
   // $TAU_RPC_SOCKET before the config's socket.
-  assert.equal(await run({TAU_RPC_SOCKET: path.join(tmp, 'nothing.sock')}), 1);
+  assert.equal(await run({TAU_RPC_SOCKET: path.join(tmp, 'nothing.sock')}), 3);
   assert.equal(backend.submitted.length, 1);
 });
 
@@ -415,7 +519,7 @@ test('a config file that is not one fails the command, saying where and why', as
       stdout: () => {},
       stderr: text => void (stderr += text),
     });
-    assert.equal(code, 1, text);
+    assert.equal(code, 3, text);
     assert.match(stderr, expected, text);
     assert.ok(
       stderr.startsWith(`tau: the config ${dir}/config.yaml: `),
@@ -446,7 +550,7 @@ test('a config file is found in $XDG_CONFIG_HOME, and an empty one says nothing'
       stdout: () => {},
       stderr: text => void (stderr += text),
     }),
-    1,
+    3,
   );
   assert.equal(
     stderr,
@@ -462,10 +566,47 @@ test('a command line that is not one gives the usage', async () => {
     ['run', 'a', 'b'],
     ['run', 'greet', '--nope'],
     ['status', 'dummy:1', '--trace', 't.jsonl'],
+    ['list', 'x'],
+    ['finish', 'dummy:1', 'a=b'],
   ]) {
     const {code, stderr} = await tau(argv);
     assert.equal(code, 2, argv.join(' '));
     assert.match(stderr, /usage: tau check/u);
   }
   assert.match((await tau(['--help'])).stdout, /^usage: tau check/u);
+});
+
+test('an interrupted command exits with 130, tau run releasing its run', async () => {
+  const released: string[] = [];
+  const held: WireAdaptor = {
+    submit: async () => 'held-1',
+    status: async (_id, signal) => {
+      signal?.throwIfAborted();
+      return {state: 'running'};
+    },
+    result: () => Promise.reject(new Error('no result yet')),
+    trace: async () => ({format: 'held', events: []}),
+    release: async id => void released.push(id),
+  };
+  const interrupt = new AbortController();
+  let stderr = '';
+  const running = main(
+    ['run', 'greet', '--call', 'call.json', '--adaptor', 'held'],
+    {
+      cwd: home,
+      env: {
+        TAU_STATE_DIR: path.join(tmp, 'state'),
+        TAU_CONFIG: path.join(tmp, 'no-config.yaml'),
+      },
+      stdin: (async function* () {})(),
+      stdout: () => {},
+      stderr: text => void (stderr += text),
+      adaptors: {held},
+      signal: interrupt.signal,
+    },
+  );
+  setTimeout(() => interrupt.abort(new Error('interrupted by SIGINT')), 50);
+  assert.equal(await running, 130);
+  assert.equal(stderr, 'tau: interrupted by SIGINT\n');
+  assert.deepEqual(released, ['held-1']);
 });
