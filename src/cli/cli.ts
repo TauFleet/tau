@@ -3,7 +3,7 @@ import path from 'node:path';
 import {parseArgs} from 'node:util';
 import type {WireAdaptor} from '../client/adaptor.js';
 import type {Result, TauClient} from '../client/client.js';
-import type {RunStore} from '../client/store.js';
+import {memoryRunStore, type RunStore} from '../client/store.js';
 import {traceLines} from '../client/trace.js';
 import {readCall} from '../core/call.js';
 import {type Call, type Json, NAME, type Trace} from '../core/model.js';
@@ -66,8 +66,8 @@ export interface CliContext {
   /** The wire adaptors, by name; by default the setup's `defaultAdaptors`. */
   readonly adaptors?: {readonly [name: string]: WireAdaptor};
   /**
-   * Where runs are kept between commands; by default files in the state
-   * directory.
+   * Where runs are kept between commands, those `start` keeps; by default
+   * files in the state directory.
    */
   readonly runs?: RunStore;
   /**
@@ -144,7 +144,13 @@ export async function main(
         ? {}
         : {adaptor: command.values.adaptor}),
       ...(context.adaptors === undefined ? {} : {adaptors: context.adaptors}),
-      ...(context.runs === undefined ? {} : {runs: context.runs}),
+      // `run` keeps its run in memory, it being the command's alone from its
+      // start to its release; every other verb, in the run store.
+      ...(command.verb === 'run'
+        ? {runs: memoryRunStore()}
+        : context.runs === undefined
+          ? {}
+          : {runs: context.runs}),
     });
     return await execute(command, client, context);
   } catch (error) {

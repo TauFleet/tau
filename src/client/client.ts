@@ -129,8 +129,9 @@ export interface TauClient {
   /**
    * Check a run of the tau at `dir` for `call`, and hand it to a wire adaptor.
    * @returns the run, kept in the run store.
-   * @throws when the run cannot start: the call does not fit the tau, or the
-   *     backend refuses it.
+   * @throws when the run cannot start: the call does not fit the tau, the
+   *     backend refuses it, or the run store cannot keep it, which releases it
+   *     first.
    */
   start(dir: string, call: Call, options?: StartOptions): Promise<TauRun>;
   /**
@@ -302,13 +303,27 @@ export function createClient(options: ClientOptions): TauClient {
         signal,
       );
       const id = `${name}:${their}`;
-      await runs.put(id, {
-        adaptor: name,
-        id: their,
-        files,
-        targets,
-        started: new Date().toISOString(),
-      });
+      try {
+        await runs.put(id, {
+          adaptor: name,
+          id: their,
+          files,
+          targets,
+          started: new Date().toISOString(),
+        });
+      } catch (error) {
+        // A run the store cannot keep is released, so that none is left that
+        // nothing knows.
+        try {
+          await adaptor.release(their);
+        } catch (releasing) {
+          throw new AggregateError(
+            [error, releasing],
+            `the run ${id} could not be kept, nor released: ${messageOf(error)}`,
+          );
+        }
+        throw error;
+      }
       return runOf(id);
     },
     async hydrate(id) {

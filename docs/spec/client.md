@@ -52,7 +52,8 @@ The client:
 - `start(dir, call, { cwd, adaptor, signal })` checks the run as `check` does, then hands the
   adaptor its job (see [Protocol](protocol.md#what-is-modelled)), keeps the run in the run store,
   and gives the **run**, a handle on it. It throws when the run cannot start: the call does not
-  fit the tau, or the backend refuses it.
+  fit the tau, the backend refuses it, or the store cannot keep it, when it releases the run first,
+  so that no run is left that nothing knows.
 - `hydrate(id)` makes the run of `id` again, as `start` gave it, from what the run store keeps of
   it: a run started by this client or another sharing its store, in this process or another. It
   throws for one the store does not keep.
@@ -206,6 +207,11 @@ It exits with:
 | 2 | the command line is not one: a verb, an option, or a pair it does not take |
 | 3 | it could not do what it was asked: the tau or the call does not fit, the backend refuses or cannot be reached, or the run store does not keep the run |
 | 130 | it was interrupted |
+
+`run` keeps its run in memory, it being the command's alone, from its start to its release, so it
+keeps no record of it in the state directory, and runs where the command may write nothing but the
+run's targets, as in a sandbox, through an adaptor that writes nothing else either, as fleet's. `start` keeps its run in the state directory, for the commands that
+take it later, and `list` lists those.
 
 A run goes through `--adaptor`, or as the default client chooses. An interrupt stops what the
 command waits for: `run` releases its run, and `finish` stops waiting, leaving the run as it is;

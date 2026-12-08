@@ -26,7 +26,7 @@ import type {
 } from '../core/model.js';
 import type {WireAdaptor} from './adaptor.js';
 import {createClient} from './client.js';
-import {fileRunStore} from './store.js';
+import {fileRunStore, type RunStore} from './store.js';
 
 const tmp = mkdtempSync(path.join(os.tmpdir(), 'tau-client-'));
 after(() => rmSync(tmp, {recursive: true, force: true}));
@@ -598,4 +598,23 @@ test('a report from an adaptor that does not fit the run is a run that failed', 
     '  pages: the run succeeded, but gave nothing back for it',
   ]);
   assert.equal(outcome.ok, false);
+});
+
+test('a run the run store cannot keep is released, and does not start', async () => {
+  const adaptor = new FollowedAdaptor();
+  const full: RunStore = {
+    put: async () => {
+      throw new Error('read-only file system');
+    },
+    get: async () => undefined,
+    delete: async () => {},
+    list: async () => [],
+  };
+  await assert.rejects(
+    createClient({adaptors: {followed: adaptor}, runs: full}).start(TAU, CALL, {
+      cwd: home('home-unkept'),
+    }),
+    /^Error: read-only file system$/u,
+  );
+  assert.deepEqual(adaptor.released, ['run-0']);
 });

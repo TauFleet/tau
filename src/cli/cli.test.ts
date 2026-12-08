@@ -610,3 +610,34 @@ test('an interrupted command exits with 130, tau run releasing its run', async (
   assert.equal(stderr, 'tau: interrupted by SIGINT\n');
   assert.deepEqual(released, ['held-1']);
 });
+
+test('tau run keeps no record of its run, so it runs where the state directory cannot be written', async () => {
+  const plain = write('plain', {'hi/PROMPT.md': 'Say hi.\n', state: ''});
+  const released: string[] = [];
+  const done: WireAdaptor = {
+    submit: async () => 'done-1',
+    status: async () => ({state: 'ended', result: 1, ok: true}),
+    result: async () => ({
+      result: 1,
+      report: {ok: true, text: 'Hi.', outputs: {}},
+    }),
+    trace: async () => ({format: 'done', events: []}),
+    release: async id => void released.push(id),
+  };
+  let stdout = '';
+  const code = await main(['run', 'hi', '--adaptor', 'done'], {
+    cwd: plain,
+    // A file, where the state directory would be.
+    env: {
+      TAU_STATE_DIR: path.join(plain, 'state'),
+      TAU_CONFIG: path.join(tmp, 'no-config.yaml'),
+    },
+    stdin: (async function* () {})(),
+    stdout: text => void (stdout += text),
+    stderr: () => {},
+    adaptors: {done},
+  });
+  assert.equal(code, 0);
+  assert.deepEqual(JSON.parse(stdout), {result: 1, ok: true, text: 'Hi.'});
+  assert.deepEqual(released, ['done-1']);
+});
