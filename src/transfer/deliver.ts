@@ -119,7 +119,9 @@ function depth(file: string): number {
 }
 
 async function put(from: string, to: string): Promise<void> {
-  await rm(to, {recursive: true, force: true});
+  // This target is explicitly authorized for whole replacement by the caller.
+  // Repair old directory permissions without following its nested symlinks.
+  await removeAll(to);
   await cp(from, to, {recursive: true, verbatimSymlinks: true});
 }
 

@@ -150,6 +150,72 @@ test("a target's symlink is followed, an inner target is put last, and an output
   assert.deepEqual(readdirSync(caller).sort(), ['pages', 'real']);
 });
 
+test('whole replacement removes read-only old directories without following inner links', async () => {
+  const caller = write('readonly-caller', {
+    'project/intent/brainstorm.md': 'old requirement\n',
+    'project/obsolete.txt': 'remove me\n',
+    'outside/keep.txt': 'external data\n',
+  });
+  const project = path.join(caller, 'project');
+  const intent = path.join(project, 'intent');
+  const outside = path.join(caller, 'outside');
+  const outsideFile = path.join(outside, 'keep.txt');
+  symlinkSync('../outside', path.join(project, 'external-dir'));
+  symlinkSync('../outside/keep.txt', path.join(project, 'external-file'));
+  chmodSync(intent, 0o500);
+  chmodSync(project, 0o555);
+  chmodSync(outside, 0o500);
+  chmodSync(outsideFile, 0o400);
+  const outsideMode = lstatSync(outside).mode;
+  const outsideFileMode = lstatSync(outsideFile).mode;
+  const staged = write('readonly-replacement', {
+    'project/intent/brainstorm.md': 'new requirement\n',
+    'project/new.txt': 'new result\n',
+  });
+  chmodSync(path.join(staged, 'project', 'intent'), 0o500);
+  const cleanupErrors: unknown[] = [];
+  try {
+    const report = await deliverFrom(
+      {project: {kind: 'dir'}},
+      staged,
+      {project},
+      {project: {mode: 'replace', kind: 'dir', base: 'project'}},
+    );
+    assert.equal(report.ok, true);
+    assert.deepEqual(readdirSync(project).sort(), ['intent', 'new.txt']);
+    assert.equal(
+      readFileSync(path.join(intent, 'brainstorm.md'), 'utf8'),
+      'new requirement\n',
+    );
+    assert.equal(lstatSync(intent).mode & 0o777, 0o500);
+    assert.equal(readFileSync(outsideFile, 'utf8'), 'external data\n');
+    assert.equal(lstatSync(outside).mode, outsideMode);
+    assert.equal(lstatSync(outsideFile).mode, outsideFileMode);
+  } finally {
+    // Only fixture paths are repaired for this test's final temp cleanup.
+    for (const dir of [
+      outside,
+      project,
+      intent,
+      path.join(staged, 'project', 'intent'),
+    ]) {
+      try {
+        chmodSync(dir, 0o700);
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
+          cleanupErrors.push(error);
+        }
+      }
+    }
+  }
+  if (cleanupErrors.length > 0) {
+    throw new AggregateError(
+      cleanupErrors,
+      'fixture permission cleanup failed',
+    );
+  }
+});
+
 test('what does not fit the run, or breaks the protocol, is a run that failed, and puts nothing', async () => {
   const caller = write('home6', {'site/index.md': 'old\n'});
   const targets = {
