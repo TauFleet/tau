@@ -17,16 +17,15 @@ import {
 } from '../adaptors/dummy.js';
 import type {
   Call,
-  Delivery,
   Job,
   Numbered,
   Report,
   Status,
+  Targets,
   Trace,
 } from '../core/model.js';
 import type {WireAdaptor} from './adaptor.js';
 import {createClient} from './client.js';
-import {fileRunStore, type RunStore} from './store.js';
 
 const tmp = mkdtempSync(path.join(os.tmpdir(), 'tau-client-'));
 after(() => rmSync(tmp, {recursive: true, force: true}));
@@ -290,7 +289,7 @@ test("the call and the caller's paths are checked before the run goes anywhere",
   );
   await assert.rejects(
     client.start(TAU, files({$in: 'style.md'}), {cwd: caller}),
-    /rules: \{"\$in":"style\.md"\} is neither a path, a list of paths, nor a file with its mode, \{mode, path, kind\}$/mu,
+    /rules: \{"\$in":"style\.md"\} is neither a path, a list of paths, nor a file with its mode, \{mode, path, kind\}, whose path only an `out` may leave out$/mu,
   );
   await assert.rejects(
     client.start(TAU, {files: CALL.files}, {cwd: caller}),
@@ -307,45 +306,75 @@ test("the call and the caller's paths are checked before the run goes anywhere",
   assert.equal(jobs.length, 0);
 });
 
-test('a run is finished as often as asked, from any client sharing its run store, each time putting its outputs, until it is released', async () => {
+test('a run started without the paths of its `out` files is finished as often as asked, from its id alone, each time putting the outputs it is given targets for, until it is released', async () => {
   const caller = home('home-detached');
-  const runs = fileRunStore(path.join(tmp, 'runs'));
+  const jobs: Job[] = [];
+  const {report: _report, pages: _pages, ...inputs} = CALL.files;
+  const logging: DummyAgent = async run => {
+    writeFileSync(run.placed.places.log as string, 'log\n');
+    return editor()(run);
+  };
   const run = await createClient({
-    adaptors: {dummy: dummy(editor())},
-    runs,
-  }).start(TAU, CALL, {cwd: caller});
+    adaptors: {dummy: recording(dummy(logging), jobs)},
+  }).start(
+    TAU,
+    {
+      files: {...inputs, log: {mode: 'out', kind: 'file'}},
+      args: CALL.args,
+    },
+    {cwd: caller},
+  );
   assert.match(run.id, /^dummy:/u);
-  const other = createClient({adaptors: {dummy: dummy(editor())}, runs});
-  const same = await other.hydrate(run.id);
+  // An `out` given no path has a place named after it.
+  const {files} = (jobs[0] as Job).envelope;
+  assert.deepEqual(
+    [files.report, files.pages, files.log],
+    [
+      {mode: 'out', kind: 'file', base: 'report'},
+      {mode: 'out', kind: 'dir', base: 'pages'},
+      {mode: 'out', kind: 'file', base: 'log'},
+    ],
+  );
+  const same = createClient({adaptors: {dummy: dummy(editor())}}).hydrate(
+    run.id,
+  );
   assert.equal(same.id, run.id);
-  assert.deepEqual(await same.finish(), {
+  const targets = {report: 'out/report.md'};
+  assert.deepEqual(await same.finish({targets, cwd: caller}), {
     result: 1,
     ok: true,
     text: 'Done.',
   });
+  assert.deepEqual(readdirSync(path.join(caller, 'out')), ['report.md']);
   assert.equal(
     readFileSync(path.join(caller, 'out', 'report.md'), 'utf8'),
     'rules: rules\n',
   );
+  // The site, a `replace` given no target, is left as it is.
+  assert.equal(
+    readFileSync(path.join(caller, 'site', 'index.md'), 'utf8'),
+    'old\n',
+  );
   writeFileSync(path.join(caller, 'out', 'report.md'), 'changed since\n');
-  assert.deepEqual(await same.finish(), {
-    result: 1,
-    ok: true,
-    text: 'Done.',
-  });
+  assert.deepEqual(
+    await same.result({
+      targets: {...targets, site: path.join(caller, 'site')},
+      cwd: caller,
+    }),
+    {result: 1, ok: true, text: 'Done.'},
+  );
   assert.equal(
     readFileSync(path.join(caller, 'out', 'report.md'), 'utf8'),
     'rules: rules\n',
+  );
+  assert.equal(
+    readFileSync(path.join(caller, 'site', 'index.md'), 'utf8'),
+    'new\n',
   );
   assert.deepEqual(await same.status(), {
     state: 'ended',
     result: 1,
     ok: true,
-  });
-  assert.deepEqual(await same.result(), {
-    result: 1,
-    ok: true,
-    text: 'Done.',
   });
   const {format, events} = await same.trace();
   assert.equal(format, 'tau-dummy');
@@ -354,11 +383,33 @@ test('a run is finished as often as asked, from any client sharing its run store
     ['admitted', 'rendered', 'ended'],
   );
   await same.release();
-  await assert.rejects(same.finish(), /^Error: no run dummy:/u);
-  await assert.rejects(run.status(), /^Error: no run dummy:/u);
-  await assert.rejects(run.release(), /^Error: no run dummy:/u);
-  await assert.rejects(other.hydrate(run.id), /^Error: no run dummy:/u);
-  assert.deepEqual(readdirSync(path.join(tmp, 'runs')), []);
+  await assert.rejects(same.finish(), /^Error: no run /u);
+  await assert.rejects(run.status(), /^Error: no run /u);
+});
+
+test('targets are checked before anything is put: each in a directory that exists, and each given back by a run that succeeded', async () => {
+  const caller = home('home-targets');
+  const run = await createClient({adaptors: {dummy: dummy(editor())}}).start(
+    TAU,
+    {
+      files: {site: 'site', rules: 'style.md', extras: 'style.md'},
+      args: {tone: 'dry'},
+    },
+    {cwd: caller},
+  );
+  await assert.rejects(
+    run.finish({targets: {report: 'nowhere/report.md'}, cwd: caller}),
+    /^Error: the targets do not fit:\n {2}report: cannot go in \S+\/nowhere, which does not exist$/u,
+  );
+  await assert.rejects(
+    run.finish({
+      targets: {report: 'out/report.md', notes: 'out/notes.md'},
+      cwd: caller,
+    }),
+    /^Error: the run gave nothing back for notes; it gave back site, report, pages$/u,
+  );
+  assert.deepEqual(readdirSync(path.join(caller, 'out')), []);
+  await run.release();
 });
 
 /**
@@ -368,7 +419,7 @@ test('a run is finished as often as asked, from any client sharing its run store
  */
 class FollowedAdaptor implements WireAdaptor {
   readonly released: string[] = [];
-  readonly deliveries: Delivery[] = [];
+  readonly deliveries: Targets[] = [];
   submitted = 0;
   statuses = 0;
   results = 1;
@@ -409,12 +460,12 @@ class FollowedAdaptor implements WireAdaptor {
 
   async result(
     _id: string,
-    delivery: Delivery,
+    targets: Targets,
     signal?: AbortSignal,
   ): Promise<Numbered> {
     signal?.throwIfAborted();
     if (!this.ended) throw new Error('no result yet');
-    this.deliveries.push(delivery);
+    this.deliveries.push(targets);
     return {result: this.results, report: this.report(this.results)};
   }
 
@@ -472,20 +523,11 @@ test('finishing again gives the latest result, as often as asked, until the run 
   });
   await run.release();
   assert.deepEqual(adaptor.released, ['run-0']);
-  // The adaptor is told where each output goes, and what the run's files are.
+  // The adaptor is told where each output goes: the call's targets.
   assert.deepEqual(adaptor.deliveries[0], {
-    files: {
-      site: {mode: 'replace', base: 'site', kind: 'dir'},
-      rules: {mode: 'in', base: 'style.md', kind: 'file'},
-      report: {mode: 'out', kind: 'file', base: 'report.md'},
-      pages: {mode: 'out', kind: 'dir', base: 'pages'},
-      extras: {mode: 'in', base: 'extras', kind: 'dir'},
-    },
-    targets: {
-      site: path.join(caller, 'site'),
-      report: path.join(caller, 'out/report.md'),
-      pages: path.join(caller, 'out/pages'),
-    },
+    site: path.join(caller, 'site'),
+    report: path.join(caller, 'out/report.md'),
+    pages: path.join(caller, 'out/pages'),
   });
 });
 
@@ -524,10 +566,6 @@ test('a run whose trace cannot be taken is released, and the run throws why', as
     /^Error: disk full$/u,
   );
   assert.deepEqual(adaptor.released, ['run-0']);
-  await assert.rejects(
-    client.hydrate('followed:run-0'),
-    /^Error: no run followed:/u,
-  );
 });
 
 test('aborting a run while its trace is fetched releases it once, and the run throws the reason', async () => {
@@ -591,30 +629,9 @@ test('a report from an adaptor that does not fit the run is a run that failed', 
     CALL,
     {cwd: home('home-odd')},
   );
-  assert.deepEqual(outcome.failure?.split('\n'), [
-    'the wire adaptor odd broke the protocol: the report does not fit the run:',
-    '  site: is a directory, given back as a file',
-    '  report: the run succeeded, but gave nothing back for it',
-    '  pages: the run succeeded, but gave nothing back for it',
-  ]);
-  assert.equal(outcome.ok, false);
-});
-
-test('a run the run store cannot keep is released, and does not start', async () => {
-  const adaptor = new FollowedAdaptor();
-  const full: RunStore = {
-    put: async () => {
-      throw new Error('read-only file system');
-    },
-    get: async () => undefined,
-    delete: async () => {},
-    list: async () => [],
-  };
-  await assert.rejects(
-    createClient({adaptors: {followed: adaptor}, runs: full}).start(TAU, CALL, {
-      cwd: home('home-unkept'),
-    }),
-    /^Error: read-only file system$/u,
+  assert.equal(
+    outcome.failure,
+    'the wire adaptor odd broke the protocol: the run gave nothing back for report, pages; it gave back site',
   );
-  assert.deepEqual(adaptor.released, ['run-0']);
+  assert.equal(outcome.ok, false);
 });

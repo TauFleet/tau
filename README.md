@@ -15,14 +15,14 @@ the agent with the **backend SDK**, and puts what comes back at the caller's pat
 | Module | Import | What it is |
 |---|---|---|
 | `src/core` | `@sleepymug/tau/core` | The format and the semantics: a tau, a call, its paths, placeholders, envelopes, jobs, deliveries, reports |
-| `src/client` | `@sleepymug/tau` | The client SDK: `createClient`, the `WireAdaptor` it takes, run stores ([client.md](docs/spec/client.md)) |
+| `src/client` | `@sleepymug/tau` | The client SDK: `createClient`, the `WireAdaptor` it takes ([client.md](docs/spec/client.md)) |
 | `src/backend` | `@sleepymug/tau/backend` | The backend SDK: `admit`, `place`, `render`, `collect` ([backend.md](docs/spec/backend.md)) |
 | `src/transfer` | `@sleepymug/tau/transfer` | Helpers for moving files: contents, checked as they come, and outputs put at their targets |
 | `src/wire-tar` | `@sleepymug/tau/wire-tar` | Calls and results as tar archives ([serialization.md](docs/spec/serialization.md)) |
 | `src/adaptors` | `@sleepymug/tau/adaptors` | The dummy adaptor, a loopback to a backend in the same process |
 | `src/rpc` | `@sleepymug/tau/rpc` | The rpc adaptor, runs on a backend that serves `tau.v1.Runs` over Connect, the fleet adaptor, the rpc adaptor to fleet's tau service, and the routes for such a backend ([rpc.md](docs/spec/rpc.md)) |
 | `src/setup` | `@sleepymug/tau` | The default client, `defaultClient()`, as the `tau` command makes its client: its adaptor, the config file, the state directory ([client.md](docs/spec/client.md#the-default-client)) |
-| `src/cli` | the `tau` command, and `@sleepymug/tau/cli`, which runs it | `check`, `describe`, `usage`, `run`, `exec`, `start`, `list`, `status`, `result`, `trace`, `finish`, `release` |
+| `src/cli` | the `tau` command, and `@sleepymug/tau/cli`, which runs it | `check`, `describe`, `usage`, `run`, `exec`, `start`, `status`, `result`, `trace`, `finish`, `release` |
 
 ## Commands
 

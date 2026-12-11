@@ -536,24 +536,20 @@ test("a job packs into a call, which unpacks where the backend says, once it adm
     outputs: {site: {kind: 'dir'}, counts: {kind: 'file'}},
   } as const;
   const result = await bytesOf(packResult(report, places));
-  const files = {...envelope.files};
   const targets = {
     site: path.join(home, 'site'),
     counts: path.join(home, 'counts.txt'),
   };
-  assert.deepEqual(await unpackResult(once(result), {files, targets}), report);
+  assert.deepEqual(await unpackResult(once(result), targets), report);
   assert.deepEqual(readdirSync(path.join(home, 'site')).sort(), [
     'index.html',
     'new.html',
   ]);
   assert.equal(readFileSync(path.join(home, 'counts.txt'), 'utf8'), '3\n');
   // Again, the same: a result unpacks as often as it is finished.
-  assert.deepEqual(await unpackResult(once(result), {files, targets}), report);
+  assert.deepEqual(await unpackResult(once(result), targets), report);
 
-  const broken = await unpackResult(once(result.subarray(0, 700)), {
-    files,
-    targets,
-  });
+  const broken = await unpackResult(once(result.subarray(0, 700)), targets);
   assert.equal(broken.ok, false);
   assert.match(broken.failure ?? '', /^the result breaks the spec: /u);
   assert.deepEqual(broken.outputs, {});

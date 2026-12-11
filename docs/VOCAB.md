@@ -46,7 +46,7 @@ The names tau gives things, what each means, and the names it no longer uses. [T
 | **result** | How a run ended: whether it succeeded, its final text, and why it failed, if it did; numbered, from 1, a later one the next number. |
 | **trace** | What a run's agent did, so far, in a format its backend names, for a person looking into the run: no result, and nothing relies on it. |
 | **outputs** | What a run leaves at its `out` and `replace` files' places, which the caller's paths hold once it succeeds. |
-| **targets** | The caller's paths of a run's `out` and `replace` files, by name, where its outputs go. |
+| **targets** | The caller's paths of a run's `out` and `replace` files, by name, where its outputs go: its call's, or, for a **later result**, those given whoever asks for it. |
 | **archive** | A call or a result as a tar file, one way to carry it: its JSON, then the tau, and each file's content under its name. |
 
 ## The runtime
@@ -54,7 +54,7 @@ The names tau gives things, what each means, and the names it no longer uses. [T
 | Name | What it is |
 |---|---|
 | **client** | What runs a tau where the caller is, the `tau` command or the client SDK: it checks the tau, the call and the paths, and hands the run to a wire adaptor. |
-| **default client** | The client the `tau` command runs on, `defaultClient()`: the adaptors built into tau, and the one a run goes through, as the environment and the config file say; its runs in memory, unless it is given a run store. |
+| **default client** | The client the `tau` command runs on, `defaultClient()`: the adaptors built into tau, and the one a run goes through, as the environment and the config file say; its runs held by the program alone. |
 | **wire adaptor** | The part of the client that talks to one backend, given to it by name: it packages a run, carries it, checks what comes back, and puts the outputs at the targets. |
 | **dummy adaptor** | A wire adaptor built in: a loopback to a **dummy backend** of its own, in the client's process. |
 | **rpc adaptor** | A wire adaptor built in: runs on a backend that serves `tau.v1.Runs` over Connect, such as dsh's, through fleet's gateway, each in a session and a container of its own. |
@@ -63,15 +63,13 @@ The names tau gives things, what each means, and the names it no longer uses. [T
 | **backend** | What runs the agent, wherever it is, with the backend SDK. |
 | **backend SDK** | What every backend does alike: **admit** a call, check its files once **placed**, **render** what the agent is given, and **collect** the run's report. |
 | **job** | A run as the client hands it to its adaptor: its envelope, the tau's directory, the patterns of what of it its `exclude` leaves out, and the paths of its inputs. |
-| **delivery** | Where the client asks its adaptor to put a run's outputs: the run's files, and their targets. |
 | **envelope** | A call, checked, without the caller's paths: each file's mode, base name and kind, and the args. |
 | **report** | How a run ended, and the kind of each output it gives back. |
 | **status** | Where a run is: running, until it has a result; then ended, with its latest result's number and how it ended. |
 | **submit**, **status**, **result**, **trace**, **release** | A run's life, the whole contract of a run, of a wire adaptor and its backend, none of which waits: hand it over; where it is; have its latest result put at the targets, as often as asked, refused till it has one; what its agent did so far; drop it, stopping it if it has not ended. |
 | **finish** | The client's verb, a run's in the SDK, and the `tau` command's: its status, asked again, a longer pause each time, until it has ended, then its result; no adaptor or backend sees it. |
 | **content** | A file or a directory as a stream of entries, which the transfer helpers read, check and make: the tau's, an input's, or an output's. |
-| **run store** | Where the client keeps each run it started, by its id, until it is released: its adaptor, its files, and its targets. |
-| **hydrate** | The client's verb: a run made again from its id, as `start` gave it, from what its run store keeps, in any process that shares the store. |
+| **hydrate** | The client's verb: a run made again from its id alone, in any process, holding no targets. |
 | **pair** | How the `tau` command takes a call's declared files and top-level args: `name=value`, a path or a string, and `name:=json`, any JSON; the rest of a call it takes as JSON. |
 | **exec** | The `tau` command's verb: run a program, such as a script written for the task at hand, with `node`, its imports of `@sleepymug/tau` finding the command's own. |
 
@@ -95,7 +93,7 @@ The names tau gives things, what each means, and the names it no longer uses. [T
 | API, `apis` in `tau.json`, a package's `tau.apis`; contract, declarations, version, range, implementation, implementation catalog; the tau API, `@sleepymug/tau-api`; `tau api add`, `remove` and `sync`, `.tau/`'s contracts and lock, a source, the provider; contract, as an adaptor's verb | Nothing in the format: what a tau's code needs beyond the tau is the runtime's, such as its commands; the run context, for a run's files and args; the `tau` command, for runs that nest; init's exit codes, as numbers. |
 | the fleet service, `$TAU_FLEET_SOCKET` | The fleet adaptor, at fleet's service `tau`, which fleet finds; the rpc adaptor, at `$TAU_RPC_SOCKET` and `$TAU_RPC_PATH`. |
 | socket adaptor, its line protocol, `$TAU_SOCKET`, `socketTransport`, `loopbackTransport`, `listenSocket`, `serveConnection`, `readRunRequest` | The rpc adaptor: `tau.v1.Runs`, `rpcTransport`, a router transport, `runsRoutes`, which checks each call. |
-| parcel, a call or a result as JSON with its contents | An envelope or a report, and the paths of a job or a delivery: contents are the adaptor's and the backend's, with the transfer helpers. |
+| parcel, a call or a result as JSON with its contents | An envelope or a report, and the paths of a job or the targets: contents are the adaptor's and the backend's, with the transfer helpers. |
 | cancel | Release, which stops a run that has not ended. |
 | `@sleepymug/tau-dev`: `tau check` type-checking a tau, `tau add`, `tau update`, `tau contract` | The `tau` command, which checks a tau without TypeScript. |
 | `@packageDocumentation`, as what describes a package | Its `package.json`'s `description`. |

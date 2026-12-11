@@ -54,8 +54,9 @@ so that they can do it as well as they know how.
   goes with the call, all of it but `.tau/` and what `tau.json`'s `exclude` leaves out, whose
   patterns the job carries (see [Directory](directory.md)); and the caller's path of each `in` and
   `replace` file, or, for an `in`, its paths.
-- **The delivery**: where the client asks its adaptor to put a run's outputs: the envelope's
-  files, and the caller's path of each `out` and `replace` file, its **target**.
+- **The targets**: where the client asks its adaptor to put a run's outputs: a path of the
+  caller's for each `out` and `replace` file whose output it wants, by the file's name, its
+  **target** (see [Later results](calls.md#later-results)).
 - **The report**: how a run ended, and what it gives back: `ok`, whether it succeeded; `text`, the
   agent's final text, or init's, empty when it gave none; `failure`, why it failed, only when it
   did; and `outputs`, by the name of each `out` and `replace` file it gives back, its `kind`. A run
@@ -88,7 +89,7 @@ so that they can do it as well as they know how.
 interface WireAdaptor {
   submit(job: Job, signal?: AbortSignal): Promise<string>;
   status(id: string, signal?: AbortSignal): Promise<Status>;
-  result(id: string, delivery: Delivery, signal?: AbortSignal): Promise<{ result: number; report: Report }>;
+  result(id: string, targets: Targets, signal?: AbortSignal): Promise<{ result: number; report: Report }>;
   trace(id: string, signal?: AbortSignal): Promise<Trace>;
   release(id: string): Promise<void>;
 }
@@ -101,7 +102,9 @@ interface WireAdaptor {
   result's number and how that result ended.
 - **Result.** The adaptor puts the outputs of the run's latest result at the targets, as
   [Results](results.md) has it, each replacing what is there, and gives the result's number
-  and its report, at once. It refuses a run that has no result yet. It deletes nothing, here or on
+  and its report, at once. It puts no output it is given no target for, and refuses a target the
+  result gives nothing back for, when the run succeeded, before it puts anything. It refuses a run
+  that has no result yet. It deletes nothing, here or on
   the backend, and may be asked again: each time it gives a whole result, the latest, which need
   not be the same, as when the agent has since been asked to improve it, and puts its outputs
   again, replacing what an earlier result put there.
@@ -116,9 +119,10 @@ them waits for the run. **Finish** is not among them: it is the client's verb, i
 than the last, then asks for its result. So an adaptor and a backend never see a finish, nor what
 the client makes of these, such as its `run`, which starts a run, finishes it and releases it.
 
-The client keeps, for each run it started, its adaptor, its id, its delivery, and when it started,
-in a **run store**, until it is released, so that whoever finishes or releases the run, in the
-process that started it or another sharing the store, can, and lists it. Runs nest: an agent that runs a tau, through the
+The client keeps nothing of a run but in the run it gives, which holds the targets its call gave:
+a run's id, `<adaptor>:<the adaptor's id>`, is all another process needs to finish or release it,
+given the targets, as the `tau` command's `finish` is (see [Later results](calls.md#later-results)).
+Runs nest: an agent that runs a tau, through the
 `tau` command, is the caller of that run (see [Runs that nest](running.md#runs-that-nest)), and the
 backend can make it as a client does.
 
@@ -137,12 +141,13 @@ the run's files and its agent's tools did, so it goes only to whoever may finish
 Neither side trusts what the other sends. The backend checks an envelope, as an envelope, then
 against the tau it came with, before it takes any file, and the files once it placed them, before
 it runs anything. The adaptor, being the part of the client that takes in what the backend sends,
-checks the report, as a report and against the run's files, and each output, its kind and its
+checks the report, as a report and against the targets, and each output, its kind and its
 symlinks, which lead, relative and through any further symlinks, all relative, to something in
-it (see [Paths](paths.md)), before it puts anything at the caller's paths: what does not fit is a
-run that failed, which puts nothing. It checks a status, a result's number and a trace as their
-forms, refusing what does not fit them. The client checks the report the adaptor gives it against
-the run's files too.
+it (see [Paths](paths.md)), before it puts anything at the caller's paths: what breaks the
+protocol is a run that failed, which puts nothing. It puts nothing but at the targets it is given,
+so a backend reaches no path its caller did not name. It checks a status, a result's number and a
+trace as their forms, refusing what does not fit them. The client checks the report the adaptor
+gives it against the targets too.
 
 ## Transfer
 
@@ -156,8 +161,9 @@ they will:
   file system, `jobContents` a job's, `extractContent` makes them there again, and `checkContents`
   checks them as they come from elsewhere: each content as named, once, its entries in order, and
   its symlinks inside it.
-- **Delivery**: `deliver` checks a report against the delivery's files, stages each output's
-  content apart, checked whole, and only then puts each at its target, replacing what is there;
+- **Delivery**: `deliver` checks a report against the targets, stages the content of each output
+  it is given a target for apart, checked whole, and only then puts each at its target, replacing
+  what is there;
   `putOutputs` puts outputs staged otherwise, which the core's `checkOutputs` checks.
 
 [Serialization](serialization.md) gives one way to carry it all, tar archives, which the dummy
@@ -170,8 +176,8 @@ uses as arguments, never loading it by name:
 
 | Module | What it is | What it uses |
 |---|---|---|
-| `core` (`@sleepymug/tau/core`) | The format and the semantics: reading and checking a tau, a call and its paths, the placeholders, the envelope, the job, the delivery and the report | nothing |
-| `client` (`@sleepymug/tau`) | The client SDK, the `WireAdaptor` it takes, and the run store | `core` |
+| `core` (`@sleepymug/tau/core`) | The format and the semantics: reading and checking a tau, a call and its paths, the placeholders, the envelope, the job, the targets and the report | nothing |
+| `client` (`@sleepymug/tau`) | The client SDK, and the `WireAdaptor` it takes | `core` |
 | `backend` (`@sleepymug/tau/backend`) | The backend SDK | `core` |
 | `transfer` (`@sleepymug/tau/transfer`) | Contents, and delivery, for adaptors and backends | `core` |
 | `wire-tar` (`@sleepymug/tau/wire-tar`) | Calls and results as tar archives | `core`, `transfer` |

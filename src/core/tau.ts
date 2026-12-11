@@ -3,6 +3,7 @@ import path from 'node:path';
 import {
   checkEnvelope,
   type Declared,
+  type ResolveOptions,
   resolveCall,
   scopeOfCall,
 } from './call.js';
@@ -79,9 +80,11 @@ export interface Tau {
   /**
    * The client's side of a run: `call`, as a caller gives it
    * (docs/spec/calls.md), its form read, then checked against the tau, each
-   * path resolved against `cwd`. Throws TypeError, listing every problem.
+   * path resolved against `cwd`; with `later`, of a run whose result is asked
+   * for later, it may leave out the paths of `out` files. Throws TypeError,
+   * listing every problem.
    */
-  resolve(call: Call, cwd: string): ResolvedCall;
+  resolve(call: Call, cwd: string, options?: ResolveOptions): ResolvedCall;
   /**
    * The backend's side: an envelope from a client it does not trust, its form
    * checked, checked against the tau: each file's mode and kind, each extra
@@ -200,7 +203,7 @@ export function loadTau(dir: string): Tau {
     init,
     exclude,
     backends,
-    resolve: (call, cwd) => resolveCall(declared, call, cwd),
+    resolve: (call, cwd, options) => resolveCall(declared, call, cwd, options),
     check: envelope => checkEnvelope(declared, envelope),
     expand(call, places, self = absolute) {
       for (const name of Object.keys(call.files)) {

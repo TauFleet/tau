@@ -209,13 +209,13 @@ export function createDummyAdaptor(options: DummyOptions = {}): WireAdaptor {
       signal?.throwIfAborted();
       return (await about(id)).status;
     },
-    async result(id, delivery, signal) {
+    async result(id, targets, signal) {
       signal?.throwIfAborted();
       // Every run has ended by now, with its one result.
       await about(id);
       return {
         result: 1,
-        report: await unpackResult(createReadStream(kept(id, 'tar')), delivery),
+        report: await unpackResult(createReadStream(kept(id, 'tar')), targets),
       };
     },
     async trace(id, signal) {

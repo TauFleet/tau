@@ -191,7 +191,7 @@ test("a call's form is read before any tau, listing every problem", () => {
         'the call is malformed:',
         '  the call has no "more", only "files" and "args"',
         '  rules: a path cannot be empty',
-        '  notes: {"path":"x"} is neither a path, a list of paths, nor a file with its mode, {mode, path, kind}',
+        '  notes: {"path":"x"} is neither a path, a list of paths, nor a file with its mode, {mode, path, kind}, whose path only an `out` may leave out',
         '  report: 7 is not a path',
         '  pages: "" is not a path',
       ]);

@@ -1,4 +1,5 @@
-import {checkReport} from '../core/forms.js';
+import path from 'node:path';
+import {checkReportTargets} from '../core/forms.js';
 import type {
   Call,
   CallFile,
@@ -6,9 +7,10 @@ import type {
   Outcome,
   ResolvedCall,
   Status,
+  Targets,
   Trace,
 } from '../core/model.js';
-import {checkInputs, kindAt} from '../core/paths.js';
+import {checkInputs, checkTargets, kindAt} from '../core/paths.js';
 import {
   describeTau,
   loadTau,
@@ -17,7 +19,6 @@ import {
 } from '../core/tau.js';
 import {messageOf} from '../core/util.js';
 import type {WireAdaptor} from './adaptor.js';
-import {memoryRunStore, type RunStore} from './store.js';
 
 /**
  * The client (docs/spec/client.md): it reads and checks a tau and a caller's
@@ -26,7 +27,7 @@ import {memoryRunStore, type RunStore} from './store.js';
  * adaptor is injected; none is loaded by name.
  */
 
-/** What a client is built on: its adaptors, and where it keeps its runs. */
+/** What a client is built on: its adaptors. */
 export interface ClientOptions {
   /** The wire adaptors a run may go through, by name. */
   readonly adaptors: {readonly [name: string]: WireAdaptor};
@@ -34,11 +35,6 @@ export interface ClientOptions {
    * The adaptor a run goes through when it names none; by default the first.
    */
   readonly adaptor?: string;
-  /**
-   * Where the client keeps the runs it started, until they are released; by
-   * default in memory.
-   */
-  readonly runs?: RunStore;
 }
 
 /** What may stop a verb that does not end at once. */
@@ -50,6 +46,18 @@ export interface AbortOptions {
 /** How a call is checked. */
 export interface CheckOptions {
   /** What the call's paths are relative to; by default `process.cwd()`. */
+  readonly cwd?: string;
+}
+
+/** Where a run's result is put (docs/spec/calls.md#later-results). */
+export interface ResultOptions extends AbortOptions {
+  /**
+   * The caller's path of each `out` and `replace` file whose output it wants,
+   * by the file's name, relative to `cwd`; by default those the run holds, its
+   * call's.
+   */
+  readonly targets?: {readonly [name: string]: string};
+  /** What `targets` are relative to; by default `process.cwd()`. */
   readonly cwd?: string;
 }
 
@@ -78,13 +86,13 @@ export interface Result extends Outcome {
 
 /**
  * A run the client started, as {@link TauClient.start} and
- * {@link TauClient.hydrate} give it, kept in the client's run store until it is
- * released; then each of its verbs throws.
+ * {@link TauClient.hydrate} give it, until it is released; then each of its
+ * verbs throws.
  */
 export interface TauRun {
   /**
-   * Its id, `<adaptor>:<the adaptor's id>`, by which the run store keeps it,
-   * and {@link TauClient.hydrate} gives it again.
+   * Its id, `<adaptor>:<the adaptor's id>`, all another process needs of it,
+   * which {@link TauClient.hydrate} gives it again from.
    */
   readonly id: string;
   /**
@@ -93,12 +101,14 @@ export interface TauRun {
    */
   status(options?: AbortOptions): Promise<Status>;
   /**
-   * Put the outputs of its latest result at the caller's paths, and give the
-   * result, at once. Throws while it has no result yet. The run is kept: asking
-   * again gives the latest result, which need not be the same, and puts its
-   * outputs again.
+   * Put the outputs of its latest result at `options.targets`, those alone,
+   * and give the result, at once. Throws while it has no result yet, and,
+   * putting nothing, for targets that do not lie in a directory that exists,
+   * or that the result gives nothing back for, when the run succeeded. The run
+   * is kept: asking again gives the latest result, which need not be the same,
+   * and puts its outputs again.
    */
-  result(options?: AbortOptions): Promise<Result>;
+  result(options?: ResultOptions): Promise<Result>;
   /**
    * What its agent did so far, in its backend's format, for a person to look
    * into.
@@ -109,9 +119,9 @@ export interface TauRun {
    * give its result, as {@link TauRun.result} does: the client's own verb, made
    * of the two. Aborting stops the waiting, not the run.
    */
-  finish(options?: AbortOptions): Promise<Result>;
+  finish(options?: ResultOptions): Promise<Result>;
   /**
-   * Drop it, here and on its backend, stopping it if it has not ended.
+   * Drop it on its backend, stopping it if it has not ended.
    */
   release(): Promise<void>;
 }
@@ -127,24 +137,20 @@ export interface TauClient {
    */
   check(dir: string, call: Call, options?: CheckOptions): ResolvedCall;
   /**
-   * Check a run of the tau at `dir` for `call`, and hand it to a wire adaptor.
-   * @returns the run, kept in the run store.
-   * @throws when the run cannot start: the call does not fit the tau, the
-   *     backend refuses it, or the run store cannot keep it, which releases it
-   *     first.
+   * Check a run of the tau at `dir` for `call`, which may leave out the paths
+   * of `out` files, and hand it to a wire adaptor.
+   * @returns the run, holding the targets the call gave.
+   * @throws when the run cannot start: the call does not fit the tau, or the
+   *     backend refuses it.
    */
   start(dir: string, call: Call, options?: StartOptions): Promise<TauRun>;
   /**
-   * The run of `id` made again, as {@link TauClient.start} gave it, from what
-   * the run store keeps of it: started by this client or another sharing its
-   * store. Throws for one it does not keep.
+   * The run of `id` made again, from its id alone, holding no targets: started
+   * by this client or another, in this process or another. Throws for an id
+   * that names no adaptor of the client's; whether the backend knows the run,
+   * its verbs find out.
    */
-  hydrate(id: string): Promise<TauRun>;
-  /**
-   * Every run the run store keeps, as {@link TauClient.hydrate} gives each,
-   * the one that started first first.
-   */
-  list(): Promise<TauRun[]>;
+  hydrate(id: string): TauRun;
   /**
    * Start a run, finish it, give its trace to `options.trace`, if asked, then
    * release it, and give its result. Once it started, whatever stops it,
@@ -173,15 +179,35 @@ function sleep(ms: number, signal: AbortSignal | undefined): Promise<void> {
 }
 
 /**
+ * `targets`, as a caller gives them, each path resolved against `cwd`. Throws
+ * for an empty path, as a call does.
+ */
+function targetsOf(
+  targets: {readonly [name: string]: string},
+  cwd: string,
+): Targets {
+  const empty = Object.keys(targets).filter(name => targets[name] === '');
+  if (empty.length > 0) {
+    throw new Error(`${empty.join(', ')}: a path cannot be empty`);
+  }
+  return Object.fromEntries(
+    Object.entries(targets).map(([name, file]) => [
+      name,
+      path.resolve(cwd, file),
+    ]),
+  );
+}
+
+/**
  * The first pause between asking a run's status, in milliseconds, which doubles
  * each time, up to {@link MOST_PAUSE}.
  */
 const FIRST_PAUSE = 100;
 const MOST_PAUSE = 2000;
 
-/** A client of `options.adaptors`, keeping its runs in `options.runs`. */
+/** A client of `options.adaptors`. */
 export function createClient(options: ClientOptions): TauClient {
-  const {adaptors, runs = memoryRunStore()} = options;
+  const {adaptors} = options;
   const fallback = options.adaptor ?? Object.keys(adaptors)[0];
   if (fallback === undefined) throw new Error('a client needs a wire adaptor');
   const adaptorNamed = (name: string): WireAdaptor => {
@@ -194,39 +220,39 @@ export function createClient(options: ClientOptions): TauClient {
     return adaptor;
   };
   adaptorNamed(fallback);
-  const recordOf = async (id: string) => {
-    const record = await runs.get(id);
-    if (record === undefined) throw new Error(`no run ${id}`);
-    return record;
-  };
 
-  /** The run kept by `id`, each verb finding it in the store as it is asked. */
-  const runOf = (id: string): TauRun => {
+  /**
+   * The run `their` of the adaptor `name`, by its id, `id`, holding `held`, the
+   * targets its call gave.
+   */
+  const runOf = (
+    id: string,
+    name: string,
+    their: string,
+    held: Targets,
+  ): TauRun => {
+    const adaptor = adaptorNamed(name);
     const run: TauRun = {
       id,
       async status({signal} = {}) {
         signal?.throwIfAborted();
-        const {adaptor, id: their} = await recordOf(id);
-        return adaptorNamed(adaptor).status(their, signal);
+        return adaptor.status(their, signal);
       },
-      async result({signal} = {}) {
+      async result({targets, cwd = process.cwd(), signal} = {}) {
         signal?.throwIfAborted();
-        const {adaptor, id: their, files, targets} = await recordOf(id);
-        const {result, report} = await adaptorNamed(adaptor).result(
-          their,
-          {files, targets},
-          signal,
-        );
+        const at = targets === undefined ? held : targetsOf(targets, cwd);
+        checkTargets(at);
+        const {result, report} = await adaptor.result(their, at, signal);
         // The adaptor checked what the backend gave back; this checks the
         // adaptor.
         try {
-          checkReport(report, files);
+          checkReportTargets(report, at);
         } catch (error) {
           return {
             result,
             ok: false,
             text: report.text,
-            failure: `the wire adaptor ${adaptor} broke the protocol: ${messageOf(error)}`,
+            failure: `the wire adaptor ${name} broke the protocol: ${messageOf(error)}`,
           };
         }
         const {ok, text, failure} = report;
@@ -236,8 +262,7 @@ export function createClient(options: ClientOptions): TauClient {
       },
       async trace({signal} = {}) {
         signal?.throwIfAborted();
-        const {adaptor, id: their} = await recordOf(id);
-        return adaptorNamed(adaptor).trace(their, signal);
+        return adaptor.trace(their, signal);
       },
       async finish(options = {}) {
         for (
@@ -249,11 +274,7 @@ export function createClient(options: ClientOptions): TauClient {
         }
         return run.result(options);
       },
-      async release() {
-        const {adaptor, id: their} = await recordOf(id);
-        await adaptorNamed(adaptor).release(their);
-        await runs.delete(id);
-      },
+      release: () => adaptor.release(their),
     };
     return run;
   };
@@ -263,76 +284,70 @@ export function createClient(options: ClientOptions): TauClient {
     dir: string,
     call: Call,
     cwd = process.cwd(),
+    later = false,
   ): {tau: Tau; call: ResolvedCall} => {
     const tau = loadTau(dir);
-    const resolved = tau.resolve(call, cwd);
+    const resolved = tau.resolve(call, cwd, {later});
     checkInputs(resolved);
     return {tau, call: resolved};
+  };
+
+  /**
+   * Start a run of the tau at `dir` for `call`, which, `later`, may leave out
+   * the paths of `out` files.
+   */
+  const begin = async (
+    dir: string,
+    call: Call,
+    {cwd, adaptor: name = fallback, signal}: StartOptions,
+    later: boolean,
+  ): Promise<TauRun> => {
+    signal?.throwIfAborted();
+    const adaptor = adaptorNamed(name);
+    const {tau, call: resolved} = resolve(dir, call, cwd, later);
+    const files: Record<string, CallFile> = {};
+    const inputs: Record<string, CallPaths> = {};
+    const targets: Record<string, string> = {};
+    for (const [file, given] of Object.entries(resolved.files)) {
+      const from = resolved.paths[file];
+      if (given.mode !== 'in' && from !== undefined) {
+        targets[file] = from as string;
+      }
+      if (given.mode === 'out') {
+        files[file] = given;
+        continue;
+      }
+      files[file] = {
+        ...given,
+        kind: typeof from === 'string' ? kindAt(from) : 'dir',
+      };
+      inputs[file] = from as CallPaths;
+    }
+    const their = await adaptor.submit(
+      {
+        envelope: {files, args: resolved.args},
+        tau: tau.dir,
+        exclude: tau.exclude,
+        inputs,
+      },
+      signal,
+    );
+    return runOf(`${name}:${their}`, name, their, targets);
   };
 
   const client: TauClient = {
     describe: dir => describeTau(loadTau(dir)),
     check: (dir, call, {cwd} = {}) => resolve(dir, call, cwd).call,
-    async start(dir, call, {cwd, adaptor: name = fallback, signal} = {}) {
-      signal?.throwIfAborted();
-      const adaptor = adaptorNamed(name);
-      const {tau, call: resolved} = resolve(dir, call, cwd);
-      const files: Record<string, CallFile> = {};
-      const inputs: Record<string, CallPaths> = {};
-      const targets: Record<string, string> = {};
-      for (const [file, given] of Object.entries(resolved.files)) {
-        const from = resolved.paths[file] as CallPaths;
-        if (given.mode !== 'in') targets[file] = from as string;
-        if (given.mode === 'out') {
-          files[file] = given;
-          continue;
-        }
-        files[file] = {
-          ...given,
-          kind: typeof from === 'string' ? kindAt(from) : 'dir',
-        };
-        inputs[file] = from;
+    start: (dir, call, options = {}) => begin(dir, call, options, true),
+    hydrate(id) {
+      const at = id.indexOf(':');
+      if (at <= 0) {
+        throw new Error(`no run ${id}: a run's id is <adaptor>:<its id>`);
       }
-      const their = await adaptor.submit(
-        {
-          envelope: {files, args: resolved.args},
-          tau: tau.dir,
-          exclude: tau.exclude,
-          inputs,
-        },
-        signal,
-      );
-      const id = `${name}:${their}`;
-      try {
-        await runs.put(id, {
-          adaptor: name,
-          id: their,
-          files,
-          targets,
-          started: new Date().toISOString(),
-        });
-      } catch (error) {
-        // A run the store cannot keep is released, so that none is left that
-        // nothing knows.
-        try {
-          await adaptor.release(their);
-        } catch (releasing) {
-          throw new AggregateError(
-            [error, releasing],
-            `the run ${id} could not be kept, nor released: ${messageOf(error)}`,
-          );
-        }
-        throw error;
-      }
-      return runOf(id);
+      return runOf(id, id.slice(0, at), id.slice(at + 1), {});
     },
-    async hydrate(id) {
-      await recordOf(id);
-      return runOf(id);
-    },
-    list: async () => (await runs.list()).map(runOf),
     async run(dir, call, {trace, ...options} = {}) {
-      const run = await client.start(dir, call, options);
+      const run = await begin(dir, call, options, false);
       let result: Result;
       try {
         result = await run.finish(options);

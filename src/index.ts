@@ -16,7 +16,6 @@ export {
   type Call,
   type CallFile,
   type CallPaths,
-  type Delivery,
   type Envelope,
   type FileDeclaration,
   type GivenFile,
@@ -30,6 +29,7 @@ export {
   type Report,
   type ResolvedCall,
   type Status,
+  type Targets,
   type TauDescription,
   type Trace,
 } from './core/index.js';

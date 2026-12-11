@@ -1,7 +1,7 @@
 import {lstatSync, type Stats, statSync} from 'node:fs';
 import path from 'node:path';
 import {valueLinkProblems} from './links.js';
-import type {Envelope, Kind, ResolvedCall} from './model.js';
+import type {Envelope, Kind, ResolvedCall, Targets} from './model.js';
 import {messageOf} from './util.js';
 
 /**
@@ -66,6 +66,24 @@ export function checkInputs(call: ResolvedCall): void {
     throw new Error(
       `the files do not fit the tau:\n  ${problems.join('\n  ')}`,
     );
+  }
+}
+
+/**
+ * Before a result is put at `targets`, on the client: whether each lies in a
+ * directory that exists (docs/spec/paths.md). Throws, listing every problem.
+ */
+export function checkTargets(targets: Targets): void {
+  const problems: string[] = [];
+  for (const [name, target] of Object.entries(targets)) {
+    const parent = path.dirname(target);
+    const problem = shapeProblem(parent, 'dir');
+    if (problem !== undefined) {
+      problems.push(`${name}: cannot go in ${parent}, which ${problem}`);
+    }
+  }
+  if (problems.length > 0) {
+    throw new Error(`the targets do not fit:\n  ${problems.join('\n  ')}`);
   }
 }
 

@@ -11,7 +11,7 @@ Each is an **archive**, written and read in one pass, so a large file never has 
 `packCall(job)` writes a call from the caller's paths; `unpackCall(bytes, { tau, place })` reads
 one, the tau first, at `tau`, then asks `place`, which may refuse the call, where each file goes,
 before it reads any file's content; `packResult(report, sources)` writes a result from where the
-agent left each output; and `unpackResult(bytes, delivery)` reads one, and puts its outputs at the
+agent left each output; and `unpackResult(bytes, targets)` reads one, and puts its outputs at the
 caller's paths as the transfer helpers' `deliver` does (see [Protocol](protocol.md#transfer)).
 
 ## Archives
@@ -55,7 +55,8 @@ Compressing the archive, as a whole, is up to whatever carries it.
 
 - `files` has each file of the call, by its name, in place of its path, the caller's paths staying
   the caller's: its `mode`, as the tau declares it, or the call gives it for an extra file; its
-  `base`, the base name of its path, or, for an `in` file given a list of paths, its name, which
+  `base`, the base name of its path, or, for an `in` file given a list of paths, or an `out` given
+  none, its name, which
   its place keeps (see [Running](running.md)): not empty, not `.` or `..`, with no `/` and no NUL;
   and its `kind`, `file` or `dir`: for an `in` or a `replace`, what its content is, so that a call
   that does not fit the tau can be refused before its content is read; for an `out`, optional,

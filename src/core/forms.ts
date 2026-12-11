@@ -8,6 +8,7 @@ import {
   NAME,
   type Report,
   type Status,
+  type Targets,
   type Trace,
 } from './model.js';
 import {isObject, refuseKeys} from './util.js';
@@ -155,6 +156,24 @@ export function checkReport(
   if (problems.length > 0) {
     throw new Error(
       `the report does not fit the run:\n  ${problems.join('\n  ')}`,
+    );
+  }
+}
+
+/**
+ * Whether `report` gives back an output for each of `targets`, when the run
+ * succeeded (docs/spec/calls.md#later-results). Throws, naming each it does
+ * not.
+ */
+export function checkReportTargets(report: Report, targets: Targets): void {
+  if (!report.ok) return;
+  const missing = Object.keys(targets).filter(
+    name => !Object.hasOwn(report.outputs, name),
+  );
+  if (missing.length > 0) {
+    const outputs = Object.keys(report.outputs);
+    throw new Error(
+      `the run gave nothing back for ${missing.join(', ')}; it gave back ${outputs.length === 0 ? 'nothing' : outputs.join(', ')}`,
     );
   }
 }

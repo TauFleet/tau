@@ -9,12 +9,11 @@ a config file say; and the `tau` command, built on the default client.
 ## The SDK
 
 ```ts
-import { createClient, createDummyAdaptor, fileRunStore } from "@sleepymug/tau";
+import { createClient, createDummyAdaptor } from "@sleepymug/tau";
 
 const client = createClient({
   adaptors: { dummy: createDummyAdaptor() },        // each wire adaptor, by name, made by the caller
   adaptor: "dummy",                                 // the one a run goes through when it names none
-  runs: fileRunStore("state/runs"),                 // where runs are kept; by default in memory
 });
 
 const result = await client.run("plan-trip", call, { cwd, signal });    // start, finish, release
@@ -25,11 +24,12 @@ const first = await run.finish();                                       // … f
 const { format, events } = await run.trace();                           // … see what its agent did …
 await run.release();                                                    // … and release
 
-const same = await client.hydrate(run.id);           // the run again, in any process sharing the store
+const same = client.hydrate(run.id);                // the run again, from its id, in any process …
+await same.finish({ targets: { itinerary: "itinerary.md" } });  // … given where its outputs go
 ```
 
 A **call** is typed as `Call`, `{ files?, args? }`, each file a path, a list of paths, or a
-`GivenFile`, `{ mode, path, kind? }`, as [Calls](calls.md) has it. `readCall(json)` reads any JSON
+`GivenFile`, `{ mode, path, kind? }`, whose `path` an `out` may leave out, as [Calls](calls.md) has it. `readCall(json)` reads any JSON
 as one, such as what a command line or a model gives, its form checked, not yet against a tau,
 throwing, listing every problem. The client reads every call so before it checks it against its
 tau, whatever its type says, so a call parsed from JSON may be passed as it is.
@@ -49,39 +49,42 @@ The client:
   gives the call resolved: each file's mode, kind and base, its path, absolute, and the args, from
   which a caller lists the run's targets before it starts. It throws, listing every problem it
   finds.
-- `start(dir, call, { cwd, adaptor, signal })` checks the run as `check` does, then hands the
-  adaptor its job (see [Protocol](protocol.md#what-is-modelled)), keeps the run in the run store,
-  and gives the **run**, a handle on it. It throws when the run cannot start: the call does not
-  fit the tau, the backend refuses it, or the store cannot keep it, when it releases the run first,
-  so that no run is left that nothing knows.
-- `hydrate(id)` makes the run of `id` again, as `start` gave it, from what the run store keeps of
-  it: a run started by this client or another sharing its store, in this process or another. It
-  throws for one the store does not keep.
-- `list()` gives every run the run store keeps, as `hydrate` gives each, oldest first.
+- `start(dir, call, { cwd, adaptor, signal })` checks the run as `check` does, but for the paths
+  of `out` files, which it may leave out (see [Later results](calls.md#later-results)), then hands
+  the adaptor its job (see [Protocol](protocol.md#what-is-modelled)), and gives the **run**, a
+  handle on it, which holds the targets the call gave. It throws when the run cannot start: the
+  call does not fit the tau, or the backend refuses it.
+- `hydrate(id)` makes the run of `id` again, from its id alone: a run started by this client or
+  another, in this process or another, which holds no targets. It throws for an id that names no
+  adaptor of the client's, at once: whether its backend knows the run, its verbs find out.
 - `run(dir, call, { cwd, adaptor, signal, trace })` starts a run, finishes it, gives its trace to
   `trace`, if given, then releases it, and gives its result. Once it started, whatever stops it,
   aborting `signal`, the finishing failing, or `trace` throwing, releases it, and `run` throws
-  why.
+  why. Its call gives every path, as `check` asks.
 
 A run, as `start` and `hydrate` give it:
 
-- `id` is the run's id, `<adaptor>:<the adaptor's id>`, by which the store keeps it.
+- `id` is the run's id, `<adaptor>:<the adaptor's id>`, all that another process needs of it.
 - `status({ signal })` gives where the run is, at once, as its adaptor says: `{ state:
   "running" }`, or `{ state: "ended", result, ok, failure }`, with its latest result's number (see
   [Protocol](protocol.md#what-is-modelled)).
-- `result({ signal })` has the adaptor put the outputs of the run's latest result at the caller's
-  paths, at once, and gives the **result**, `{ result, ok, text, failure }`: its number, whether
-  it succeeded, the agent's final text, and why it failed, when it did. It throws for a run that
-  has no result yet. The run is kept: asking again gives the latest result, which need not be the
-  same, and puts its outputs again (see [Protocol](protocol.md#a-runs-life)). A report that does
-  not fit the run is a result that failed.
+- `result({ targets, cwd, signal })` has the adaptor put the outputs of the run's latest result at
+  its targets, at once, and gives the **result**, `{ result, ok, text, failure }`: its number,
+  whether it succeeded, the agent's final text, and why it failed, when it did. `targets` are
+  paths by file name, relative to `cwd`, by default the working directory, as
+  [Later results](calls.md#later-results) has them; by default those the run holds. It throws for
+  a run that has no result yet, and, putting nothing, for targets that do not fit (see
+  [Paths](paths.md)), or that the result gives nothing back for, when the run succeeded. The run
+  is kept: asking again gives the latest result, which need not be the same, and puts its outputs
+  again (see [Protocol](protocol.md#a-runs-life)). A report that does not fit the run is a result
+  that failed.
 - `trace({ signal })` gives the run's trace, what its agent did so far, `{ format, events }`, as
   its backend records it (see [Protocol](protocol.md#traces)).
-- `finish({ signal })` asks the run's status until it has ended, pausing between, at first for a
-  tenth of a second, each pause twice the last, up to two seconds; then gives its result, as
-  `result` does: the client's own verb, which the adaptor never sees.
-- `release()` drops the run, here and on its backend, stopping it if it has not ended; then the
-  run's every verb throws, as `hydrate` does.
+- `finish({ targets, cwd, signal })` asks the run's status until it has ended, pausing between, at
+  first for a tenth of a second, each pause twice the last, up to two seconds; then gives its
+  result, as `result` does: the client's own verb, which the adaptor never sees.
+- `release()` drops the run on its backend, stopping it if it has not ended; then the run's every
+  verb throws, as its backend knows it no more.
 
 Aborting `signal` stops the verb it is given to, which throws its reason: it stops the waiting,
 not the run, but for the client's `run`, which releases it.
@@ -131,11 +134,8 @@ given:
   file's; each told `cwd`, by default the working directory, as the run's `project`.
 - A run goes through `adaptor`, or `$TAU_ADAPTOR`, or the config file's `adaptor`, or `dummy`,
   which the client's `adaptor` says, so that a program can tell a dry run.
-- Its runs are kept in memory, a program's own, as a run is a program's alone from its start to
-  its release; `runs` keeps them elsewhere, such as `fileRunStore(runsDir(env))`, in the state
-  directory, as the `tau` command keeps the runs `start` starts, for any process to finish. The
-  state directory, `stateDir(env)`, is `$TAU_STATE_DIR`, by default `tau` in `$XDG_STATE_HOME`,
-  or in `~/.local/state`.
+- The state directory, `stateDir(env)`, where the dummy adaptor keeps its results, is
+  `$TAU_STATE_DIR`, by default `tau` in `$XDG_STATE_HOME`, or in `~/.local/state`.
 
 It reads the config file as it is made (see [The config file](#the-config-file)), which fails
 for one that is not one; `loadConfig(configFile(env))` reads it alone.
@@ -149,11 +149,10 @@ tau usage <dir>                                 how to run a tau, as text
 tau run <dir> [call] [--adaptor <name>] [--trace <file>] [--text]
 tau exec <program> [arg …]                      run a node program on the SDK
 tau start <dir> [call] [--adaptor <name>]
-tau list
 tau status <run>
-tau result <run> [--text]
+tau result <run> [name=path …] [--text]
 tau trace <run>
-tau finish <run> [--release] [--trace <file>] [--text]
+tau finish <run> [name=path …] [--release] [--trace <file>] [--text]
 tau release <run>
 ```
 
@@ -185,6 +184,16 @@ A name is split from its value at its first `=`, and a `:` before it makes the v
 command reads the tau before the call, to tell a file from an arg, then reads the call as
 `readCall` does, and checks it as `check` does. Without pairs or JSON, the call is `{}`.
 
+`start` may leave out the `out` files' pairs, and gives its run's id to the verbs that take it
+later, which keep nothing of the call: `result` and `finish` take the targets as pairs after the
+run's id, `name=path`, relative to the working directory, and put the outputs of those files
+alone (see [Later results](calls.md#later-results)):
+
+```
+id=$(tau start plan-trip wishes=wishes.md trip=portugal cities:='["Lisbon"]')
+tau finish "$id" trip=portugal itinerary=itinerary.md --release
+```
+
 ### Programs
 
 `tau exec <program> [arg …]` runs `program`, such as a script written for the task at hand, a file
@@ -210,8 +219,7 @@ tau exec trips.mts
 
 ### What it prints
 
-- `start` prints the run's id; `list` the id of each run the run store keeps, a line each, as
-  `list` gives them (see [The SDK](#the-sdk)).
+- `start` prints the run's id.
 - `run`, `result` and `finish` print the result as JSON, `{result, ok, text, failure}`; with
   `--text`, the agent's final text alone, and why the run failed, if it did, on stderr.
 - `status` prints the status as JSON; `describe`, the tau's description, as JSON; `usage`, how to
@@ -231,16 +239,14 @@ It exits with:
 | 0 | it did what it was asked; for `run`, `result` and `finish`, the run succeeded |
 | 1 | the run failed |
 | 2 | the command line is not one: a verb, an option, or a pair it does not take |
-| 3 | it could not do what it was asked: the tau or the call does not fit, the backend refuses or cannot be reached, or the run store does not keep the run |
+| 3 | it could not do what it was asked: the tau or the call does not fit, the backend refuses or cannot be reached, or does not know the run, or the targets do not fit |
 | 130 | it was interrupted |
 
 `exec` exits as its program does, or, for a program a signal ended, with 128 and the signal's
 number.
 
-`run` keeps its run in memory, it being the command's alone, from its start to its release, as
-the default client does, so it keeps no record of it in the state directory, and runs where the command may write nothing but the
-run's targets, as in a sandbox, through an adaptor that writes nothing else either, as fleet's. `start` keeps its run in the state directory, for the commands that
-take it later, and `list` lists those.
+The command keeps nothing of a run between commands, so it runs where it may write nothing but
+the run's targets, as in a sandbox, through an adaptor that writes nothing else either, as fleet's.
 
 A run goes through `--adaptor`, or as the default client chooses. An interrupt stops what the
 command waits for: `run` releases its run, and `finish` stops waiting, leaving the run as it is;

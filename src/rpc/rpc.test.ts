@@ -174,7 +174,7 @@ for (const [name, transport] of [
     });
     await run.release();
     assert.deepEqual(backend.released, [run.id.slice('rpc:'.length)]);
-    await assert.rejects(run.finish(), /^Error: no run rpc:/u);
+    await assert.rejects(run.finish(), /^Error: no run session-/u);
   });
 }
 
@@ -240,7 +240,7 @@ test("a run the backend refuses does not start, and the backend's error reaches 
   );
 });
 
-test('what the backend gives back that does not fit the run fails it, and puts nothing', async () => {
+test('what the backend gives back that does not fit the run is refused, and puts nothing', async () => {
   const caller = home('home-unfit');
   const stray = path.join(tmp, 'stray.txt');
   writeFileSync(stray, 'stray\n');
@@ -262,11 +262,10 @@ test('what the backend gives back that does not fit the run fails it, and puts n
     }),
     release: async () => {},
   });
-  const outcome = await createClient(adaptor(loopback(lying))).run(TAU, CALL, {
-    cwd: caller,
-  });
-  assert.equal(outcome.ok, false);
-  assert.match(outcome.failure ?? '', /style/u);
+  await assert.rejects(
+    createClient(adaptor(loopback(lying))).run(TAU, CALL, {cwd: caller}),
+    /^Error: the run gave nothing back for card; it gave back style$/u,
+  );
   assert.equal(readFileSync(path.join(caller, 'style.md'), 'utf8'), 'warmly\n');
 
   const empty = answering({

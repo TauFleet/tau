@@ -3,7 +3,6 @@ import path from 'node:path';
 import {createDummyAdaptor} from '../adaptors/dummy.js';
 import type {WireAdaptor} from '../client/adaptor.js';
 import {createClient, type TauClient} from '../client/client.js';
-import type {RunStore} from '../client/store.js';
 import {
   createFleetAdaptor,
   createRpcAdaptor,
@@ -14,8 +13,8 @@ import {type Config, configFile, loadConfig} from './config.js';
 
 /**
  * The default client (docs/spec/client.md#the-default-client): the client the
- * `tau` command runs on, its adaptors, the one a run goes through, and its run
- * store, each as the environment and the config file say, or the defaults.
+ * `tau` command runs on, its adaptors, and the one a run goes through, each as
+ * the environment and the config file say, or the defaults.
  */
 
 /** An environment, such as `process.env`. */
@@ -24,7 +23,7 @@ export interface Env {
 }
 
 /**
- * Where the client keeps its state, its runs and the dummy backend's:
+ * Where the client keeps its state, the dummy backend's:
  * `$TAU_STATE_DIR`, or `tau` in `$XDG_STATE_HOME`, or in `~/.local/state`.
  */
 export function stateDir(env: Env): string {
@@ -33,14 +32,6 @@ export function stateDir(env: Env): string {
     env.XDG_STATE_HOME || path.join(os.homedir(), '.local', 'state'),
     'tau',
   );
-}
-
-/**
- * Where the `tau` command keeps the runs `start` starts, in the state
- * directory, for any process to finish: `runs` in {@link stateDir}.
- */
-export function runsDir(env: Env): string {
-  return path.join(stateDir(env), 'runs');
 }
 
 /**
@@ -104,11 +95,6 @@ export interface DefaultClientOptions {
   readonly env?: Env;
   /** The wire adaptors, by name; by default {@link defaultAdaptors}. */
   readonly adaptors?: {readonly [name: string]: WireAdaptor};
-  /**
-   * Where runs are kept; by default in memory, the program's own. The `tau`
-   * command keeps the runs `start` starts in `fileRunStore(runsDir(env))`.
-   */
-  readonly runs?: RunStore;
 }
 
 /** The default client, and the wire adaptor its runs go through by default. */
@@ -128,7 +114,6 @@ export async function defaultClient({
   cwd = process.cwd(),
   env = process.env,
   adaptors,
-  runs,
 }: DefaultClientOptions = {}): Promise<DefaultClient> {
   const config = await loadConfig(configFile(env));
   const state = stateDir(env);
@@ -136,7 +121,6 @@ export async function defaultClient({
   const client = createClient({
     adaptors: adaptors ?? defaultAdaptors(state, env, cwd, config),
     adaptor: chosen,
-    ...(runs === undefined ? {} : {runs}),
   });
   return {...client, adaptor: chosen};
 }

@@ -1,4 +1,4 @@
-import type {Delivery, Job, Numbered, Status, Trace} from '../core/model.js';
+import type {Job, Numbered, Status, Targets, Trace} from '../core/model.js';
 
 /**
  * A wire adaptor: the part of the client that talks to one backend
@@ -22,18 +22,15 @@ export interface WireAdaptor {
    */
   status(id: string, signal?: AbortSignal): Promise<Status>;
   /**
-   * Put the outputs of the run `id`'s latest result at `delivery.targets`, as
-   * docs/spec/results.md has it, and give the result's number and its report,
-   * at once. It refuses a run that has no result yet, and may be called again:
-   * each call gives a whole result, the latest, which need not be the same, and
-   * puts its outputs again. What does not fit `delivery.files`, or breaks the
-   * protocol, is a result that failed, which puts nothing.
+   * Put the outputs of the run `id`'s latest result at `targets`, as
+   * docs/spec/results.md has it, those alone, and give the result's number and
+   * its report, at once. It refuses a run that has no result yet, and, putting
+   * nothing, a target the result gives nothing back for, when the run
+   * succeeded; and may be called again: each call gives a whole result, the
+   * latest, which need not be the same, and puts its outputs again. What breaks
+   * the protocol is a result that failed, which puts nothing.
    */
-  result(
-    id: string,
-    delivery: Delivery,
-    signal?: AbortSignal,
-  ): Promise<Numbered>;
+  result(id: string, targets: Targets, signal?: AbortSignal): Promise<Numbered>;
   /**
    * What the run `id`'s agent did so far, as the backend records it, in a
    * format it names, for a person looking into the run: nothing relies on what

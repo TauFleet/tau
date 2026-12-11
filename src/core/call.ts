@@ -31,11 +31,22 @@ export interface Declared {
   readonly validate: ValidateFunction | undefined;
 }
 
+/** How a caller's call is resolved. */
+export interface ResolveOptions {
+  /**
+   * Whether it starts a run whose result is asked for later, given its targets
+   * then, so that it may leave out the paths of `out` files
+   * (docs/spec/calls.md#later-results).
+   */
+  readonly later?: boolean;
+}
+
 /**
  * `json` as a call (docs/spec/calls.md), its form checked, not yet against a
  * tau: an object of `files`, each a path, a list of paths, or a file with its
- * mode, `{mode, path, kind}`, and `args`, an object; either `{}` when left
- * out. Throws TypeError, listing every problem.
+ * mode, `{mode, path, kind}`, its path left out only for an `out`, and `args`,
+ * an object; either `{}` when left out. Throws TypeError, listing every
+ * problem.
  */
 export function readCall(json: unknown): Call {
   const problems: string[] = [];
@@ -56,13 +67,15 @@ export function readCall(json: unknown): Call {
 
 /**
  * `call`, as a caller gives it, its form read as {@link readCall} reads it,
- * then checked against the tau, each path resolved against `cwd`. Throws
- * TypeError, listing every problem.
+ * then checked against the tau, each path resolved against `cwd`; with
+ * `later`, the paths of `out` files may be left out. Throws TypeError, listing
+ * every problem.
  */
 export function resolveCall(
   declared: Declared,
   call: Call,
   cwd: string,
+  {later = false}: ResolveOptions = {},
 ): ResolvedCall {
   const {files} = declared;
   const {files: given = {}, args: givenArgs = {}} = readCall(call);
@@ -76,18 +89,29 @@ export function resolveCall(
   );
   const resolved: Record<string, CallFile> = {};
   const paths: Record<string, CallPaths> = {};
-  for (const name of fileNames(files, given, problems)) {
+  // A declared `out` left out, of a run whose result is asked for later, is
+  // given without its path.
+  const withOuts: {[name: string]: CallPaths | GivenFile} = {...given};
+  if (later) {
+    for (const [name, {mode}] of Object.entries(files)) {
+      if (mode === 'out' && !Object.hasOwn(given, name)) {
+        withOuts[name] = {mode};
+      }
+    }
+  }
+  for (const name of fileNames(files, withOuts, problems)) {
     if (scope.get(name) !== 'file') continue;
     const file = resolveFile(
       name,
       files[name],
-      given[name] as CallPaths | GivenFile,
+      withOuts[name] as CallPaths | GivenFile,
       cwd,
+      later,
       text => void problems.push(`${name}: ${text}`),
     );
     if (file === undefined) continue;
     resolved[name] = file.file;
-    paths[name] = file.paths;
+    if (file.paths !== undefined) paths[name] = file.paths;
   }
   refuseUnfit([
     ...problems,
@@ -267,13 +291,13 @@ function givenProblem(given: unknown): string | undefined {
   const {mode, path: paths, kind, ...rest} = given;
   if (
     Object.keys(rest).length > 0 ||
-    paths === undefined ||
+    (paths === undefined && mode !== 'out') ||
     !MODES.includes(mode as Mode) ||
     (kind !== undefined && !KINDS.includes(kind as Kind))
   ) {
-    return `${JSON.stringify(given)} is neither a path, a list of paths, nor a file with its mode, {mode, path, kind}`;
+    return `${JSON.stringify(given)} is neither a path, a list of paths, nor a file with its mode, {mode, path, kind}, whose path only an \`out\` may leave out`;
   }
-  return pathsProblem(paths);
+  return paths === undefined ? undefined : pathsProblem(paths);
 }
 
 /** Why `paths` is neither a path nor a list of paths; undefined when it is. */
@@ -288,18 +312,19 @@ function pathsProblem(paths: unknown): string | undefined {
 /**
  * The file `name`, as `given` in a call, its form read: a path; for an `in`
  * whose kind is not `file`, a list of paths whose base names differ; or the
- * file with its mode, which an extra file is given as. For a file tau.json
- * declares, `declared`, the mode and kind given fit it. Undefined once its
- * problem is recorded.
+ * file with its mode, which an extra file is given as, and, `later`, an `out`
+ * without its path. For a file tau.json declares, `declared`, the mode and kind
+ * given fit it. Undefined once its problem is recorded.
  */
 function resolveFile(
   name: string,
   declared: FileDeclaration | undefined,
   given: CallPaths | GivenFile,
   cwd: string,
+  later: boolean,
   problem: (text: string) => void,
-): {file: CallFile; paths: CallPaths} | undefined {
-  let paths: CallPaths;
+): {file: CallFile; paths?: CallPaths} | undefined {
+  let paths: CallPaths | undefined;
   let mode = declared?.mode;
   let kind = declared?.kind;
   if (typeof given === 'string' || Array.isArray(given)) {
@@ -316,6 +341,16 @@ function resolveFile(
     return void problem(
       `is no file the tau declares, so the call gives its mode, as {"mode": "in", "path": ${JSON.stringify(given)}}`,
     );
+  }
+  if (paths === undefined) {
+    if (!later) {
+      return void problem(
+        'has no path, which only a run whose result is asked for later leaves out',
+      );
+    }
+    return {
+      file: {mode, ...(kind === undefined ? {} : {kind}), base: name},
+    };
   }
   if (typeof paths === 'string') {
     const host = path.resolve(cwd, paths);

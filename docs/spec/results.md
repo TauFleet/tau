@@ -5,7 +5,9 @@ failing, or, without the agent, when the tau's init skips it (see [Init](init.md
 the place of each `out` and `replace` file what [Paths](paths.md) asks. By the time the caller learns
 that the run succeeded, the path of each holds what the agent left there: as the agent left it, at
 a place that is the caller's own, or else put there from a copy, which replaces whatever is at the
-path, a directory and all it holds included, so what the agent removed is gone there too. What a run that fails leaves at those paths is not specified (see [Calls](calls.md)): a
+path, a directory and all it holds included, so what the agent removed is gone there too; for a
+result asked for later, the path is its target, as what asks for it gives it (see
+[Later results](calls.md#later-results)). What a run that fails leaves at those paths is not specified (see [Calls](calls.md)): a
 caller that needs all or nothing gives fresh paths for its `out` files, and moves them once the run
 succeeds.
 

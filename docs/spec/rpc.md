@@ -31,8 +31,8 @@ has it:
 
 A run the backend does not know is `not_found`. The adaptor checks a status, a result's number and
 a trace as forms, and a result as [Protocol](protocol.md#trust) asks of every adaptor, with
-`unpackResult`, before it puts anything at the caller's paths: what does not fit is a run that
-failed. A failed call is an error, its message the backend's.
+`unpackResult`, before it puts anything at the caller's paths: what breaks the protocol is a run
+that failed. A failed call is an error, its message the backend's.
 
 Who the caller is, the backend learns from the transport, not from the request: it is no field of
 the service. `runsRoutes(backendOf)` serves the service for a backend, `backendOf` giving the

@@ -5,12 +5,11 @@ import path from 'node:path';
 import {parseArgs} from 'node:util';
 import type {WireAdaptor} from '../client/adaptor.js';
 import type {Result, TauClient} from '../client/client.js';
-import {fileRunStore, type RunStore} from '../client/store.js';
 import {traceLines} from '../client/trace.js';
 import {readCall} from '../core/call.js';
 import {type Call, type Json, NAME, type Trace} from '../core/model.js';
 import {messageOf} from '../core/util.js';
-import {defaultClient, runsDir} from '../setup/index.js';
+import {defaultClient} from '../setup/index.js';
 import {usageOf} from './usage.js';
 
 /** The `tau` command (docs/spec/client.md#the-tau-command). */
@@ -24,22 +23,24 @@ const USAGE = [
   '       tau exec <program> [arg …]         run a node program, its imports of @sleepymug/tau finding this',
   "                                          command's; and exit as it exits",
   '       tau start <dir> [call] [--adaptor <name>]',
-  '                                          start a run, and print its id',
-  '       tau list                           the id of each run kept, a line each, the first started first',
+  '                                          start a run, and print its id; the call may leave out its out files',
   '       tau status <run>                   whether a run is running or ended, and how its latest result ended',
-  "       tau result <run> [--text]          put the outputs of a run's latest result, and print it, at once;",
-  '                                          the run is kept',
+  '       tau result <run> [name=path …] [--text]',
+  "                                          put the outputs of a run's latest result at the paths, and print it,",
+  '                                          at once; the run is kept',
   "       tau trace <run>                    print what a run's agent did so far: a line of JSON naming its",
   '                                          format, then each event, a line each',
-  '       tau finish <run> [--release] [--trace <file>] [--text]',
-  "                                          wait for a run's result, put its outputs, and print it; the run",
-  '                                          is kept, unless --release',
+  '       tau finish <run> [name=path …] [--release] [--trace <file>] [--text]',
+  "                                          wait for a run's result, put its outputs at the paths, and print it;",
+  '                                          the run is kept, unless --release',
   '       tau release <run>                  drop a run, stopping it if it has not ended',
   '',
   "A call is pairs after the tau's directory: name=value, a declared file's path, or a string arg;",
   'name:=json, any JSON; a declared file named again, a list of paths. The rest of a call, such as an',
   'extra file, goes as JSON, {"files": {...}, "args": {...}}: --call <file>, - for stdin, or',
   "--call-json '<json>', which the pairs add to. Its paths are relative to the working directory.",
+  'result and finish keep nothing of the call: they put the outputs of the files they are given pairs',
+  'for, name=path, out or replace, and no other.',
   '`tau usage <dir>` shows the pairs a tau takes. Several runs, or calls made from data, are a',
   "script's, written for the task at hand, on the SDK, @sleepymug/tau, which tau exec runs.",
   '',
@@ -70,11 +71,6 @@ export interface CliContext {
   /** The wire adaptors, by name; by default the setup's `defaultAdaptors`. */
   readonly adaptors?: {readonly [name: string]: WireAdaptor};
   /**
-   * Where runs are kept between commands, those `start` keeps; by default
-   * files in the state directory.
-   */
-  readonly runs?: RunStore;
-  /**
    * Aborted when the command is interrupted: a run started by `run` is
    * released, and `finish` stops waiting; `exec` leaves it to its program,
    * whose stdio is the process's own.
@@ -85,24 +81,30 @@ export interface CliContext {
 /** The options a verb may take, beside a call's. */
 type Option = 'adaptor' | 'trace' | 'text' | 'release';
 
-/** What each verb takes: its target, whether a call, and which options. */
+/**
+ * What each verb takes: its target, whether pairs, a call's or targets, and
+ * which options.
+ */
 const VERBS: {
   readonly [verb: string]: {
-    readonly target?: 'dir' | 'run';
-    readonly call?: true;
+    readonly target: 'dir' | 'run';
+    readonly pairs?: 'call' | 'targets';
     readonly options: readonly Option[];
   };
 } = {
-  check: {target: 'dir', call: true, options: []},
+  check: {target: 'dir', pairs: 'call', options: []},
   describe: {target: 'dir', options: []},
   usage: {target: 'dir', options: []},
-  run: {target: 'dir', call: true, options: ['adaptor', 'trace', 'text']},
-  start: {target: 'dir', call: true, options: ['adaptor']},
-  list: {options: []},
+  run: {target: 'dir', pairs: 'call', options: ['adaptor', 'trace', 'text']},
+  start: {target: 'dir', pairs: 'call', options: ['adaptor']},
   status: {target: 'run', options: []},
-  result: {target: 'run', options: ['text']},
+  result: {target: 'run', pairs: 'targets', options: ['text']},
   trace: {target: 'run', options: []},
-  finish: {target: 'run', options: ['release', 'trace', 'text']},
+  finish: {
+    target: 'run',
+    pairs: 'targets',
+    options: ['release', 'trace', 'text'],
+  },
   release: {target: 'run', options: []},
 };
 
@@ -150,12 +152,6 @@ export async function main(
         ? {}
         : {adaptor: command.values.adaptor}),
       ...(context.adaptors === undefined ? {} : {adaptors: context.adaptors}),
-      // `run` keeps its run in memory, as the default client does, it being
-      // the command's alone from its start to its release; every other verb
-      // keeps the runs `start` starts in the state directory.
-      ...(command.verb === 'run'
-        ? {}
-        : {runs: context.runs ?? fileRunStore(runsDir(context.env))}),
     });
     return await execute(command, client, context);
   } catch (error) {
@@ -274,29 +270,30 @@ async function execute(
       context.stdout(`${run.id}\n`);
       return 0;
     }
-    case 'list':
-      for (const run of await client.list()) {
-        context.stdout(`${run.id}\n`);
-      }
-      return 0;
     case 'status': {
-      const status = await (await client.hydrate(target)).status(signal);
+      const status = await client.hydrate(target).status(signal);
       context.stdout(`${JSON.stringify(status)}\n`);
       return 0;
     }
     case 'result':
-      return print(await (await client.hydrate(target)).result(signal));
-    case 'trace':
-      context.stdout(
-        traceLines(await (await client.hydrate(target)).trace(signal)),
+      return print(
+        await client
+          .hydrate(target)
+          .result({...targetsOf(command), cwd: context.cwd, ...signal}),
       );
+    case 'trace':
+      context.stdout(traceLines(await client.hydrate(target).trace(signal)));
       return 0;
     case 'finish': {
       // What stops the finishing releases nothing; once it finished, its
       // trace, if asked, is written, and then, if asked, it is released, even
       // when the trace could not be.
-      const run = await client.hydrate(target);
-      const result = await run.finish(signal);
+      const run = client.hydrate(target);
+      const result = await run.finish({
+        ...targetsOf(command),
+        cwd: context.cwd,
+        ...signal,
+      });
       try {
         if (writeTrace !== undefined) await writeTrace(await run.trace(signal));
       } finally {
@@ -305,7 +302,7 @@ async function execute(
       return print(result);
     }
     default:
-      await (await client.hydrate(target)).release();
+      await client.hydrate(target).release();
       return 0;
   }
 }
@@ -338,21 +335,20 @@ function commandOf(argv: readonly string[]): Command | 'help' {
       verb === undefined ? 'no command' : `no command ${verb}`,
     );
   }
-  const [target = '', ...pairs] =
-    takes.target === undefined ? ['', ...rest] : rest;
-  if (takes.target !== undefined && target === '') {
+  const [target = '', ...pairs] = rest;
+  if (target === '') {
     throw new UsageError(
       `tau ${verb} takes ${takes.target === 'dir' ? "a tau's directory" : "a run's id"}`,
     );
   }
-  if (pairs.length > 0 && takes.call !== true) {
+  if (pairs.length > 0 && takes.pairs === undefined) {
     throw new UsageError(`tau ${verb} takes no ${pairs.join(' ')}`);
   }
   for (const option of Object.keys(values) as Array<keyof typeof values>) {
     if (values[option] === undefined) continue;
     const call = option === 'call' || option === 'call-json';
     if (
-      call ? takes.call !== true : !takes.options.includes(option as Option)
+      call ? takes.pairs !== 'call' : !takes.options.includes(option as Option)
     ) {
       throw new UsageError(`tau ${verb} takes no --${option}`);
     }
@@ -380,6 +376,27 @@ function pairOf(arg: string): Pair {
   } catch (error) {
     throw new UsageError(`${name}:= is not given JSON: ${messageOf(error)}`);
   }
+}
+
+/**
+ * The targets `command` gives, by file name, each a pair `name=path`, relative
+ * to the working directory, as a result's options take them; none without one.
+ */
+function targetsOf(command: Command): {targets?: {[name: string]: string}} {
+  if (command.pairs.length === 0) return {};
+  const targets: {[name: string]: string} = {};
+  for (const {name, json, value} of command.pairs) {
+    if (json) {
+      throw new UsageError(
+        `tau ${command.verb} takes where outputs go as name=path, not ${name}:=`,
+      );
+    }
+    if (Object.hasOwn(targets, name)) {
+      throw new UsageError(`${name} is given more than once`);
+    }
+    targets[name] = value as string;
+  }
+  return {targets};
 }
 
 /** Whether `command` gives a call: pairs, or its JSON. */

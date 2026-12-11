@@ -154,22 +154,26 @@ test('tau run runs a tau through the dummy adaptor, whose backend echoes the pro
   assert.equal(readFileSync(path.join(home, 'card.txt'), 'utf8'), '');
 });
 
-test("tau start gives a run's id, which tau list lists, and later commands finish, as often as asked, and release; finish --release does both", async () => {
-  const started = await tau(['start', 'greet', '--call', 'call.json']);
+test("tau start gives a run's id, which later commands finish, as often as asked, putting the outputs they are given pairs for, and release; finish --release does both", async () => {
+  const started = await tau(['start', 'greet', 'name=Ana']);
   assert.equal(started.code, 0);
   const run = started.stdout.trim();
   assert.match(run, /^dummy:[0-9a-f-]+$/u);
   const second = (
     await tau(['start', 'greet', '--call', 'call.json'])
   ).stdout.trim();
-  assert.deepEqual(await tau(['list']), {
-    code: 0,
-    stdout: `${run}\n${second}\n`,
-    stderr: '',
-  });
-  const finished = await tau(['finish', run]);
-  assert.equal(finished.code, 0);
-  assert.equal(JSON.parse(finished.stdout).ok, true);
+  const finished = await tau(['finish', run, 'card=later/card.txt']);
+  assert.equal(
+    finished.stderr,
+    'tau: the targets do not fit:\n  card: cannot go in ' +
+      path.join(home, 'later') +
+      ', which does not exist\n',
+  );
+  mkdirSync(path.join(home, 'later'));
+  const again = await tau(['finish', run, 'card=later/card.txt']);
+  assert.equal(again.code, 0);
+  assert.equal(JSON.parse(again.stdout).ok, true);
+  assert.equal(readFileSync(path.join(home, 'later', 'card.txt'), 'utf8'), '');
   assert.equal((await tau(['finish', run])).code, 0);
   assert.deepEqual(await tau(['release', run]), {
     code: 0,
@@ -179,10 +183,14 @@ test("tau start gives a run's id, which tau list lists, and later commands finis
   assert.deepEqual(await tau(['finish', run]), {
     code: 3,
     stdout: '',
-    stderr: `tau: no run ${run}\n`,
+    stderr: `tau: no run ${run.slice('dummy:'.length)}\n`,
   });
-  assert.equal((await tau(['finish', second, '--release'])).code, 0);
-  assert.deepEqual(await tau(['list']), {code: 0, stdout: '', stderr: ''});
+  assert.equal(
+    (await tau(['finish', second, 'card=second.txt', '--release'])).code,
+    0,
+  );
+  assert.equal(readFileSync(path.join(home, 'second.txt'), 'utf8'), '');
+  assert.equal((await tau(['status', second])).code, 3);
 });
 
 test('a call is given as pairs, a declared file its path, or its paths, an arg a string or JSON, over the JSON of a call', async () => {
@@ -323,7 +331,7 @@ test('tau status, result and trace look into a run without waiting for it; --tra
   assert.deepEqual(await tau(['status', run]), {
     code: 3,
     stdout: '',
-    stderr: `tau: no run ${run}\n`,
+    stderr: `tau: no run ${run.slice('dummy:'.length)}\n`,
   });
   assert.equal(
     (
@@ -568,8 +576,8 @@ test('a command line that is not one gives the usage', async () => {
     ['run', 'a', 'b'],
     ['run', 'greet', '--nope'],
     ['status', 'dummy:1', '--trace', 't.jsonl'],
-    ['list', 'x'],
-    ['finish', 'dummy:1', 'a=b'],
+    ['status', 'dummy:1', 'a=b'],
+    ['finish', 'dummy:1', 'a:="b"'],
   ]) {
     const {code, stderr} = await tau(argv);
     assert.equal(code, 2, argv.join(' '));
@@ -613,7 +621,7 @@ test('an interrupted command exits with 130, tau run releasing its run', async (
   assert.deepEqual(released, ['held-1']);
 });
 
-test('tau run keeps no record of its run, so it runs where the state directory cannot be written', async () => {
+test('the command keeps no record of a run, so it runs, starts and finishes where the state directory cannot be written', async () => {
   const plain = write('plain', {'hi/PROMPT.md': 'Say hi.\n', state: ''});
   const released: string[] = [];
   const done: WireAdaptor = {
@@ -626,22 +634,34 @@ test('tau run keeps no record of its run, so it runs where the state directory c
     trace: async () => ({format: 'done', events: []}),
     release: async id => void released.push(id),
   };
-  let stdout = '';
-  const code = await main(['run', 'hi', '--adaptor', 'done'], {
-    cwd: plain,
-    // A file, where the state directory would be.
-    env: {
-      TAU_STATE_DIR: path.join(plain, 'state'),
-      TAU_CONFIG: path.join(tmp, 'no-config.yaml'),
-    },
-    stdin: (async function* () {})(),
-    stdout: text => void (stdout += text),
-    stderr: () => {},
-    adaptors: {done},
-  });
-  assert.equal(code, 0);
-  assert.deepEqual(JSON.parse(stdout), {result: 1, ok: true, text: 'Hi.'});
+  const at = async (argv: readonly string[]) => {
+    let stdout = '';
+    const code = await main(argv, {
+      cwd: plain,
+      // A file, where the state directory would be.
+      env: {
+        TAU_STATE_DIR: path.join(plain, 'state'),
+        TAU_CONFIG: path.join(tmp, 'no-config.yaml'),
+        TAU_ADAPTOR: 'done',
+      },
+      stdin: (async function* () {})(),
+      stdout: text => void (stdout += text),
+      stderr: () => {},
+      adaptors: {done},
+    });
+    return {code, stdout};
+  };
+  const ran = await at(['run', 'hi']);
+  assert.equal(ran.code, 0);
+  assert.deepEqual(JSON.parse(ran.stdout), {result: 1, ok: true, text: 'Hi.'});
   assert.deepEqual(released, ['done-1']);
+  assert.deepEqual(await at(['start', 'hi']), {
+    code: 0,
+    stdout: 'done:done-1\n',
+  });
+  const finished = await at(['finish', 'done:done-1', '--release']);
+  assert.equal(finished.code, 0);
+  assert.deepEqual(released, ['done-1', 'done-1']);
 });
 
 test("tau exec runs a node program, its imports of @sleepymug/tau finding the command's, wherever it is, with its args, and exits as it exits", () => {

@@ -48,7 +48,11 @@ export type CallPaths = string | readonly string[];
  */
 export interface GivenFile {
   readonly mode: Mode;
-  readonly path: CallPaths;
+  /**
+   * Left out only of an `out` file of a run whose result is asked for later
+   * (docs/spec/calls.md#later-results).
+   */
+  readonly path?: CallPaths;
   /** What it is; without it, it may be either. */
   readonly kind?: Kind;
 }
@@ -75,7 +79,7 @@ export interface CallFile {
   readonly kind?: Kind;
   /**
    * The base name its place keeps: its path's, or its name, for an `in` given a
-   * list of paths.
+   * list of paths, or an `out` given none.
    */
   readonly base: string;
 }
@@ -99,7 +103,7 @@ export interface Envelope {
 export interface ResolvedCall extends Envelope {
   /**
    * Each file's path, by name, absolute, or, for an `in` given a list, each of
-   * its paths.
+   * its paths; none for an `out` given none.
    */
   readonly paths: {readonly [name: string]: CallPaths};
 }
@@ -184,15 +188,12 @@ export interface Job {
 }
 
 /**
- * Where a run's outputs go, as the client asks its wire adaptor to put them.
+ * Where a run's outputs go, as the client asks its wire adaptor to put them:
+ * the caller's path, absolute, of each `out` and `replace` file whose output it
+ * wants, by its name (docs/spec/calls.md#later-results).
  */
-export interface Delivery {
-  /** The envelope's files, which the report is checked against. */
-  readonly files: {readonly [name: string]: CallFile};
-  /**
-   * The caller's path of each `out` and `replace` file, absolute, by its name.
-   */
-  readonly targets: {readonly [name: string]: string};
+export interface Targets {
+  readonly [name: string]: string;
 }
 
 /**

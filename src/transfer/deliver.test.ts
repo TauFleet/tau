@@ -14,7 +14,7 @@ import {
 import os from 'node:os';
 import path from 'node:path';
 import {after, test} from 'node:test';
-import type {CallFile, Output} from '../core/model.js';
+import type {Output} from '../core/model.js';
 import {readContents} from './content.js';
 import {deliver, putOutputs} from './deliver.js';
 
@@ -35,16 +35,6 @@ function write(dir: string, files: Record<string, string>): string {
   return root;
 }
 
-/** Each output as a file of the run, of its kind, by its name. */
-function filesOf(outputs: Record<string, Output>): Record<string, CallFile> {
-  return Object.fromEntries(
-    Object.entries(outputs).map(([name, {kind}]) => [
-      name,
-      {mode: 'out', kind, base: name},
-    ]),
-  );
-}
-
 /**
  * Deliver `outputs`, each from a directory or file of `staged`, by its name, to
  * `targets`.
@@ -53,7 +43,6 @@ function deliverFrom(
   outputs: Record<string, Output>,
   staged: string,
   targets: Record<string, string>,
-  files = filesOf(outputs),
 ) {
   const contents = readContents(
     Object.keys(outputs).map(name => ({
@@ -61,7 +50,7 @@ function deliverFrom(
       from: path.join(staged, name),
     })),
   );
-  return deliver({ok: true, text: '', outputs}, contents, {files, targets});
+  return deliver({ok: true, text: '', outputs}, contents, targets);
 }
 
 test("what is given back replaces what is at the caller's path whole, a directory and all it holds included", async () => {
@@ -150,15 +139,11 @@ test("a target's symlink is followed, an inner target is put last, and an output
   assert.deepEqual(readdirSync(caller).sort(), ['pages', 'real']);
 });
 
-test('what does not fit the run, or breaks the protocol, is a run that failed, and puts nothing', async () => {
+test('what breaks the protocol is a run that failed, and a target given nothing back is refused; either puts nothing', async () => {
   const caller = write('home6', {'site/index.md': 'old\n'});
   const targets = {
     site: path.join(caller, 'site'),
     report: path.join(caller, 'report.md'),
-  };
-  const files: Record<string, CallFile> = {
-    site: {mode: 'replace', kind: 'dir', base: 'site'},
-    report: {mode: 'out', kind: 'file', base: 'report.md'},
   };
   const staged = write('staged6', {
     'site/index.md': 'new\n',
@@ -166,31 +151,20 @@ test('what does not fit the run, or breaks the protocol, is a run that failed, a
   });
   symlinkSync('../../outside', path.join(staged, 'site', 'escape'));
 
-  assert.deepEqual(
-    await deliver({ok: 'yes'}, readContents([]), {files, targets}),
-    {
-      ok: false,
-      text: '',
-      failure: 'the report breaks the protocol: `ok` is true or false',
-      outputs: {},
-    },
+  assert.deepEqual(await deliver({ok: 'yes'}, readContents([]), targets), {
+    ok: false,
+    text: '',
+    failure: 'the report breaks the protocol: `ok` is true or false',
+    outputs: {},
+  });
+  await assert.rejects(
+    deliverFrom({site: {kind: 'dir'}}, staged, targets),
+    /^Error: the run gave nothing back for report; it gave back site$/u,
   );
-  const misfit = await deliverFrom(
-    {site: {kind: 'file'}},
-    staged,
-    targets,
-    files,
-  );
-  assert.deepEqual(misfit.failure?.split('\n'), [
-    'the report does not fit the run:',
-    '  site: is a directory, given back as a file',
-    '  report: the run succeeded, but gave nothing back for it',
-  ]);
   const lying = await deliverFrom(
     {site: {kind: 'dir'}, report: {kind: 'file'}},
     staged,
     targets,
-    files,
   );
   assert.equal(
     lying.failure,

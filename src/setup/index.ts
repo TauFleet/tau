@@ -10,6 +10,5 @@ export {
   defaultAdaptors,
   defaultClient,
   type Env,
-  runsDir,
   stateDir,
 } from './defaults.js';

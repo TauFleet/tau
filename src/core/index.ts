@@ -5,6 +5,7 @@
  */
 export {
   checkReport,
+  checkReportTargets,
   inputKinds,
   outputKinds,
   readEnvelope,
@@ -16,7 +17,6 @@ export {
   type Call,
   type CallFile,
   type CallPaths,
-  type Delivery,
   type Envelope,
   type FileDeclaration,
   type GivenFile,
@@ -30,13 +30,20 @@ export {
   type Report,
   type ResolvedCall,
   type Status,
+  type Targets,
   TAU_FALLBACK,
   TAU_RUN,
   TAU_SKIP,
   type Trace,
 } from './model.js';
-export {readCall} from './call.js';
-export {checkInputs, checkOutputs, checkPlaced, kindAt} from './paths.js';
+export {readCall, type ResolveOptions} from './call.js';
+export {
+  checkInputs,
+  checkOutputs,
+  checkPlaced,
+  checkTargets,
+  kindAt,
+} from './paths.js';
 export {
   describeTau,
   type Expanded,

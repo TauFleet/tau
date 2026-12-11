@@ -8,12 +8,12 @@ import {
   readReport,
 } from '../core/forms.js';
 import {
-  type Delivery,
   type Envelope,
   type Job,
   type Kind,
   NAME,
   type Report,
+  type Targets,
 } from '../core/model.js';
 import {messageOf} from '../core/util.js';
 import {
@@ -131,18 +131,19 @@ export function packResult(
 }
 
 /**
- * Read a result's archive, and put its outputs at the caller's paths, as
- * `deliver`, of the transfer helpers, does: nothing put unless all of it fits.
- * @returns its report; or, when the archive breaks the spec or does not fit the
- *     run, a run that failed, with why.
+ * Read a result's archive, and put its outputs at `targets`, as `deliver`, of
+ * the transfer helpers, does: nothing put unless all of it fits.
+ * @returns its report; or, when the archive breaks the spec, a run that failed,
+ *     with why.
+ * @throws when the run succeeded, but gave nothing back for a target.
  */
 export async function unpackResult(
   bytes: AsyncIterable<Uint8Array>,
-  delivery: Delivery,
+  targets: Targets,
 ): Promise<Report> {
   try {
     const {json, contents} = await decodeResult(bytes);
-    return await deliver(json, contents, delivery);
+    return await deliver(json, contents, targets);
   } catch (error) {
     if (!(error instanceof ArchiveError)) throw error;
     return {ok: false, text: '', failure: error.message, outputs: {}};

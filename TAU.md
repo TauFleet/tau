@@ -96,8 +96,9 @@ tau run plan-trip wishes=wishes.md trip=portugal itinerary=itinerary.md \
 
 `tau usage <dir>` shows the pairs a TAU takes. Extra files, or anything else of a call, go as its
 JSON, `--call-json '<call>'`. Several go at once as several `tau run`s, `tau run … & tau run … &
-wait`, or with `tau start`, which starts a run and prints its id, for `tau finish <id>`; `tau --help`
-says the rest.
+wait`, or with `tau start`, which starts a run and prints its id, for `tau finish <id>`, which takes
+where the outputs go as pairs, `tau finish <id> itinerary=itinerary.md`; `tau --help` says the
+rest.
 
 More than that, several runs, runs that depend on one another, or calls made from data, is a
 script's, on the SDK, written for the task at hand and run with `tau exec`, where it imports

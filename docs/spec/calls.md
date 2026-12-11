@@ -19,6 +19,9 @@ paths := path | [path, …]
   **path** is the caller's, not empty: relative to the caller's working directory, or absolute.
   An `in` file whose kind is not `file` may be given a list of paths instead, whose base names
   differ: the agent sees one directory, holding what is at each path under its base name.
+- A call that starts a run whose result is asked for later (see [Later results](#later-results))
+  may leave out the path of an `out` file: a declared one it leaves out altogether, an extra one
+  it gives without its `path`.
 - An extra file is given as an object, with its `mode`, `in`, `out` or `replace`, its `path` or
   paths, and, optionally, its `kind`, `file` or `dir`; without one, it may be either. A declared
   file may be given so too, its `mode` the one `tau.json` declares, and its `kind`, if given, the
@@ -66,8 +69,22 @@ the args, which name it with a placeholder, and through the run's context (see
 
 The paths of the `out` and `replace` files are every path of the caller's the run may change: a run
 writes nowhere its caller has not given it as such a file, and a runtime can list them all, from
-the call and the tau, before the run starts. Anything else a run changes, it changes through what
-the runtime gives it (see [Running](running.md)).
+the call and the tau, before the run starts, or, for a result asked for later, from what asks for
+it, before it puts anything. Anything else a run changes, it changes through what the runtime
+gives it (see [Running](running.md)).
+
+## Later results
+
+A run may be started, and its result asked for later, by whoever has its id, in the process that
+started it or another, as the `tau` command's `start` and `finish` do (see
+[Client](client.md)). What starts it needs what the agent reads: the call, but for the paths of its
+`out` files, which it may leave out. What asks for its result needs only where the outputs go, its
+**targets**: a path for each `out` or `replace` file whose output it wants, by the file's name,
+which need not be what the call gave. It puts the outputs it is given targets for, and no other,
+and refuses, before it puts anything, a target the result gives nothing back for, when the run
+succeeded. An `out` file given no path when the run starts has a place of the runtime's own, named
+after the file (see [Running](running.md)), and its output is a copy, put at its target when it is
+asked for.
 
 ## Args
 

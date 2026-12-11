@@ -3,7 +3,8 @@
 The agent works in a **view**: the file system as it sees it, with a **working directory**, where
 its commands start. Each file of the call (see [Calls](calls.md)) is in the view at a **place** of
 its own, which keeps the base name of the caller's path, or, for an `in` file given a list of
-paths, the file's name: the caller's own file or directory, at its path or wherever the runtime
+paths, or an `out` file given no path (see [Later results](calls.md#later-results)), the file's
+name: the caller's own file or directory, at its path or wherever the runtime
 gives it, or a copy. The tau's own directory is in the view too, whole, where `${self}` names it
 (see [Placeholders](placeholders.md)), for the agent to read but not change. Where the working
 directory, each place, and the tau's directory are, is up to the runtime. Init and the agent's

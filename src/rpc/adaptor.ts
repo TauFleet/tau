@@ -77,7 +77,7 @@ export function createRpcAdaptor({
         throw broke(`status gave no status: ${messageOf(error)}`);
       }
     },
-    async result(id, delivery, signal) {
+    async result(id, targets, signal) {
       const responses = runs
         .result({id}, options(signal))
         [Symbol.asyncIterator]();
@@ -104,7 +104,7 @@ export function createRpcAdaptor({
       }
       return {
         result: result.value,
-        report: await unpackResult(archive(), delivery),
+        report: await unpackResult(archive(), targets),
       };
     },
     async trace(id, signal) {

@@ -9,8 +9,8 @@ import {
 } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import {checkReport, outputKinds, readReport} from '../core/forms.js';
-import type {Delivery, Report} from '../core/model.js';
+import {checkReportTargets, outputKinds, readReport} from '../core/forms.js';
+import type {Report, Targets} from '../core/model.js';
 import {messageOf} from '../core/util.js';
 import {type Content, checkContents, extractContent} from './content.js';
 
@@ -27,16 +27,17 @@ class Unfit extends Error {}
 /**
  * Put what a backend gave back at the caller's paths: `json`, its report, as it
  * came, and `contents`, the content of each output, as they come. The report is
- * checked, as a report and against `delivery.files`, and each content whole,
- * before anything is put; then each output is put at its target (see {@link
- * putOutputs}).
- * @returns the report; or, when what came breaks the protocol or does not fit
- *     the run, a run that failed, with why, which puts nothing.
+ * checked, and each content whole, before anything is put; then the output of
+ * each of `targets` is put there (see {@link putOutputs}), and no other.
+ * @returns the report; or, when what came breaks the protocol, a run that
+ *     failed, with why, which puts nothing.
+ * @throws when the run succeeded, but gave nothing back for a target, before
+ *     anything is put.
  */
 export async function deliver(
   json: unknown,
   contents: AsyncIterable<Content>,
-  delivery: Delivery,
+  targets: Targets,
 ): Promise<Report> {
   let report: Report;
   try {
@@ -49,16 +50,7 @@ export async function deliver(
       outputs: {},
     };
   }
-  try {
-    checkReport(report, delivery.files);
-  } catch (error) {
-    return {
-      ok: false,
-      text: report.text,
-      failure: messageOf(error),
-      outputs: {},
-    };
-  }
+  checkReportTargets(report, targets);
   const scratch = await mkdtemp(path.join(os.tmpdir(), 'tau-result-'));
   try {
     const refuse = (problem: string): never => {
@@ -72,6 +64,8 @@ export async function deliver(
         refuse,
       )) {
         const file = content.file as string;
+        // What has no target is checked, and left.
+        if (!Object.hasOwn(targets, file)) continue;
         staged[file] = path.join(scratch, file);
         await extractContent(content, staged[file]);
       }
@@ -84,7 +78,7 @@ export async function deliver(
         outputs: {},
       };
     }
-    await putOutputs(staged, delivery.targets);
+    await putOutputs(staged, targets);
   } finally {
     await removeAll(scratch);
   }
