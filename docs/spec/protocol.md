@@ -1,198 +1,81 @@
 # Protocol
 
-tau runs agents as a service. The **runtime** this spec speaks of is two parts, in two places:
+tau speaks [arun's protocol](https://github.com/TauFleet/arun/blob/dev/docs/spec/protocol.md): a
+client, where the caller is, and a backend, which runs agents, its adaptor between them carrying a
+backend's agents and a run's life, `agents`, `describe`, `submit`, `status`, `result`, `trace`,
+`release` and `runs`, as JSON and paths, the files' contents as the adaptor and its backend will.
+What tau adds is for TAUs, and a backend that runs none need not know it:
 
 ```
- caller ──► client: the tau command, or the client SDK ═══ wire ═══► backend: runs the agent,
-            its wire adaptor packs, carries, unpacks                 with the backend SDK
+ caller ──► client: tau, or its SDK ═══ wire ═══► backend: runs its agents;
+            its adaptor packs, carries          a runner runs TAUs
 ```
 
-- The **client** runs where the caller is: the `tau` command, or the client SDK (see
-  [Client](client.md)). It reads and checks the tau and the call, and the caller's paths, and hands
-  the run to one of its **wire adaptors**, each the part of the client that talks to one backend,
-  chosen by name among those the client is given. An adaptor packages the tau and the files,
-  carries them, and puts the outputs at the caller's paths. The adaptors there are are built in:
-  the **dummy** adaptor, whose backend is its own, in the client's process, the **rpc**
-  adaptor, whose backend serves `tau.v1.Runs` over Connect (see [The rpc adaptor](rpc.md)), and
-  the **fleet** adaptor, the rpc adaptor to fleet's service `tau`.
-- The **backend** runs the agent. The backend SDK (see [Backend](backend.md)) does for it what this
-  spec asks of every backend alike: it admits a call, checks its files once placed, renders what
-  the agent is given, and collects the run's report. Where and how the agent runs, the model, its
-  tools and its isolation, are the backend's.
+- **A run of a TAU the call brings.** The client reads the TAU where the caller is, describes it,
+  and checks the call against that description, as against any agent's. Its adaptor hands the
+  backend the TAU with the call, `submitTau`; the run that starts is one of the backend's runs, as
+  any other, its status, its result, its trace, its release and its listing arun's.
+- **A registry of TAUs.** A backend may keep TAUs, each as its agent of a name: `register` gives it
+  one, `unregister` has it drop one. From then on, the TAU is one of the agents the backend lists
+  and describes, and a run of it is one by its name, as of any agent's.
 
-What a runtime must do, the side that does it does: the client checks a call and its paths (see
-[Calls](calls.md) and [Paths](paths.md)) before the run goes anywhere, and its adaptor puts the
-outputs (see [Results](results.md)); the backend chooses the places, gives the agent the run's
-context (see [The run context](context.md)), runs init and the agent (see
-[Init](init.md) and [Running](running.md)), and checks what the agent left.
+A **runner** is a backend that runs TAUs, its own and those calls bring: it admits a call against
+the TAU, places the files, gives the agent the run's context (see [The run context](context.md)),
+runs init and the agent (see [Init](init.md) and [Running](running.md)), and checks what the agent
+left, with `@sleepymug/tau/runner` (see [Runner](runner.md)). A backend may be in front of others,
+as a gateway that keeps TAUs, carries a run of one to a runner, with the TAU, and a run of any other
+agent to the backend that runs it: to a client, it is one backend.
+
+## A TAU's description
+
+A TAU is described as arun has an agent described (see
+[Agents](https://github.com/TauFleet/arun/blob/dev/docs/spec/agents.md)): by a name, its
+`description`, its `files` and its `args`, as `tau.json` gives them (see [Metadata](metadata.md)).
+Registered, its name is the one it is registered by. Brought by a call, it is the base name of its
+directory, or `tau` where that is not an agent's name, by which its run is listed. Nothing else of
+the TAU is in its description: its prompt, its init and its skills are its runner's to read.
 
 ## What is modelled
 
-The protocol models JSON and paths alone. How a file's content travels, all at once or in parts,
-streamed, compressed, deduplicated or fetched from elsewhere, is the adaptor's and its backend's,
-so that they can do it as well as they know how.
+Beside arun's, the protocol models:
 
-- **The envelope**: the call, checked against the tau, without the caller's paths. Its `files`,
-  by name, each with its `mode`; its `base`, the base name its place keeps (see
-  [Running](running.md)), not empty, not `.` or `..`, with no `/` and no NUL; and its `kind`,
-  `file` or `dir`, which an `in` and a `replace` have, the kind of what is at its path, and an `out`
-  may, as what the agent must leave; and `args`, as the caller gave them, their placeholders not
-  yet expanded. Nothing else: the caller's paths stay the caller's.
+- **The TAU**: a TAU's directory, but `.tau/` and what its `exclude` leaves out (see
+  [Directory](directory.md)), which goes with a call of it, or to a registry. How its content
+  travels is the adaptor's and its backend's, as for a file's; [Serialization](serialization.md)
+  gives one way.
+- **The TAU's job**: a job, as arun has it, of the agent the TAU is described as, and the TAU.
 
-  ```json
-  {
-    "files": {
-      "notes":  { "mode": "in",    "kind": "file", "base": "notes.txt" },
-      "site":   { "mode": "replace", "kind": "dir",  "base": "site" },
-      "counts": { "mode": "out",                   "base": "counts.txt" }
-    },
-    "args": { "top": 10 }
-  }
-  ```
-
-- **The job**: what the client hands its adaptor: the envelope; the tau's directory, which always
-  goes with the call, all of it but `.tau/` and what `tau.json`'s `exclude` leaves out, whose
-  patterns the job carries (see [Directory](directory.md)); and the caller's path of each `in` and
-  `replace` file, or, for an `in`, its paths.
-- **The targets**: where the client asks its adaptor to put a run's outputs: a path of the
-  caller's for each `out` and `replace` file whose output it wants, by the file's name, its
-  **target** (see [Later results](calls.md#later-results)).
-- **The report**: how a run ended, and what it gives back: `ok`, whether it succeeded; `text`, the
-  agent's final text, or init's, empty when it gave none; `failure`, why it failed, only when it
-  did; and `outputs`, by the name of each `out` and `replace` file it gives back, its `kind`. A run
-  that succeeded gives back every one; one that failed gives back none.
-
-  ```json
-  { "ok": true, "text": "Replaced 12 words.", "outputs": { "site": { "kind": "dir" }, "counts": { "kind": "file" } } }
-  ```
-
-- **The status**: where a run is: `running`, until it has a result; then `ended`, with `result`,
-  the latest result's number, counting from 1, `ok`, whether that result succeeded, and `failure`,
-  why, only when it did not. A later result has the next number; the run does not go back to
-  `running`.
-
-  ```json
-  { "state": "ended", "result": 1, "ok": false, "failure": "the agent stopped: out of turns" }
-  ```
-
-- **The trace**: what a run's agent did, so far, for a person looking into the run (see
-  [Traces](#traces)): `format`, the backend's name for the form of its events, and `events`, in
-  order, each anything JSON.
-
-  ```json
-  { "format": "dsh-session-events", "events": [{ "type": "user/message" }, { "type": "turn/end" }] }
-  ```
-
-## A run's life
+## What an adaptor does with TAUs
 
 ```ts
-interface WireAdaptor {
-  submit(job: Job, signal?: AbortSignal): Promise<string>;
-  status(id: string, signal?: AbortSignal): Promise<Status>;
-  result(id: string, targets: Targets, signal?: AbortSignal): Promise<{ result: number; report: Report }>;
-  trace(id: string, signal?: AbortSignal): Promise<Trace>;
-  release(id: string): Promise<void>;
+interface TauAdaptor extends Adaptor {  // arun's Adaptor
+  submitTau(job: TauJob, signal?: AbortSignal): Promise<string>;
+  register(name: string, tau: Tau, signal?: AbortSignal): Promise<void>;
+  unregister(name: string, signal?: AbortSignal): Promise<void>;
 }
 ```
 
-- **Submit.** The adaptor hands the run to its backend, which may refuse it: a call that does not
-  fit the tau, or one it cannot run, such as one whose tau's prompt asks what it lacks. It gives the
-  run's **id**, which means the same run to it in any process.
-- **Status.** The adaptor gives the run's status, at once: running, or ended, with its latest
-  result's number and how that result ended.
-- **Result.** The adaptor puts the outputs of the run's latest result at the targets, as
-  [Results](results.md) has it, each replacing what is there, and gives the result's number
-  and its report, at once. It puts no output it is given no target for, and refuses a target the
-  result gives nothing back for, when the run succeeded, before it puts anything. It refuses a run
-  that has no result yet. It deletes nothing, here or on
-  the backend, and may be asked again: each time it gives a whole result, the latest, which need
-  not be the same, as when the agent has since been asked to improve it, and puts its outputs
-  again, replacing what an earlier result put there.
-- **Trace.** The adaptor gives the run's trace, what its agent did so far, whether the run has
-  ended or not (see [Traces](#traces)).
-- **Release.** The backend drops the run, stopping it if it has not ended; then nothing else
-  knows it. There is no other way to stop a run.
+- **Submit a TAU.** The adaptor hands the run to its backend, the TAU with the call, which the
+  backend may refuse: a TAU that breaks the spec, a call that does not fit it, or one it cannot run.
+  It gives the run's **id**, which arun's verbs take, as any other run's.
+- **Register.** The backend keeps the TAU as its agent `name`, replacing a TAU it kept by that name.
+  It may refuse a name another agent of its has, and the TAU.
+- **Unregister.** The backend drops the TAU it keeps as its agent `name`; runs of it already started
+  go on.
 
-These five are the whole contract of a run, of an adaptor and of the backend behind it: none of
-them waits for the run. **Finish** is not among them: it is the client's verb, in the SDK and the
-`tau` command, which asks the run's status until it has ended, pausing between, each pause longer
-than the last, then asks for its result. So an adaptor and a backend never see a finish, nor what
-the client makes of these, such as its `run`, which starts a run, finishes it and releases it.
-
-The client keeps nothing of a run but in the run it gives, which holds the targets its call gave:
-a run's id, `<adaptor>:<the adaptor's id>`, is all another process needs to finish or release it,
-given the targets, as the `tau` command's `finish` is (see [Later results](calls.md#later-results)).
-Runs nest: an agent that runs a tau, through the
-`tau` command, is the caller of that run (see [Runs that nest](running.md#runs-that-nest)), and the
-backend can make it as a client does.
-
-## Traces
-
-Every run has a trace, from when it is submitted until it is released, which its backend keeps:
-what its agent did, its turns and the tools it called, and init, if it ran, as far as the run got,
-as the backend records it. It is for a person looking into a run, not a result (see
-[Results](results.md)): its `format` is the backend's to name, and what its events hold, the
-backend's to choose, and may change from one version of a backend to the next. Nothing relies on
-it: not a tau, not a caller's program, and not whether the run succeeded. A trace may hold what
-the run's files and its agent's tools did, so it goes only to whoever may finish the run.
+An adaptor whose backend runs no TAUs is an arun adaptor: the client runs no TAU through it.
 
 ## Trust
 
-Neither side trusts what the other sends. The backend checks an envelope, as an envelope, then
-against the tau it came with, before it takes any file, and the files once it placed them, before
-it runs anything. The adaptor, being the part of the client that takes in what the backend sends,
-checks the report, as a report and against the targets, and each output, its kind and its
-symlinks, which lead, relative and through any further symlinks, all relative, to something in
-it (see [Paths](paths.md)), before it puts anything at the caller's paths: what breaks the
-protocol is a run that failed, which puts nothing. It puts nothing but at the targets it is given,
-so a backend reaches no path its caller did not name. It checks a status, a result's number and a
-trace as their forms, refusing what does not fit them. The client checks the report the adaptor
-gives it against the targets too.
-
-## Transfer
-
-What moving the files asks, an adaptor and a backend may do with `@sleepymug/tau/transfer`, or as
-they will:
-
-- **Contents**: a file or a directory as a stream of entries, the content's own first, then, for a
-  directory, each entry under it, each directory before what it holds, with its path in the
-  content, `/`-separated, its type, a directory, a regular file or a symlink, its permission bits,
-  a file's bytes, read as they are read, and a symlink's target. `readContents` reads them from the
-  file system, `jobContents` a job's, `extractContent` makes them there again, and `checkContents`
-  checks them as they come from elsewhere: each content as named, once, its entries in order, and
-  its symlinks inside it.
-- **Delivery**: `deliver` checks a report against the targets, stages the content of each output
-  it is given a target for apart, checked whole, and only then puts each at its target, replacing
-  what is there;
-  `putOutputs` puts outputs staged otherwise, which the core's `checkOutputs` checks.
-
-[Serialization](serialization.md) gives one way to carry it all, tar archives, which the dummy
-adaptor uses.
-
-## Modules
-
-`@sleepymug/tau` is built of modules that know of one another only as follows, each taking what it
-uses as arguments, never loading it by name:
-
-| Module | What it is | What it uses |
-|---|---|---|
-| `core` (`@sleepymug/tau/core`) | The format and the semantics: reading and checking a tau, a call and its paths, the placeholders, the envelope, the job, the targets and the report | nothing |
-| `client` (`@sleepymug/tau`) | The client SDK, and the `WireAdaptor` it takes | `core` |
-| `backend` (`@sleepymug/tau/backend`) | The backend SDK | `core` |
-| `transfer` (`@sleepymug/tau/transfer`) | Contents, and delivery, for adaptors and backends | `core` |
-| `wire-tar` (`@sleepymug/tau/wire-tar`) | Calls and results as tar archives | `core`, `transfer` |
-| `adaptors` (`@sleepymug/tau/adaptors`) | The dummy adaptor | any of the above |
-| `rpc` (`@sleepymug/tau/rpc`) | The rpc adaptor, its transport, the routes for a backend, and `tau.v1.Runs`, generated | any of the above |
-| `setup` (`@sleepymug/tau`) | The default client, which puts the client and its adaptors together as the environment and the config file say | `core`, `client`, `adaptors`, `rpc` |
-| `cli` | The `tau` command, on the default client | `core`, `client`, `setup` |
-
-Neither the client nor the backend SDK knows how files move.
+As in arun, neither side trusts what the other sends. The runner reads a TAU it is sent as the
+client does, refusing one that breaks the spec, and checks a call of it against its description, and
+refuses an extra file named `self` (see [Placeholders](placeholders.md)), before it takes any file.
+It reads the TAU's archive as it comes, and never holds it whole. A TAU holds no credentials, and
+the agent learns of the caller only what the call gives it: what a runner gives the agent besides,
+such as commands or services, it gives as it would to any TAU of the caller's.
 
 ## Open
 
-- Declaring what a tau needs of its runtime beyond the format, such as the commands its prompt
-  runs, so that a client can check it before it submits a run.
-- Asking a run's agent to improve its result, after which its status gives the new one's number,
-  and its result the new one; and asking for a result by its number.
-- A trace that streams, as the run goes on, rather than given whole.
-- A tau the backend already holds, which a call could name by a digest rather than carry.
+- A TAU a runner already holds, which a call could name by a digest rather than carry.
+- Who may register a TAU, and see it, which is a backend's, as it learns who calls from what carries
+  the call.

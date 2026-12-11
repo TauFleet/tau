@@ -2,11 +2,11 @@ import {readFile} from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import {parse} from 'yaml';
-import {isObject, messageOf} from '../core/util.js';
+import {isObject, messageOf} from '../format/util.js';
 
 /**
  * The config file of the `tau` command and the default client
- * (docs/spec/client.md#the-config-file): YAML, which wire adaptor a run goes
+ * (docs/spec/client.md#the-config-file): YAML, which adaptor a verb goes
  * through, and the options of the adaptors built into tau.
  */
 
@@ -15,7 +15,7 @@ import {isObject, messageOf} from '../core/util.js';
  */
 export interface Config {
   /**
-   * The wire adaptor a run goes through, unless `--adaptor` or `$TAU_ADAPTOR`
+   * The adaptor a verb goes through, unless `--adaptor` or `$TAU_ADAPTOR`
    * names one.
    */
   readonly adaptor?: string;

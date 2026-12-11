@@ -13,7 +13,8 @@ plan-trip/
 └── .tau/                       its author's tools', never carried
 ```
 
-`tau.json` is TAU.md's, each file with a `description`, and keys more, such as:
+`tau.json` is the description TAU.md shows, but for its `name`, which is the TAU's directory's, or
+the one a backend keeps it by, and keys more, such as:
 
 ```json
 {
@@ -52,7 +53,7 @@ console.log(`The trip was booked already; wrote its itinerary, from ${bookings.l
   and the args, their placeholders expanded.
 - **What else it needs** is its runtime's: a command, a service, the network. The TAU says so in
   its prompt, and runs only where it is there.
-- **exclude**, optional, lists what of the directory does not go with a call: paths relative to it,
+- **exclude**, optional, lists what of the directory does not go with it: paths relative to it,
   or globs of them, such as `tests` or `**/*.draft.md`, but none of what a runtime reads. `.tau/`
   never goes.
 - **backends**, optional, is what the TAU asks of particular backends, from a backend's name to an
@@ -70,3 +71,8 @@ console.log(`The trip was booked already; wrote its itinerary, from ${bookings.l
 
 Write for any runtime: name each file by its placeholder, never by where a runtime places it, and
 rely on nothing TAU.md leaves to the runtime but what the prompt says the TAU needs.
+
+`tau check ./plan-trip` checks a TAU, and `tau run ./plan-trip --adaptor dummy …` runs it dry, its
+agent giving back the prompt, expanded. `tau register ./plan-trip` has a backend keep it as its
+agent `plan-trip`, or `--name`'s, which `tau run plan-trip …` then runs; registering again replaces
+it, and `tau unregister plan-trip` drops it.

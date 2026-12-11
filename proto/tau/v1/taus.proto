@@ -1,0 +1,38 @@
+syntax = "proto3";
+
+package tau.v1;
+
+// Runs of TAUs a call brings, each the agent of its own run, on a backend
+// that also serves arun.v1.Runs: a run started here lives there, under the
+// id its submit gives, as any other run of the backend's.
+service Taus {
+  // Start a run of a TAU. The first request names the run, and says where its
+  // caller is; those after it carry the TAU, as a tar archive, then the call,
+  // as arun.v1.Runs.Submit carries it. The backend may refuse the TAU, as one
+  // that breaks the spec, and the call, as one that does not fit it.
+  rpc Submit(stream SubmitRequest) returns (SubmitResponse);
+}
+
+message SubmitRequest {
+  oneof request {
+    // First: what names the run, and where its caller is.
+    SubmitStart start = 1;
+    // Then: the TAU, as a tar archive, in chunks.
+    bytes tau = 2;
+    // Then: the call, as a tar archive, in chunks.
+    bytes call = 3;
+  }
+}
+
+message SubmitStart {
+  // The name the TAU's description gives it, which the run is listed by.
+  string agent = 1;
+  // The caller's folder, absolute, such as its working directory, which the
+  // backend may use, as for where it lists the run.
+  optional string project = 2;
+}
+
+message SubmitResponse {
+  // The run's id, as arun.v1.Runs knows it.
+  string id = 1;
+}

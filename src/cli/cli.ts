@@ -3,26 +3,37 @@ import {mkdir, readFile, writeFile} from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import {parseArgs} from 'node:util';
-import type {WireAdaptor} from '../client/adaptor.js';
-import type {Result, TauClient} from '../client/client.js';
+import {
+  type Agent,
+  type Call,
+  type Json,
+  NAME,
+  readCall,
+  type Trace,
+} from '@sleepymug/arun';
+import type {Adaptor} from '@sleepymug/arun/adaptor';
+import type {TauAdaptor} from '../adaptor/adaptor.js';
+import type {AgentRef, Result, TauClient} from '../client/client.js';
 import {traceLines} from '../client/trace.js';
-import {readCall} from '../core/call.js';
-import {type Call, type Json, NAME, type Trace} from '../core/model.js';
-import {messageOf} from '../core/util.js';
+import {messageOf} from '../format/util.js';
 import {defaultClient} from '../setup/index.js';
 import {usageOf} from './usage.js';
 
 /** The `tau` command (docs/spec/client.md#the-tau-command). */
 
 const USAGE = [
-  'usage: tau check <dir> [call]             check a tau, and a call of it, without running it',
-  '       tau describe <dir>                 what a tau takes and needs, as JSON',
-  '       tau usage <dir>                    how to run a tau, as text',
-  '       tau run <dir> [call] [--adaptor <name>] [--trace <file>] [--text]',
-  '                                          run a tau, wait for it, release it, and print its result',
+  'usage: tau agents [--adaptor <name>]      list the agents of the backend, a line each: its name, and what it does',
+  '       tau describe <agent> [--adaptor <name>]',
+  '                                          what an agent takes, as JSON',
+  '       tau usage <agent> [--adaptor <name>]',
+  '                                          how to run an agent, as text',
+  '       tau check <agent> [call] [--adaptor <name>]',
+  '                                          check an agent, and a call of it, without running it',
+  '       tau run <agent> [call] [--adaptor <name>] [--trace <file>] [--text]',
+  '                                          run an agent, wait for it, release it, and print its result',
   '       tau exec <program> [arg …]         run a node program, its imports of @sleepymug/tau finding this',
   "                                          command's; and exit as it exits",
-  '       tau start <dir> [call] [--adaptor <name>]',
+  '       tau start <agent> [call] [--adaptor <name>]',
   '                                          start a run, and print its id; the call may leave out its out files',
   '       tau status <run>                   whether a run is running or ended, and how its latest result ended',
   '       tau result <run> [name=path …] [--text]',
@@ -34,14 +45,22 @@ const USAGE = [
   "                                          wait for a run's result, put its outputs at the paths, and print it;",
   '                                          the run is kept, unless --release',
   '       tau release <run>                  drop a run, stopping it if it has not ended',
+  '       tau runs [--adaptor <name>]        list the runs the backend knows, a line of JSON each',
+  '       tau register <dir> [--name <name>] [--adaptor <name>]',
+  '                                          have the backend keep a TAU as its agent, by the name, or its',
+  "                                          directory's base name; and print the name",
+  '       tau unregister <name> [--adaptor <name>]',
+  '                                          have the backend drop the TAU it keeps as its agent of the name',
   '',
-  "A call is pairs after the tau's directory: name=value, a declared file's path, or a string arg;",
-  'name:=json, any JSON; a declared file named again, a list of paths. The rest of a call, such as an',
-  'extra file, goes as JSON, {"files": {...}, "args": {...}}: --call <file>, - for stdin, or',
-  "--call-json '<json>', which the pairs add to. Its paths are relative to the working directory.",
+  "An agent is the backend's, by its name, or a TAU, by its directory: an argument that is . or .., or",
+  'has a /, such as ./plan-trip, is a directory, whose TAU goes with the call.',
+  "A call is pairs after the agent: name=value, a declared file's path, or a string arg; name:=json, any",
+  'JSON; a declared file named again, a list of paths. The rest of a call, such as an extra file, goes',
+  'as JSON, {"files": {...}, "args": {...}}: --call <file>, - for stdin, or --call-json \'<json>\',',
+  'which the pairs add to. Its paths are relative to the working directory.',
   'result and finish keep nothing of the call: they put the outputs of the files they are given pairs',
   'for, name=path, out or replace, and no other.',
-  '`tau usage <dir>` shows the pairs a tau takes. Several runs, or calls made from data, are a',
+  '`tau usage <agent>` shows the pairs an agent takes. Several runs, or calls made from data, are a',
   "script's, written for the task at hand, on the SDK, @sleepymug/tau, which tau exec runs.",
   '',
   'A result is printed as JSON, {result, ok, text, failure}: its number, whether it succeeded, its final',
@@ -50,10 +69,12 @@ const USAGE = [
   'It exits with 0 when it did what it was asked, and the run succeeded; 1 when the run failed;',
   '2 for a command line that is not one; 3 when it could not do what it was asked; 130 interrupted.',
   '',
-  "A run goes through --adaptor, or $TAU_ADAPTOR, or the config's adaptor, or dummy: dummy, a dry run in",
-  'this process; fleet, the tau service of fleet, as fleet finds it; or rpc, a backend that serves tau.v1.Runs',
-  "on a Unix socket, at $TAU_RPC_SOCKET, its calls below $TAU_RPC_PATH, or at the config's. An interrupt",
-  'releases the run of run, and stops the waiting of finish; a second ends the command at once.',
+  "A verb goes through --adaptor, or $TAU_ADAPTOR, or the config's adaptor, or dummy: dummy, a dry run",
+  'in this process, echoing the prompt, its TAUs and runs kept in $TAU_STATE_DIR; fleet, the tau',
+  'service of fleet, as fleet finds it; or rpc, a backend that serves arun.v1 and tau.v1 on a Unix',
+  "socket, at $TAU_RPC_SOCKET, its calls below $TAU_RPC_PATH, or at the config's. A run's id names its",
+  'adaptor. An interrupt releases the run of run, and stops the waiting of finish; a second ends the',
+  'command at once.',
   '',
   'The config is YAML, at $TAU_CONFIG, or tau/config.yaml in $XDG_CONFIG_HOME, or in ~/.config:',
   '  adaptor: fleet',
@@ -68,8 +89,8 @@ export interface CliContext {
   readonly stdin: AsyncIterable<Uint8Array | string>;
   readonly stdout: (text: string) => void;
   readonly stderr: (text: string) => void;
-  /** The wire adaptors, by name; by default the setup's `defaultAdaptors`. */
-  readonly adaptors?: {readonly [name: string]: WireAdaptor};
+  /** The adaptors, by name; by default the setup's `defaultAdaptors`. */
+  readonly adaptors?: {readonly [name: string]: Adaptor | TauAdaptor};
   /**
    * Aborted when the command is interrupted: a run started by `run` is
    * released, and `finish` stops waiting; `exec` leaves it to its program,
@@ -79,24 +100,34 @@ export interface CliContext {
 }
 
 /** The options a verb may take, beside a call's. */
-type Option = 'adaptor' | 'trace' | 'text' | 'release';
+type Option = 'adaptor' | 'trace' | 'text' | 'release' | 'name';
+
+/** What each kind of target is, as the command line names it. */
+const TARGETS = {
+  agent: "an agent's name, or a TAU's directory",
+  run: "a run's id",
+  dir: "a TAU's directory",
+  name: "an agent's name",
+} as const;
 
 /**
- * What each verb takes: its target, whether pairs, a call's or targets, and
- * which options.
+ * What each verb takes: its target, an agent, a run's id, a TAU's directory,
+ * an agent's name, or nothing; whether pairs, a call's or targets; and which
+ * options.
  */
 const VERBS: {
   readonly [verb: string]: {
-    readonly target: 'dir' | 'run';
+    readonly target: keyof typeof TARGETS | 'none';
     readonly pairs?: 'call' | 'targets';
     readonly options: readonly Option[];
   };
 } = {
-  check: {target: 'dir', pairs: 'call', options: []},
-  describe: {target: 'dir', options: []},
-  usage: {target: 'dir', options: []},
-  run: {target: 'dir', pairs: 'call', options: ['adaptor', 'trace', 'text']},
-  start: {target: 'dir', pairs: 'call', options: ['adaptor']},
+  agents: {target: 'none', options: ['adaptor']},
+  describe: {target: 'agent', options: ['adaptor']},
+  usage: {target: 'agent', options: ['adaptor']},
+  check: {target: 'agent', pairs: 'call', options: ['adaptor']},
+  run: {target: 'agent', pairs: 'call', options: ['adaptor', 'trace', 'text']},
+  start: {target: 'agent', pairs: 'call', options: ['adaptor']},
   status: {target: 'run', options: []},
   result: {target: 'run', pairs: 'targets', options: ['text']},
   trace: {target: 'run', options: []},
@@ -106,6 +137,9 @@ const VERBS: {
     options: ['release', 'trace', 'text'],
   },
   release: {target: 'run', options: []},
+  runs: {target: 'none', options: ['adaptor']},
+  register: {target: 'dir', options: ['adaptor', 'name']},
+  unregister: {target: 'name', options: ['adaptor']},
 };
 
 /** A command line that is not one: the command exits with 2. */
@@ -121,7 +155,7 @@ interface Pair {
 /** A command line, read. */
 interface Command {
   readonly verb: string;
-  /** The tau's directory, or the run's id, as the command line gives it. */
+  /** The verb's target, as the command line gives it. */
   readonly target: string;
   readonly pairs: readonly Pair[];
   readonly values: ReturnType<typeof parse>['values'];
@@ -169,11 +203,11 @@ export async function main(
 }
 
 /**
- * `tau exec <program> [arg …]`: run `program` with this `node`, its args after
- * it, its imports of `@sleepymug/tau` finding this package (./sdk-hooks.ts),
- * its stdio the command's; gives its exit code, or, for one a signal ended,
- * 128 and the signal's number. An interrupt is the program's, which a
- * terminal sends it too: the command waits for it to end.
+ * `tau exec <program> [arg …]`: run `program` with this `node`, its args
+ * after it, its imports of `@sleepymug/tau` finding this package
+ * (./sdk-hooks.ts), its stdio the command's; gives its exit code, or, for one a
+ * signal ended, 128 and the signal's number. An interrupt is the program's,
+ * which a terminal sends it too: the command waits for it to end.
  */
 async function exec(
   argv: readonly string[],
@@ -210,7 +244,7 @@ async function execute(
   context: CliContext,
 ): Promise<number> {
   const {verb, target, values} = command;
-  const dir = path.resolve(context.cwd, target);
+  const agent = refOf(target, context.cwd);
   const signal = context.signal === undefined ? {} : {signal: context.signal};
   const print = (result: Result): number => {
     if (values.text === true) {
@@ -235,29 +269,34 @@ async function execute(
           await mkdir(path.dirname(file), {recursive: true});
           await writeFile(file, traceLines(trace));
         };
+  const described = (): Promise<Agent> => client.describe(agent, signal);
   switch (verb) {
-    case 'check': {
-      const {files} = client.describe(dir);
-      if (!givesCall(command)) {
-        context.stdout(`${dir}: a tau\n`);
-        return 0;
-      }
-      client.check(dir, await callOf(command, context, files), {
-        cwd: context.cwd,
-      });
-      context.stdout(`${dir}: the call fits the tau\n`);
+    case 'agents':
+      context.stdout(agentLines(await client.agents(signal)));
       return 0;
-    }
     case 'describe':
-      context.stdout(`${JSON.stringify(client.describe(dir), undefined, 2)}\n`);
+      context.stdout(`${JSON.stringify(await described(), undefined, 2)}\n`);
       return 0;
     case 'usage':
-      context.stdout(usageOf(client.describe(dir), target));
+      context.stdout(usageOf(await described(), target));
       return 0;
+    case 'check': {
+      const {files} = await described();
+      if (!givesCall(command)) {
+        context.stdout(
+          `${target}: ${typeof agent === 'string' ? 'an agent' : 'a TAU'}\n`,
+        );
+        return 0;
+      }
+      const call = await callOf(command, context, files);
+      await client.check(agent, call, {cwd: context.cwd, ...signal});
+      context.stdout(`${target}: the call fits the agent\n`);
+      return 0;
+    }
     case 'run': {
-      const call = await callOf(command, context, client.describe(dir).files);
+      const call = await callOf(command, context, (await described()).files);
       return print(
-        await client.run(dir, call, {
+        await client.run(agent, call, {
           cwd: context.cwd,
           ...signal,
           ...(writeTrace === undefined ? {} : {trace: writeTrace}),
@@ -265,8 +304,11 @@ async function execute(
       );
     }
     case 'start': {
-      const call = await callOf(command, context, client.describe(dir).files);
-      const run = await client.start(dir, call, {cwd: context.cwd});
+      const call = await callOf(command, context, (await described()).files);
+      const run = await client.start(agent, call, {
+        cwd: context.cwd,
+        ...signal,
+      });
       context.stdout(`${run.id}\n`);
       return 0;
     }
@@ -301,10 +343,38 @@ async function execute(
       }
       return print(result);
     }
+    case 'runs':
+      for (const run of await client.runs(signal)) {
+        context.stdout(`${JSON.stringify(run)}\n`);
+      }
+      return 0;
+    case 'register': {
+      const {name} = await client.register(path.resolve(context.cwd, target), {
+        ...signal,
+        ...(values.name === undefined ? {} : {name: values.name}),
+      });
+      context.stdout(`${name}\n`);
+      return 0;
+    }
+    case 'unregister':
+      await client.unregister(target, signal);
+      return 0;
     default:
       await client.hydrate(target).release();
       return 0;
   }
+}
+
+/** Each agent's name, and what it does, if it says, a line each. */
+function agentLines(agents: readonly Agent[]): string {
+  const width = Math.max(0, ...agents.map(({name}) => name.length));
+  return agents
+    .map(({name, description}) =>
+      description === undefined
+        ? `${name}\n`
+        : `${name.padEnd(width)}  ${description}\n`,
+    )
+    .join('');
 }
 
 function parse(argv: readonly string[]) {
@@ -319,6 +389,7 @@ function parse(argv: readonly string[]) {
       trace: {type: 'string'},
       text: {type: 'boolean'},
       release: {type: 'boolean'},
+      name: {type: 'string'},
       help: {type: 'boolean', short: 'h'},
     },
   });
@@ -335,11 +406,10 @@ function commandOf(argv: readonly string[]): Command | 'help' {
       verb === undefined ? 'no command' : `no command ${verb}`,
     );
   }
-  const [target = '', ...pairs] = rest;
-  if (target === '') {
-    throw new UsageError(
-      `tau ${verb} takes ${takes.target === 'dir' ? "a tau's directory" : "a run's id"}`,
-    );
+  const [target = '', ...pairs] =
+    takes.target === 'none' ? ['', ...rest] : rest;
+  if (takes.target !== 'none' && target === '') {
+    throw new UsageError(`tau ${verb} takes ${TARGETS[takes.target]}`);
   }
   if (pairs.length > 0 && takes.pairs === undefined) {
     throw new UsageError(`tau ${verb} takes no ${pairs.join(' ')}`);
@@ -379,6 +449,25 @@ function pairOf(arg: string): Pair {
 }
 
 /**
+ * What `target` names, as the command line gives it, in `cwd`: a TAU, by its
+ * directory, for `.`, `..`, or what has a `/`; else an agent, by its name.
+ */
+function refOf(target: string, cwd: string): AgentRef {
+  return target === '.' || target === '..' || target.includes('/')
+    ? {tau: path.resolve(cwd, target)}
+    : target;
+}
+
+/** Whether `command` gives a call: pairs, or its JSON. */
+function givesCall({pairs, values}: Command): boolean {
+  return (
+    pairs.length > 0 ||
+    values.call !== undefined ||
+    values['call-json'] !== undefined
+  );
+}
+
+/**
  * The targets `command` gives, by file name, each a pair `name=path`, relative
  * to the working directory, as a result's options take them; none without one.
  */
@@ -399,20 +488,12 @@ function targetsOf(command: Command): {targets?: {[name: string]: string}} {
   return {targets};
 }
 
-/** Whether `command` gives a call: pairs, or its JSON. */
-function givesCall({pairs, values}: Command): boolean {
-  return (
-    pairs.length > 0 ||
-    values.call !== undefined ||
-    values['call-json'] !== undefined
-  );
-}
-
 /**
- * The call `command` gives, of a tau that declares `files`: its JSON, if any,
- * and then its pairs, each replacing what the JSON gives its name: a declared
- * file's in `files`, given a path, or, named more than once, a list of paths,
- * or its JSON; anything else's in `args`. Read as `readCall` reads a call.
+ * The call `command` gives, of an agent that declares `files`: its JSON, if
+ * any, and then its pairs, each replacing what the JSON gives its name: a
+ * declared file's in `files`, given a path, or, named more than once, a list of
+ * paths, or its JSON; anything else's in `args`. Read as `readCall` reads a
+ * call.
  */
 async function callOf(
   command: Command,

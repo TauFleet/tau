@@ -1,7 +1,7 @@
 # Prompt
 
 `PROMPT.md` is the prompt: what the agent is asked. A runtime expands it once, for the run (see
-[Placeholders](placeholders.md)), and runs the agent on what that gives, unless the tau's init does
+[Placeholders](placeholders.md)), and runs the agent on what that gives, unless the TAU's init does
 the run without it (see [Init](init.md)).
 
 What the model learns of the call, the prompt tells it: the prompt names files, args and what lies

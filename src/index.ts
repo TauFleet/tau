@@ -1,35 +1,28 @@
 /**
- * `@sleepymug/tau`: the client SDK (docs/spec/client.md). It checks a tau and a
- * call where the caller is, and hands the run to a wire adaptor, which carries
- * it to a backend and puts what comes back at the caller's paths; and the
- * default client, which the `tau` command runs on.
+ * `@sleepymug/tau`: the client (docs/spec/client.md). It lists and describes
+ * the agents of a backend, reads TAUs, checks a call of either where the caller
+ * is, and hands the run to an adaptor, which carries it to the backend, with
+ * the TAU, and puts what comes back at the caller's paths; it registers TAUs
+ * with a backend; and the default client, which the `tau` command runs on.
  */
 export * from './client/index.js';
 export * from './setup/index.js';
+export type {TauAdaptor, TauJob} from './adaptor/index.js';
 export {
-  createDummyAdaptor,
-  type DummyAgent,
-  type DummyOptions,
-  type DummyRun,
-} from './adaptors/index.js';
-export {
+  type Agent,
   type Call,
   type CallFile,
   type CallPaths,
-  type Envelope,
   type FileDeclaration,
   type GivenFile,
-  type Job,
   type Json,
   type Kind,
+  type ListedRun,
   type Mode,
-  type Numbered,
   type Outcome,
   readCall,
-  type Report,
   type ResolvedCall,
   type Status,
-  type Targets,
-  type TauDescription,
   type Trace,
-} from './core/index.js';
+} from '@sleepymug/arun';
+export type {Adaptor} from '@sleepymug/arun/adaptor';

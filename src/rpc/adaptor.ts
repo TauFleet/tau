@@ -1,18 +1,18 @@
-import path from 'node:path';
-import {create, toJson} from '@bufbuild/protobuf';
-import {ValueSchema} from '@bufbuild/protobuf/wkt';
+import {create} from '@bufbuild/protobuf';
 import {ConnectError, createClient, type Transport} from '@connectrpc/connect';
-import type {WireAdaptor} from '../client/adaptor.js';
-import {readStatus, readTrace} from '../core/forms.js';
-import {messageOf} from '../core/util.js';
-import {packCall, unpackResult} from '../wire-tar/archive.js';
-import {Runs, SubmitRequestSchema} from '../gen/tau/v1/runs_pb.js';
+import {createRpcAdaptor as createArunAdaptor} from '@sleepymug/arun/rpc';
+import {packCall} from '@sleepymug/arun/wire-tar';
+import type {TauAdaptor} from '../adaptor/adaptor.js';
+import {packTau} from '../format/bundle.js';
+import {RegisterRequestSchema, Registry} from '../gen/tau/v1/registry_pb.js';
+import {SubmitRequestSchema, Taus} from '../gen/tau/v1/taus_pb.js';
 
 /**
- * The rpc wire adaptor (docs/spec/rpc.md): a run on a backend that serves
- * `tau.v1.Runs`, over a Connect transport, such as {@link rpcTransport}'s to a
- * socket, a gateway's that carries the calls to the backend, or a backend's own
- * routes in the caller's process.
+ * The rpc adaptor (docs/spec/rpc.md): agents of a backend that serves
+ * `arun.v1.Agents` and `arun.v1.Runs`, arun's rpc adaptor's, and, for TAUs,
+ * `tau.v1.Taus` and `tau.v1.Registry`, over one Connect transport, such as
+ * {@link rpcTransport}'s to a socket, a gateway's that carries the calls to the
+ * backend, or a backend's own routes in the caller's process.
  */
 
 /** Where the rpc adaptor reaches its backend, and what it tells it. */
@@ -25,101 +25,57 @@ export interface RpcOptions {
   readonly project?: string;
 }
 
-/**
- * The rpc wire adaptor, over `transport`. A run's title is the name of its
- * tau's directory.
- */
-export function createRpcAdaptor({
-  transport,
-  project,
-}: RpcOptions): WireAdaptor {
-  const runs = createClient(Runs, transport);
+/** The rpc adaptor, over `transport`. */
+export function createRpcAdaptor({transport, project}: RpcOptions): TauAdaptor {
+  const arun = createArunAdaptor({
+    transport,
+    ...(project === undefined ? {} : {project}),
+  });
+  const taus = createClient(Taus, transport);
+  const registry = createClient(Registry, transport);
   return {
-    async submit(job, signal) {
+    ...arun,
+    async submitTau(job, signal) {
       async function* requests() {
         yield create(SubmitRequestSchema, {
           request: {
             case: 'start',
             value: {
-              title: path.basename(job.tau),
+              agent: job.agent,
               ...(project === undefined ? {} : {project}),
             },
           },
         });
+        for await (const chunk of packTau(job.tau)) {
+          yield create(SubmitRequestSchema, {
+            request: {case: 'tau', value: chunk},
+          });
+        }
         for await (const chunk of packCall(job)) {
           yield create(SubmitRequestSchema, {
-            request: {case: 'chunk', value: chunk},
+            request: {case: 'call', value: chunk},
           });
         }
       }
-      const {id} = await backend(runs.submit(requests(), options(signal)));
+      const {id} = await backend(taus.submit(requests(), options(signal)));
       if (id === '') throw broke('submit gave no id');
       return id;
     },
-    async status(id, signal) {
-      const {state} = await backend(runs.status({id}, options(signal)));
-      const json =
-        state.case === 'running'
-          ? {state: 'running'}
-          : state.case === 'ended'
-            ? {
-                state: 'ended',
-                result: state.value.result,
-                ok: state.value.ok,
-                ...(state.value.failure === undefined
-                  ? {}
-                  : {failure: state.value.failure}),
-              }
-            : undefined;
-      try {
-        return readStatus(json);
-      } catch (error) {
-        throw broke(`status gave no status: ${messageOf(error)}`);
-      }
-    },
-    async result(id, targets, signal) {
-      const responses = runs
-        .result({id}, options(signal))
-        [Symbol.asyncIterator]();
-      const first = await backend(responses.next());
-      const result = first.done === true ? undefined : first.value.response;
-      if (result?.case !== 'result' || result.value < 1) {
-        throw broke("result did not first give the result's number");
-      }
-      async function* archive() {
-        try {
-          for (
-            let next = await responses.next();
-            next.done !== true;
-            next = await responses.next()
-          ) {
-            if (next.value.response.case !== 'chunk') {
-              throw broke('result gave its number twice');
-            }
-            yield next.value.response.value;
-          }
-        } catch (error) {
-          throw fromBackend(error);
+    async register(name, tau, signal) {
+      async function* requests() {
+        yield create(RegisterRequestSchema, {
+          request: {case: 'name', value: name},
+        });
+        for await (const chunk of packTau(tau)) {
+          yield create(RegisterRequestSchema, {
+            request: {case: 'tau', value: chunk},
+          });
         }
       }
-      return {
-        result: result.value,
-        report: await unpackResult(archive(), targets),
-      };
+      await backend(registry.register(requests(), options(signal)));
     },
-    async trace(id, signal) {
-      const {format, events} = await backend(runs.trace({id}, options(signal)));
-      try {
-        return readTrace({
-          format,
-          events: events.map(event => toJson(ValueSchema, event)),
-        });
-      } catch (error) {
-        throw broke(`trace gave what is no trace: ${messageOf(error)}`);
-      }
-    },
-    async release(id) {
-      await backend(runs.release({id}));
+    async unregister(name, signal) {
+      await backend(registry.unregister({name}, options(signal)));
     },
   };
 }
@@ -136,14 +92,10 @@ async function backend<T>(call: Promise<T>): Promise<T> {
   try {
     return await call;
   } catch (error) {
-    throw fromBackend(error);
+    throw error instanceof ConnectError
+      ? new Error(error.rawMessage, {cause: error})
+      : error;
   }
-}
-
-function fromBackend(error: unknown): unknown {
-  return error instanceof ConnectError
-    ? new Error(error.rawMessage, {cause: error})
-    : error;
 }
 
 function broke(problem: string): Error {

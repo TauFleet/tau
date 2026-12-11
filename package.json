@@ -1,7 +1,7 @@
 {
   "name": "@sleepymug/tau",
   "version": "0.1.0",
-  "description": "tau (Transportable Agent Unit): a client for agents as a service. It checks a tau, a directory that packages an agent, and a call of it, and hands the run to a wire adaptor, which carries it to a backend; and an SDK for the backends that run them",
+  "description": "tau: agents as a service, by name or as TAUs (Transportable Agent Units), directories that package an agent. Its SDK and the tau command list, describe, check and run agents, through adaptors to backends, on arun; and the TAU format, for the runners that run TAUs",
   "type": "module",
   "engines": {
     "node": ">=22.18"
@@ -14,21 +14,13 @@
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
     },
-    "./core": {
-      "types": "./dist/core/index.d.ts",
-      "import": "./dist/core/index.js"
+    "./format": {
+      "types": "./dist/format/index.d.ts",
+      "import": "./dist/format/index.js"
     },
-    "./backend": {
-      "types": "./dist/backend/index.d.ts",
-      "import": "./dist/backend/index.js"
-    },
-    "./transfer": {
-      "types": "./dist/transfer/index.d.ts",
-      "import": "./dist/transfer/index.js"
-    },
-    "./wire-tar": {
-      "types": "./dist/wire-tar/index.d.ts",
-      "import": "./dist/wire-tar/index.js"
+    "./runner": {
+      "types": "./dist/runner/index.d.ts",
+      "import": "./dist/runner/index.js"
     },
     "./adaptors": {
       "types": "./dist/adaptors/index.d.ts",
@@ -70,6 +62,7 @@
     "@bufbuild/protobuf": "2.17.0",
     "@connectrpc/connect": "2.3.0",
     "@connectrpc/connect-node": "2.3.0",
+    "@sleepymug/arun": "0.1.0",
     "ajv": "^8.20.0",
     "yaml": "^2.9.1"
   },

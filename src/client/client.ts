@@ -1,38 +1,51 @@
 import path from 'node:path';
-import {checkReportTargets} from '../core/forms.js';
-import type {
-  Call,
-  CallFile,
-  CallPaths,
-  Outcome,
-  ResolvedCall,
-  Status,
-  Targets,
-  Trace,
-} from '../core/model.js';
-import {checkInputs, checkTargets, kindAt} from '../core/paths.js';
 import {
-  describeTau,
-  loadTau,
-  type Tau,
-  type TauDescription,
-} from '../core/tau.js';
-import {messageOf} from '../core/util.js';
-import type {WireAdaptor} from './adaptor.js';
+  type Agent,
+  type Call,
+  type CallFile,
+  type CallPaths,
+  checkInputs,
+  checkReportTargets,
+  checkTargets,
+  kindAt,
+  type ListedRun,
+  type Outcome,
+  type ResolvedCall,
+  resolveCall,
+  type Status,
+  type Targets,
+  type Trace,
+} from '@sleepymug/arun';
+import type {Adaptor} from '@sleepymug/arun/adaptor';
+import type {TauAdaptor} from '../adaptor/adaptor.js';
+import {checkTauCall, describeTau, loadTau, type Tau} from '../format/tau.js';
+import {messageOf} from '../format/util.js';
 
 /**
- * The client (docs/spec/client.md): it reads and checks a tau and a caller's
- * call where the caller is, and hands the run to a wire adaptor, which carries
- * it to its backend and puts what comes back at the caller's paths. Every
- * adaptor is injected; none is loaded by name.
+ * The client (docs/spec/client.md): it lists and describes the agents of a
+ * backend, and reads TAUs where the caller is; checks a caller's call of an
+ * agent or a TAU where the caller is, against its description and the
+ * caller's paths; and hands the run to an adaptor, which carries it to its
+ * backend, with the TAU, and puts what comes back at the caller's paths. It
+ * registers TAUs with a backend, each as its agent of a name. Every adaptor is
+ * injected; none is loaded by name.
  */
+
+/**
+ * What a run is of: an agent of the backend's, by its name; or a TAU, by its
+ * directory, which goes with the call.
+ */
+export type AgentRef = string | {readonly tau: string};
 
 /** What a client is built on: its adaptors. */
 export interface ClientOptions {
-  /** The wire adaptors a run may go through, by name. */
-  readonly adaptors: {readonly [name: string]: WireAdaptor};
   /**
-   * The adaptor a run goes through when it names none; by default the first.
+   * The adaptors a verb may go through, by name: arun's adaptors, or TAU
+   * adaptors, which run TAUs too.
+   */
+  readonly adaptors: {readonly [name: string]: Adaptor | TauAdaptor};
+  /**
+   * The adaptor a verb goes through when it names none; by default the first.
    */
   readonly adaptor?: string;
 }
@@ -43,13 +56,19 @@ export interface AbortOptions {
   readonly signal?: AbortSignal;
 }
 
+/** Which backend a verb asks. */
+export interface AdaptorOptions extends AbortOptions {
+  /** The adaptor to the backend, by name. */
+  readonly adaptor?: string;
+}
+
 /** How a call is checked. */
-export interface CheckOptions {
+export interface CheckOptions extends AdaptorOptions {
   /** What the call's paths are relative to; by default `process.cwd()`. */
   readonly cwd?: string;
 }
 
-/** Where a run's result is put (docs/spec/calls.md#later-results). */
+/** Where a run's result is put (docs/spec/client.md#later-results). */
 export interface ResultOptions extends AbortOptions {
   /**
    * The caller's path of each `out` and `replace` file whose output it wants,
@@ -61,19 +80,22 @@ export interface ResultOptions extends AbortOptions {
   readonly cwd?: string;
 }
 
-/** How a run is started. */
-export interface StartOptions extends CheckOptions, AbortOptions {
-  /** The wire adaptor to hand the run to, by name. */
-  readonly adaptor?: string;
-}
-
 /** How a run is started, finished and released, at once. */
-export interface RunOptions extends StartOptions {
+export interface RunOptions extends CheckOptions {
   /**
    * Given the run's trace once it finished, before it is released; what it
    * throws, the run throws, released.
    */
   readonly trace?: (trace: Trace) => void | Promise<void>;
+}
+
+/** How a TAU is registered. */
+export interface RegisterOptions extends AdaptorOptions {
+  /**
+   * The name of the agent it is to be; by default the base name of its
+   * directory.
+   */
+  readonly name?: string;
 }
 
 /**
@@ -120,30 +142,39 @@ export interface TauRun {
    * of the two. Aborting stops the waiting, not the run.
    */
   finish(options?: ResultOptions): Promise<Result>;
-  /**
-   * Drop it on its backend, stopping it if it has not ended.
-   */
+  /** Drop it on its backend, stopping it if it has not ended. */
   release(): Promise<void>;
 }
 
 /** The client, as {@link createClient} gives it. */
 export interface TauClient {
-  /** What the tau at `dir` takes, and what it needs, read and checked. */
-  describe(dir: string): TauDescription;
+  /** Every agent the backend runs, described. */
+  agents(options?: AdaptorOptions): Promise<readonly Agent[]>;
   /**
-   * `call` of the tau at `dir`, resolved against the tau and its paths against
-   * `cwd`, checked as a run's is when it starts (docs/spec/paths.md), without
-   * starting it. Throws, listing every problem.
+   * `agent` described: what a call of it takes; a TAU's read where the caller
+   * is, its backend not asked.
+   * @throws when the backend runs no agent of that name, or the TAU breaks the
+   *     spec.
    */
-  check(dir: string, call: Call, options?: CheckOptions): ResolvedCall;
+  describe(agent: AgentRef, options?: AdaptorOptions): Promise<Agent>;
   /**
-   * Check a run of the tau at `dir` for `call`, which may leave out the paths
-   * of `out` files, and hand it to a wire adaptor.
+   * `call` of `agent`, resolved against its description and its paths against
+   * `cwd`, checked as a run's is when it starts (arun's docs/spec/paths.md),
+   * without starting it. Throws, listing every problem.
+   */
+  check(
+    agent: AgentRef,
+    call: Call,
+    options?: CheckOptions,
+  ): Promise<ResolvedCall>;
+  /**
+   * Check a run of `agent` for `call`, which may leave out the paths of `out`
+   * files, and hand it to an adaptor, with the TAU, for a TAU.
    * @returns the run, holding the targets the call gave.
-   * @throws when the run cannot start: the call does not fit the tau, or the
+   * @throws when the run cannot start: the call does not fit the agent, or the
    *     backend refuses it.
    */
-  start(dir: string, call: Call, options?: StartOptions): Promise<TauRun>;
+  start(agent: AgentRef, call: Call, options?: CheckOptions): Promise<TauRun>;
   /**
    * The run of `id` made again, from its id alone, holding no targets: started
    * by this client or another, in this process or another. Throws for an id
@@ -156,7 +187,21 @@ export interface TauClient {
    * release it, and give its result. Once it started, whatever stops it,
    * aborting included, releases it.
    */
-  run(dir: string, call: Call, options?: RunOptions): Promise<Result>;
+  run(agent: AgentRef, call: Call, options?: RunOptions): Promise<Result>;
+  /**
+   * Every run the backend knows, until it is released, each by its id, as
+   * {@link TauClient.hydrate} takes it.
+   */
+  runs(options?: AdaptorOptions): Promise<readonly ListedRun[]>;
+  /**
+   * Have the backend keep the TAU at `dir` as its agent `options.name`, by
+   * default the base name of its directory, replacing a TAU it kept by that
+   * name.
+   * @returns the agent, described.
+   */
+  register(dir: string, options?: RegisterOptions): Promise<Agent>;
+  /** Have the backend drop the TAU it keeps as its agent `name`. */
+  unregister(name: string, options?: AdaptorOptions): Promise<void>;
 }
 
 /**
@@ -205,21 +250,35 @@ function targetsOf(
 const FIRST_PAUSE = 100;
 const MOST_PAUSE = 2000;
 
+/** What `agent` is, once it is read: its description, and the TAU, if any. */
+interface Described {
+  readonly agent: Agent;
+  readonly tau?: Tau;
+}
+
 /** A client of `options.adaptors`. */
 export function createClient(options: ClientOptions): TauClient {
   const {adaptors} = options;
   const fallback = options.adaptor ?? Object.keys(adaptors)[0];
-  if (fallback === undefined) throw new Error('a client needs a wire adaptor');
-  const adaptorNamed = (name: string): WireAdaptor => {
+  if (fallback === undefined) throw new Error('a client needs an adaptor');
+  const adaptorNamed = (name: string): Adaptor | TauAdaptor => {
     const adaptor = adaptors[name];
     if (adaptor === undefined) {
       throw new Error(
-        `no wire adaptor ${JSON.stringify(name)}; there are ${Object.keys(adaptors).join(', ')}`,
+        `no adaptor ${JSON.stringify(name)}; there are ${Object.keys(adaptors).join(', ')}`,
       );
     }
     return adaptor;
   };
   adaptorNamed(fallback);
+  /** The adaptor `name`, which must run TAUs. */
+  const tauAdaptorNamed = (name: string): TauAdaptor => {
+    const adaptor = adaptorNamed(name);
+    if (!('submitTau' in adaptor)) {
+      throw new Error(`the adaptor ${name} runs no TAUs`);
+    }
+    return adaptor;
+  };
 
   /**
    * The run `their` of the adaptor `name`, by its id, `id`, holding `held`, the
@@ -252,7 +311,7 @@ export function createClient(options: ClientOptions): TauClient {
             result,
             ok: false,
             text: report.text,
-            failure: `the wire adaptor ${name} broke the protocol: ${messageOf(error)}`,
+            failure: `the adaptor ${name} broke the protocol: ${messageOf(error)}`,
           };
         }
         const {ok, text, failure} = report;
@@ -279,32 +338,50 @@ export function createClient(options: ClientOptions): TauClient {
     return run;
   };
 
-  /** The tau at `dir`, and `call` resolved against it, as a run checks them. */
+  /**
+   * `agent` described: by the backend of the adaptor `name`, or, a TAU, read
+   * where the caller is.
+   */
+  const describe = async (
+    agent: AgentRef,
+    name: string,
+    signal: AbortSignal | undefined,
+  ): Promise<Described> => {
+    signal?.throwIfAborted();
+    if (typeof agent === 'string') {
+      return {agent: await adaptorNamed(name).describe(agent, signal)};
+    }
+    const tau = loadTau(agent.tau);
+    return {agent: describeTau(tau), tau};
+  };
+
+  /** `call` of `agent` resolved against its description, as a run checks it. */
   const resolve = (
-    dir: string,
+    {agent, tau}: Described,
     call: Call,
     cwd = process.cwd(),
     later = false,
-  ): {tau: Tau; call: ResolvedCall} => {
-    const tau = loadTau(dir);
-    const resolved = tau.resolve(call, cwd, {later});
+  ): ResolvedCall => {
+    const resolved = resolveCall(agent, call, cwd, {later});
+    if (tau !== undefined) checkTauCall(resolved);
     checkInputs(resolved);
-    return {tau, call: resolved};
+    return resolved;
   };
 
   /**
-   * Start a run of the tau at `dir` for `call`, which, `later`, may leave out
-   * the paths of `out` files.
+   * Start a run of `agent` for `call`, which, `later`, may leave out the paths
+   * of `out` files.
    */
   const begin = async (
-    dir: string,
+    agent: AgentRef,
     call: Call,
-    {cwd, adaptor: name = fallback, signal}: StartOptions,
+    {cwd, adaptor: name = fallback, signal}: CheckOptions,
     later: boolean,
   ): Promise<TauRun> => {
-    signal?.throwIfAborted();
-    const adaptor = adaptorNamed(name);
-    const {tau, call: resolved} = resolve(dir, call, cwd, later);
+    const adaptor =
+      typeof agent === 'string' ? adaptorNamed(name) : tauAdaptorNamed(name);
+    const described = await describe(agent, name, signal);
+    const resolved = resolve(described, call, cwd, later);
     const files: Record<string, CallFile> = {};
     const inputs: Record<string, CallPaths> = {};
     const targets: Record<string, string> = {};
@@ -323,22 +400,33 @@ export function createClient(options: ClientOptions): TauClient {
       };
       inputs[file] = from as CallPaths;
     }
-    const their = await adaptor.submit(
-      {
-        envelope: {files, args: resolved.args},
-        tau: tau.dir,
-        exclude: tau.exclude,
-        inputs,
-      },
-      signal,
-    );
+    const job = {
+      agent: described.agent.name,
+      envelope: {files, args: resolved.args},
+      inputs,
+    };
+    const their =
+      described.tau === undefined
+        ? await adaptor.submit(job, signal)
+        : await (adaptor as TauAdaptor).submitTau(
+            {...job, tau: described.tau},
+            signal,
+          );
     return runOf(`${name}:${their}`, name, their, targets);
   };
 
   const client: TauClient = {
-    describe: dir => describeTau(loadTau(dir)),
-    check: (dir, call, {cwd} = {}) => resolve(dir, call, cwd).call,
-    start: (dir, call, options = {}) => begin(dir, call, options, true),
+    async agents({adaptor = fallback, signal} = {}) {
+      signal?.throwIfAborted();
+      return adaptorNamed(adaptor).agents(signal);
+    },
+    async describe(agent, {adaptor = fallback, signal} = {}) {
+      return (await describe(agent, adaptor, signal)).agent;
+    },
+    async check(agent, call, {cwd, adaptor = fallback, signal} = {}) {
+      return resolve(await describe(agent, adaptor, signal), call, cwd);
+    },
+    start: (agent, call, options = {}) => begin(agent, call, options, true),
     hydrate(id) {
       const at = id.indexOf(':');
       if (at <= 0) {
@@ -346,8 +434,8 @@ export function createClient(options: ClientOptions): TauClient {
       }
       return runOf(id, id.slice(0, at), id.slice(at + 1), {});
     },
-    async run(dir, call, {trace, ...options} = {}) {
-      const run = await begin(dir, call, options, false);
+    async run(agent, call, {trace, ...options} = {}) {
+      const run = await begin(agent, call, options, false);
       let result: Result;
       try {
         result = await run.finish(options);
@@ -365,6 +453,25 @@ export function createClient(options: ClientOptions): TauClient {
       }
       await run.release();
       return result;
+    },
+    async runs({adaptor = fallback, signal} = {}) {
+      signal?.throwIfAborted();
+      return (await adaptorNamed(adaptor).runs(signal)).map(run => ({
+        ...run,
+        id: `${adaptor}:${run.id}`,
+      }));
+    },
+    async register(dir, {name, adaptor = fallback, signal} = {}) {
+      signal?.throwIfAborted();
+      const registry = tauAdaptorNamed(adaptor);
+      const tau = loadTau(dir);
+      const agent = describeTau(tau, name ?? path.basename(tau.dir));
+      await registry.register(agent.name, tau, signal);
+      return agent;
+    },
+    async unregister(name, {adaptor = fallback, signal} = {}) {
+      signal?.throwIfAborted();
+      await tauAdaptorNamed(adaptor).unregister(name, signal);
     },
   };
   return client;

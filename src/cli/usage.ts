@@ -1,8 +1,7 @@
-import type {FileDeclaration, Json} from '../core/model.js';
-import type {TauDescription} from '../core/tau.js';
+import type {Agent, FileDeclaration, Json} from '@sleepymug/arun';
 
 /**
- * How to run a tau, as `tau usage` prints it
+ * How to run an agent, as `tau usage` prints it
  * (docs/spec/client.md#what-it-prints): its description, then the command
  * line that runs it, a pair for each of its files and its top-level args, then
  * what each is, and where the rest of its schema is.
@@ -15,18 +14,18 @@ interface Shown {
   readonly required: boolean;
 }
 
-/** How to run `tau`, which the command line names `dir`. */
-export function usageOf(tau: TauDescription, dir: string): string {
-  const files = Object.entries(tau.files).map(([name, file]) =>
+/** How to run `agent`, which the command line names `target`. */
+export function usageOf(agent: Agent, target: string): string {
+  const files = Object.entries(agent.files).map(([name, file]) =>
     filePair(name, file),
   );
-  const args = argPairs(tau.args);
+  const args = argPairs(agent.args);
   const line = [...files, ...args]
     .map(({pair, required}) => (required ? pair : `[${pair}]`))
     .join(' ');
   const lines = [
-    ...(tau.description === undefined ? [] : [tau.description, '']),
-    `usage: tau run ${dir}${line === '' ? '' : ` ${line}`}`,
+    ...(agent.description === undefined ? [] : [agent.description, '']),
+    `usage: tau run ${target}${line === '' ? '' : ` ${line}`}`,
   ];
   for (const [heading, shown] of [
     ['Files', files],
@@ -42,7 +41,7 @@ export function usageOf(tau: TauDescription, dir: string): string {
   if (args.length > 0) {
     lines.push(
       '',
-      `\`tau describe ${dir}\` gives the whole schema of its args.`,
+      `\`tau describe ${target}\` gives the whole schema of its args.`,
     );
   }
   return `${lines.join('\n')}\n`;

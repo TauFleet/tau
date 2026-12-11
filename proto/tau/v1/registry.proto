@@ -1,0 +1,33 @@
+syntax = "proto3";
+
+package tau.v1;
+
+// TAUs a backend keeps as its agents, each by a name: once registered, a TAU
+// is an agent of the backend's, which arun.v1.Agents lists and describes,
+// and arun.v1.Runs runs, until it is unregistered.
+service Registry {
+  // Register a TAU. The first request gives its name; those after it carry
+  // the TAU, as a tar archive. A TAU registered by that name before is
+  // replaced. The backend may refuse a name another agent of its has, as
+  // `already_exists`, and the TAU, as one that breaks the spec.
+  rpc Register(stream RegisterRequest) returns (RegisterResponse);
+  // Unregister the TAU of a name; runs of it already started go on.
+  rpc Unregister(UnregisterRequest) returns (UnregisterResponse);
+}
+
+message RegisterRequest {
+  oneof request {
+    // First: the name the TAU is the agent of.
+    string name = 1;
+    // Then: the TAU, as a tar archive, in chunks.
+    bytes tau = 2;
+  }
+}
+
+message RegisterResponse {}
+
+message UnregisterRequest {
+  string name = 1;
+}
+
+message UnregisterResponse {}

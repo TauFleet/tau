@@ -5,5 +5,5 @@ lint:
   use:
     - STANDARD
   except:
-    # A service is named for what it is: Runs.
+    # A service is named for what it is: Taus, Registry.
     - SERVICE_SUFFIX
