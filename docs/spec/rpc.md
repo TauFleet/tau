@@ -44,7 +44,8 @@ the services. `routes(backendOf)` serves all four services for a backend, `backe
 from the call's context; each request is checked as from a client the backend does not trust, a
 submit's start first, then its TAU, then its call, a register's name first, and each agent's name an
 agent's, before the backend gets it. `descriptors()` gives tau's schema with its comments, as arun's
-gives arun's, for a backend that registers them where they are read.
+gives arun's, and `routesDescriptors()` both, each file once, the schema of all `routes` serves, for a
+backend that registers them where they are read.
 
 ## Transports
 

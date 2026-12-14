@@ -3,8 +3,8 @@
  * backend that serves `arun.v1.Agents` and `arun.v1.Runs` over Connect, and,
  * for TAUs, `tau.v1.Taus` and `tau.v1.Registry`: the adaptor for a client,
  * over a transport, the fleet adaptor, over fleet's, and the routes for a
- * backend; and tau's schema, generated, with its comments, for a backend that
- * registers it.
+ * backend; and tau's schema, generated, with its comments, and that of all the
+ * routes serve, arun's too, for a backend that registers it.
  */
 export {createRpcAdaptor, type RpcOptions} from './adaptor.js';
 export {createFleetAdaptor, FLEET_SERVICE, type FleetOptions} from './fleet.js';
@@ -14,3 +14,4 @@ export {type RpcPlace, rpcTransport} from '@sleepymug/arun/rpc';
 export {Registry} from '../gen/tau/v1/registry_pb.js';
 export {Taus} from '../gen/tau/v1/taus_pb.js';
 export {descriptors} from '../gen/descriptors.js';
+export {routesDescriptors} from './schema.js';
