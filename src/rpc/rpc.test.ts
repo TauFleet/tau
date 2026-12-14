@@ -6,7 +6,12 @@ import {
   rmSync,
   writeFileSync,
 } from 'node:fs';
-import {createServer, type ServerHttp2Session} from 'node:http2';
+import {
+  createServer,
+  type Http2ServerRequest,
+  type Http2ServerResponse,
+  type ServerHttp2Session,
+} from 'node:http2';
 import os from 'node:os';
 import path from 'node:path';
 import {after, test} from 'node:test';
@@ -19,6 +24,7 @@ import {
 } from '@connectrpc/connect';
 import {connectNodeAdapter} from '@connectrpc/connect-node';
 import type {Agent} from '@sleepymug/arun';
+import {type Backend, routes as arunRoutes} from '@sleepymug/arun/rpc';
 import {packCall} from '@sleepymug/arun/wire-tar';
 import {createClient} from '../client/client.js';
 import {packTau} from '../format/bundle.js';
@@ -110,13 +116,21 @@ async function listening(
   backend: TauBackend,
   prefix = '',
 ): Promise<{socket: string; path?: string}> {
-  const socket = path.join(tmp, `${Math.random().toString(36).slice(2)}.sock`);
-  const server = createServer(
+  const socket = await serving(
     connectNodeAdapter({
       routes: routes(() => backend),
       ...(prefix === '' ? {} : {requestPathPrefix: prefix}),
     }),
   );
+  return prefix === '' ? {socket} : {socket, path: prefix};
+}
+
+/** `handler` served on a socket of the test's, closed after the tests. */
+async function serving(
+  handler: (request: Http2ServerRequest, response: Http2ServerResponse) => void,
+): Promise<string> {
+  const socket = path.join(tmp, `${Math.random().toString(36).slice(2)}.sock`);
+  const server = createServer(handler);
   const sessions = new Set<ServerHttp2Session>();
   server.on('session', session => {
     sessions.add(session);
@@ -133,7 +147,60 @@ async function listening(
         server.close(() => resolve());
       }),
   );
-  return prefix === '' ? {socket} : {socket, path: prefix};
+  return socket;
+}
+
+/**
+ * A gateway of fleet's, as the fleet adaptor reaches it, on a socket of the
+ * test's: its service `arun`, a router in front of `runner` alone, which it
+ * has as the backend `tau`, and the service `tau`, `runner`; the path of each
+ * call it is sent kept in `calls`, in order.
+ */
+async function gateway(
+  runner: TauBackend,
+): Promise<{socket: string; calls: string[]}> {
+  const calls: string[] = [];
+  const handler = connectNodeAdapter({
+    routes: arunRoutes(() => behind('tau', runner)),
+    requestPathPrefix: '/services/arun',
+    fallback: connectNodeAdapter({
+      routes: routes(() => runner),
+      requestPathPrefix: '/services/tau',
+    }),
+  });
+  const socket = await serving((request, response) => {
+    calls.push(request.url);
+    handler(request, response);
+  });
+  return {socket, calls};
+}
+
+/**
+ * `backend` as a router has it behind it as the backend `name`: the run `x`
+ * of its is `name/x`.
+ */
+function behind(name: string, backend: Backend): Backend {
+  const own = (id: string): string => {
+    if (!id.startsWith(`${name}/`)) {
+      throw new ConnectError(`no run ${id}`, Code.NotFound);
+    }
+    return id.slice(name.length + 1);
+  };
+  return {
+    agents: signal => backend.agents(signal),
+    describe: (agent, signal) => backend.describe(agent, signal),
+    submit: async (call, start, signal) =>
+      `${name}/${await backend.submit(call, start, signal)}`,
+    status: (id, signal) => backend.status(own(id), signal),
+    result: (id, signal) => backend.result(own(id), signal),
+    trace: (id, signal) => backend.trace(own(id), signal),
+    release: id => backend.release(own(id)),
+    runs: async signal =>
+      (await backend.runs(signal)).map(run => ({
+        ...run,
+        id: `${name}/${run.id}`,
+      })),
+  };
 }
 
 function clientOf(transport: Transport, project?: string) {
@@ -386,10 +453,10 @@ test('the backend serving a TAU is the one its context gives, as by who calls', 
   assert.deepEqual(await backends.get('bo')?.agents(), [greet('greet')]);
 });
 
-test('the fleet adaptor reaches the backend as fleet\'s service "tau"', async () => {
+test("the fleet adaptor goes to fleet's service arun for agents and runs, and to its service tau for TAUs, whose runs arun knows as tau/<id>", async () => {
   const caller = home('home-fleet');
-  const backend = writer();
-  const {socket} = await listening(backend, '/services/tau');
+  const runner = writer();
+  const {socket, calls} = await gateway(runner);
   const before = process.env.FLEET_SERVICES_SOCKET;
   process.env.FLEET_SERVICES_SOCKET = socket;
   after(() => {
@@ -404,16 +471,68 @@ test('the fleet adaptor reaches the backend as fleet\'s service "tau"', async ()
   });
   assert.deepEqual(await client.register(TAU), greet('greet'));
   assert.deepEqual(await client.agents(), [greet('greet')]);
-  const result = await client.run({tau: TAU}, CALL, {cwd: caller});
-  assert.deepEqual(result, {result: 1, ok: true, text: 'Wrote 1.'});
+  const run = await client.start({tau: TAU}, CALL, {cwd: caller});
+  const [listed] = await runner.runs();
+  assert.ok(listed !== undefined);
+  const {id} = listed;
+  assert.equal(run.id, `fleet:tau/${id}`);
+  assert.deepEqual(runner.submitted, [
+    {agent: 'greet', project: caller, brought: true},
+  ]);
+  // Another process finds the run by its id alone, through arun.
+  const other = createClient({adaptors: {fleet: createFleetAdaptor()}});
+  const same = other.hydrate(run.id);
+  assert.deepEqual(
+    await same.finish({targets: {card: 'card.txt'}, cwd: caller}),
+    {result: 1, ok: true, text: 'Wrote 1.'},
+  );
   assert.equal(
     readFileSync(path.join(caller, 'card.txt'), 'utf8'),
     'Hello, Ana, warmly. (1)\n',
   );
-  assert.deepEqual(backend.submitted, [
-    {agent: 'greet', project: caller, brought: true},
+  assert.deepEqual(await other.runs(), [
+    {id: run.id, agent: 'greet', status: {state: 'ended', result: 1, ok: true}},
   ]);
-  assert.equal(backend.released.length, 1);
+  assert.equal((await same.trace()).format, FAKE_TRACE);
+  await same.release();
+  assert.deepEqual(runner.released, [id]);
+  assert.deepEqual(
+    [...new Set(calls)],
+    [
+      '/services/tau/tau.v1.Registry/Register',
+      '/services/arun/arun.v1.Agents/List',
+      '/services/tau/tau.v1.Taus/Submit',
+      '/services/arun/arun.v1.Runs/Status',
+      '/services/arun/arun.v1.Runs/Result',
+      '/services/arun/arun.v1.Runs/List',
+      '/services/arun/arun.v1.Runs/Trace',
+      '/services/arun/arun.v1.Runs/Release',
+    ],
+  );
+});
+
+test("the fleet adaptor given its transports goes to fleet's services through them, by their names", async () => {
+  const caller = home('home-fleet-transport');
+  const runner = writer();
+  const {socket, calls} = await gateway(runner);
+  const named: string[] = [];
+  const client = createClient({
+    adaptors: {
+      fleet: createFleetAdaptor({
+        project: caller,
+        transport: service => {
+          named.push(service);
+          return rpcTransport({socket, path: `/services/${service}`});
+        },
+      }),
+    },
+  });
+  const run = await client.start({tau: TAU}, CALL, {cwd: caller});
+  assert.match(run.id, /^fleet:tau\//u);
+  assert.equal((await run.finish({cwd: caller})).ok, true);
+  assert.deepEqual(named.sort(), ['arun', 'tau']);
+  assert.ok(calls.includes('/services/tau/tau.v1.Taus/Submit'));
+  assert.ok(calls.includes('/services/arun/arun.v1.Runs/Result'));
 });
 
 test("the backend's place is $TAU_RPC_SOCKET, and the path its calls go below $TAU_RPC_PATH", () => {

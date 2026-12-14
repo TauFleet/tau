@@ -22,7 +22,7 @@ which a backend keeps as its agent of a name.
 | `src/adaptor` | `@sleepymug/tau` | The TAU adaptor, arun's adaptor and what it does with TAUs: `submitTau`, `register`, `unregister` |
 | `src/client` | `@sleepymug/tau` | The SDK: `createClient`, agents by name or as TAUs ([client.md](docs/spec/client.md)) |
 | `src/adaptors` | `@sleepymug/tau/adaptors` | The dummy adaptor, a runner in the same process, for dry runs |
-| `src/rpc` | `@sleepymug/tau/rpc` | The rpc adaptor, agents of a backend that serves `arun.v1` and `tau.v1` over Connect, the fleet adaptor, to fleet's service `tau`, and the routes for such a backend ([rpc.md](docs/spec/rpc.md)) |
+| `src/rpc` | `@sleepymug/tau/rpc` | The rpc adaptor, agents of a backend that serves `arun.v1` and `tau.v1` over Connect, the fleet adaptor, to fleet's services `arun` and `tau`, and the routes for such a backend ([rpc.md](docs/spec/rpc.md)) |
 | `src/setup` | `@sleepymug/tau` | The default client, `defaultClient()`, as the `tau` command makes its client: its adaptors, the config file, the state directory ([client.md](docs/spec/client.md#the-default-client)) |
 | `src/cli` | the `tau` command, and `@sleepymug/tau/cli`, which runs it | `agents`, `describe`, `usage`, `check`, `run`, `exec`, `start`, `status`, `result`, `trace`, `finish`, `release`, `runs`, `register`, `unregister` |
 

@@ -23,8 +23,9 @@ A **runner** is a backend that runs TAUs, its own and those calls bring: it admi
 the TAU, places the files, gives the agent the run's context (see [The run context](context.md)),
 runs init and the agent (see [Init](init.md) and [Running](running.md)), and checks what the agent
 left, with `@sleepymug/tau/runner` (see [Runner](runner.md)). A backend may be in front of others,
-as a gateway that keeps TAUs, carries a run of one to a runner, with the TAU, and a run of any other
-agent to the backend that runs it: to a client, it is one backend.
+as [arun's router](https://github.com/TauFleet/arun/blob/dev/docs/spec/router.md) is, which lists
+the agents of the backends behind it, a runner's among them, and carries each run to the backend
+that runs its agent: to a client, it is one backend.
 
 ## A TAU's description
 

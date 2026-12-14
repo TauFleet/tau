@@ -37,9 +37,9 @@ export function stateDir(env: Env): string {
 
 /**
  * The adaptors built into tau, each made here, none loaded by name: `dummy`,
- * its state in `state`; `fleet`, at fleet's service `tau`, as fleet finds it;
- * and `rpc`, at the backend's socket and path, `$TAU_RPC_SOCKET` and
- * `$TAU_RPC_PATH`, or the config's; each telling the backend the caller's
+ * its state in `state`; `fleet`, at fleet's services `arun` and `tau`, as fleet
+ * finds them; and `rpc`, at the backend's socket and path, `$TAU_RPC_SOCKET`
+ * and `$TAU_RPC_PATH`, or the config's; each telling the backend the caller's
  * folder, `cwd`.
  */
 export function defaultAdaptors(

@@ -2,12 +2,11 @@
 
 The **rpc** adaptor carries the client's verbs to a backend that serves [arun's
 services](https://github.com/TauFleet/arun/blob/dev/docs/spec/rpc.md), `arun.v1.Agents` and
-`arun.v1.Runs`, over Connect, and, for TAUs, `tau.v1.Taus` and `tau.v1.Registry`, such as fleet's
-gateway, which lists the agents of the backends behind it, keeps TAUs, and carries each run to the
-one that runs its agent. It is built in: the `tau` command has it as `rpc`, and `createRpcAdaptor`,
-of `@sleepymug/tau/rpc`, makes it for a client, over a **transport** the caller gives, arun's rpc
-adaptor beside tau's services; the **fleet** adaptor is it over fleet's (see [The fleet
-adaptor](#the-fleet-adaptor)).
+`arun.v1.Runs`, over Connect, and, for TAUs, `tau.v1.Taus` and `tau.v1.Registry`, such as a runner
+of TAUs. It is built in: the `tau` command has it as `rpc`, and `createRpcAdaptor`, of
+`@sleepymug/tau/rpc`, makes it for a client, over a **transport** the caller gives, arun's rpc
+adaptor beside tau's services; the **fleet** adaptor carries the same verbs over fleet's, to two of
+its services (see [The fleet adaptor](#the-fleet-adaptor)).
 
 ## The services
 
@@ -60,11 +59,26 @@ file](client.md#the-config-file)).
 
 ## The fleet adaptor
 
-The **fleet** adaptor is the rpc adaptor, its transport fleet's to its gateway's service `tau`
-(`FLEET_SERVICE`), which serves arun's services and tau's for the agents and TAUs registered with
-it: `createFleetAdaptor({ project })`, of `@sleepymug/tau/rpc`, which the `tau` command has as
-`fleet`. tau names no socket nor path of fleet's: fleet's `@sleepymug/fleet-service-client` gives
-the transport, `serviceTransport("tau")`, which finds the service itself, in a box of fleet's
-through the box's services socket, elsewhere at fleet's gateway's address, and which the backend
-learns the caller from. It is an optional dependency of tau's, loaded as the adaptor is first used:
-without it, tau runs on its other adaptors, and the fleet adaptor's verbs fail, saying so.
+The **fleet** adaptor carries the rpc adaptor's verbs to services of fleet's gateway, over fleet's
+transports: `createFleetAdaptor({ project, transport? })`, of `@sleepymug/tau/rpc`, which the `tau`
+command has as `fleet`.
+
+- Agents by name, and every verb of a run, go to the gateway's own service `arun`
+  (`FLEET_ARUN_SERVICE`), [arun's router](https://github.com/TauFleet/arun/blob/dev/docs/spec/router.md)
+  in front of every arun backend the caller reaches: it lists and runs the agents of each, as one
+  backend, and knows the run `x` of a backend `b` as `b/x`.
+- `submitTau`, `register` and `unregister` go to the service `tau` (`FLEET_TAU_SERVICE`), by
+  convention a runner of TAUs, such as [dsh-tau](https://github.com/TauFleet/dsh-tau)'s, which runs
+  the TAUs a call brings, and keeps the TAUs registered with it as its agents; it serves arun's
+  services too, so that `arun` has it behind it as the backend `tau`, its agents among the others.
+  The run of a TAU that the runner gives the id `<id>` the adaptor gives as `tau/<id>`, as `arun`
+  knows it, so that its status, its result, its trace, its release and its listing, from any
+  process, go through `arun`, as any run's do.
+
+tau names no socket nor path of fleet's: fleet's `@sleepymug/fleet-service-client` gives each
+transport, `serviceTransport(name)`, which finds the service itself, in a box of fleet's through
+the box's services socket, elsewhere at fleet's gateway's address, and which the services learn the
+caller from. It is an optional dependency of tau's, loaded as the adaptor is first used: without
+it, tau runs on its other adaptors, and the fleet adaptor's verbs fail, saying so. A program that
+reaches a gateway of its own gives the adaptor `transport`, the transport to each service by its
+name, in place of fleet's.

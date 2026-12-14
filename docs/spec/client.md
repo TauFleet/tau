@@ -130,8 +130,9 @@ The **rpc** adaptor, `createRpcAdaptor({ transport, project })`, of `@sleepymug/
 the verbs to a backend that serves `arun.v1` and `tau.v1`, over a Connect transport, such as
 `rpcTransport({ socket, path })`'s (see [The rpc adaptor](rpc.md)).
 
-The **fleet** adaptor, `createFleetAdaptor({ project })`, is the rpc adaptor over fleet's transport
-to its service `tau`, which fleet finds, so that tau names nothing of fleet's (see [The fleet
+The **fleet** adaptor, `createFleetAdaptor({ project })`, carries the same verbs over fleet's
+transports, which fleet finds, so that tau names nothing of fleet's: agents and runs to its
+gateway's service `arun`, and TAUs to the service `tau`, a runner's (see [The fleet
 adaptor](rpc.md#the-fleet-adaptor)).
 
 The **dummy** adaptor, `createDummyAdaptor({ agent, state })`, of `@sleepymug/tau/adaptors`, is a
@@ -162,9 +163,9 @@ as the environment, `env`, by default `process.env`, and the config file say, un
 
 - Its adaptors are the ones built into tau, `defaultAdaptors(state, env, cwd, config)`: `dummy`, its
   state in `dummy/` of the state directory, `$TAU_STATE_DIR`, or `tau` in `$XDG_STATE_HOME`, or in
-  `~/.local/state` (`stateDir(env)`); `fleet`, fleet's service `tau`, as fleet finds it; and `rpc`,
-  the backend at its socket, `$TAU_RPC_SOCKET`, its calls below `$TAU_RPC_PATH`, or the config
-  file's; each told `cwd`, by default the working directory, as the run's `project`.
+  `~/.local/state` (`stateDir(env)`); `fleet`, fleet's services `arun` and `tau`, as fleet finds
+  them; and `rpc`, the backend at its socket, `$TAU_RPC_SOCKET`, its calls below `$TAU_RPC_PATH`, or
+  the config file's; each told `cwd`, by default the working directory, as the run's `project`.
 - A verb goes through `adaptor`, or `$TAU_ADAPTOR`, or the config file's `adaptor`, or `dummy`,
   which the client's `adaptor` says.
 

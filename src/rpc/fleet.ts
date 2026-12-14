@@ -1,20 +1,34 @@
 import type {Transport} from '@connectrpc/connect';
+import {createRpcAdaptor as createArunAdaptor} from '@sleepymug/arun/rpc';
 import type {TauAdaptor} from '../adaptor/adaptor.js';
 import {createRpcAdaptor} from './adaptor.js';
 
 /**
- * The fleet adaptor (docs/spec/rpc.md#the-fleet-adaptor): the rpc adaptor, its
- * transport fleet's to its gateway's service `tau`, as fleet finds it, in a
- * box of fleet's or as a client of fleet's gateway. tau names no socket nor
- * path of fleet's: fleet's `@sleepymug/fleet-service-client` gives the
- * transport, loaded as the adaptor is first used, so that tau runs without
+ * The fleet adaptor (docs/spec/rpc.md#the-fleet-adaptor): the rpc adaptor's
+ * verbs over fleet's transports, as fleet finds them, in a box of fleet's or
+ * as a client of fleet's gateway: agents and runs to the gateway's service
+ * {@link FLEET_ARUN_SERVICE}, arun's router in front of the arun backends the
+ * caller reaches, and TAUs to the service {@link FLEET_TAU_SERVICE}, a
+ * runner's, which the router has behind it by that name. tau names no socket
+ * nor path of fleet's: fleet's `@sleepymug/fleet-service-client` gives the
+ * transports, loaded as the adaptor is first used, so that tau runs without
  * fleet, and fails this adaptor's verbs alone.
  */
 
-/** The fleet service that serves arun's API and tau's. */
-export const FLEET_SERVICE = 'tau';
+/**
+ * The gateway's own service, which lists and runs the agents of every arun
+ * backend.
+ */
+export const FLEET_ARUN_SERVICE = 'arun';
 
-/** The fleet package that gives the transport. */
+/**
+ * The service of the runner of TAUs, by convention, which runs the TAUs a
+ * call brings and keeps those registered with it; an arun backend too, which
+ * {@link FLEET_ARUN_SERVICE} knows by this name.
+ */
+export const FLEET_TAU_SERVICE = 'tau';
+
+/** The fleet package that gives the transports. */
 const FLEET_CLIENT = '@sleepymug/fleet-service-client';
 
 /** What tau uses of {@link FLEET_CLIENT}. */
@@ -22,34 +36,61 @@ interface FleetClient {
   serviceTransport(name: string): Transport;
 }
 
-/** What the fleet adaptor tells the backend. */
+/** What the fleet adaptor tells the backends. */
 export interface FleetOptions {
   /**
    * The caller's folder, absolute, such as its working directory, which the
    * backend may use, as for where it lists the run.
    */
   readonly project?: string;
+  /**
+   * The transport to each service of fleet's, by its name, such as one a
+   * program made itself for a gateway of its own; by default
+   * {@link FLEET_CLIENT}'s `serviceTransport`.
+   */
+  readonly transport?: (service: string) => Transport;
 }
 
-/** The fleet adaptor, over fleet's transport to its service `tau`. */
-export function createFleetAdaptor({project}: FleetOptions = {}): TauAdaptor {
+/**
+ * The fleet adaptor, over fleet's transports to its services
+ * {@link FLEET_ARUN_SERVICE} and {@link FLEET_TAU_SERVICE}.
+ */
+export function createFleetAdaptor({
+  project,
+  transport,
+}: FleetOptions = {}): TauAdaptor {
   let made: Promise<TauAdaptor> | undefined;
   const adaptor = (): Promise<TauAdaptor> => {
     made ??= (async () => {
       let fleet: FleetClient;
-      try {
-        fleet = (await import(FLEET_CLIENT)) as FleetClient;
-      } catch (error) {
-        made = undefined;
-        throw new Error(
-          `the fleet adaptor needs ${FLEET_CLIENT}, which is not installed beside tau`,
-          {cause: error},
-        );
+      if (transport !== undefined) {
+        fleet = {serviceTransport: transport};
+      } else {
+        try {
+          fleet = (await import(FLEET_CLIENT)) as FleetClient;
+        } catch (error) {
+          made = undefined;
+          throw new Error(
+            `the fleet adaptor needs ${FLEET_CLIENT}, which is not installed beside tau`,
+            {cause: error},
+          );
+        }
       }
-      return createRpcAdaptor({
-        transport: fleet.serviceTransport(FLEET_SERVICE),
-        ...(project === undefined ? {} : {project}),
+      const told = project === undefined ? {} : {project};
+      const runner = createRpcAdaptor({
+        transport: fleet.serviceTransport(FLEET_TAU_SERVICE),
+        ...told,
       });
+      return {
+        ...createArunAdaptor({
+          transport: fleet.serviceTransport(FLEET_ARUN_SERVICE),
+          ...told,
+        }),
+        submitTau: async (job, signal) =>
+          `${FLEET_TAU_SERVICE}/${await runner.submitTau(job, signal)}`,
+        register: runner.register,
+        unregister: runner.unregister,
+      };
     })();
     return made;
   };

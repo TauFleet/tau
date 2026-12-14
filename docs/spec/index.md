@@ -52,6 +52,6 @@ This spec is the reference for the rest:
     registry of TAUs.
   - [Runner](runner.md): what a runner does with a call of a TAU, on arun's backend helpers.
   - [The rpc adaptor](rpc.md): a backend that serves `arun.v1` and `tau.v1` over Connect, the fleet
-    adaptor, and the transports that carry their calls.
+    adaptor, to fleet's services `arun` and `tau`, and the transports that carry their calls.
   - [Serialization](serialization.md): a TAU as a tar archive, as it goes with a call or to a
     registry.

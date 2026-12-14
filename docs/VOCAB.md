@@ -47,9 +47,9 @@ outputs, the targets, a job, an envelope, a report, a status, a listed run.
 | **TAU adaptor** | An adaptor that runs TAUs too: `submitTau`, a run of a TAU the call brings, and `register` and `unregister`, a registry's. |
 | **dummy adaptor** | A TAU adaptor built in: a runner of its own, in the client's process, its TAUs and runs kept in the state directory, whose agent gives back the prompt, for dry runs. |
 | **rpc adaptor** | A TAU adaptor built in: agents of a backend that serves `arun.v1` and `tau.v1` over Connect. |
-| **fleet adaptor** | A TAU adaptor built in: the rpc adaptor, over the transport fleet gives to its service `tau`, which fleet finds, in a box of its or at its gateway's address. |
+| **fleet adaptor** | A TAU adaptor built in: the rpc adaptor's verbs, over the transports fleet gives to its services, which fleet finds, in a box of its or at its gateway's address: agents and runs to the gateway's service `arun`, arun's router in front of the arun backends the caller reaches, and TAUs to the service `tau`, a runner's, whose run `<id>` is `tau/<id>` at `arun`. |
 | **transport** | What carries the rpc adaptor's calls to the backend, and their answers back: Connect's over a socket, a backend's routes in its process, or another, such as a gateway's. |
-| **backend** | arun's: what runs agents, wherever it is: its own, or, as a gateway, those of the backends behind it. |
+| **backend** | arun's: what runs agents, wherever it is: its own, or, as arun's router, those of the backends behind it. |
 | **runner** | A backend that runs TAUs, with `@sleepymug/tau/runner`: it **admits** a call of a TAU, checks its files once **placed**, **renders** what the agent is given, and **collects** the run's report. |
 | **registry** | The TAUs a backend keeps, each as its agent of a name: **register**, keep one; **unregister**, drop one. |
 | **TAU's job** | A job, as arun has it, of the agent a TAU is described as, with the TAU. |
@@ -76,7 +76,8 @@ outputs, the targets, a job, an envelope, a report, a status, a listed run.
 | history, fleet's `history` op and `fleet history` | A run's trace: `tau trace`, and the adaptor's `trace`. |
 | backend, as the client's link; remote service; server SDK | A wire adaptor; a backend; the backend SDK. |
 | API, `apis` in `tau.json`, a package's `tau.apis`; contract, declarations, version, range, implementation, implementation catalog; the tau API, `@sleepymug/tau-api`; `tau api add`, `remove` and `sync`, `.tau/`'s contracts and lock, a source, the provider; contract, as an adaptor's verb | Nothing in the format: what a tau's code needs beyond the tau is the runtime's, such as its commands; the run context, for a run's files and args; the `tau` command, for runs that nest; init's exit codes, as numbers. |
-| the fleet service, `$TAU_FLEET_SOCKET` | The fleet adaptor, at fleet's service `tau`, which fleet finds; the rpc adaptor, at `$TAU_RPC_SOCKET` and `$TAU_RPC_PATH`. |
+| the fleet service, `$TAU_FLEET_SOCKET` | The fleet adaptor, at fleet's services `arun` and `tau`, which fleet finds; the rpc adaptor, at `$TAU_RPC_SOCKET` and `$TAU_RPC_PATH`. |
+| `FLEET_SERVICE`, fleet's service `tau` as the gateway's, which listed agents, ran them and kept TAUs | `FLEET_ARUN_SERVICE`, the gateway's service `arun`, which lists and runs the agents of every arun backend; `FLEET_TAU_SERVICE`, the service `tau`, a runner's, which runs the TAUs a call brings and keeps those registered with it. |
 | socket adaptor, its line protocol, `$TAU_SOCKET`, `socketTransport`, `loopbackTransport`, `listenSocket`, `serveConnection`, `readRunRequest` | The rpc adaptor: `tau.v1.Runs`, `rpcTransport`, a router transport, `runsRoutes`, which checks each call. |
 | parcel, a call or a result as JSON with its contents | An envelope or a report, and the paths of a job or the targets: contents are the adaptor's and the backend's, with the transfer helpers. |
 | cancel | Release, which stops a run that has not ended. |
