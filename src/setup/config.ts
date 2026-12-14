@@ -60,12 +60,27 @@ export async function loadConfig(file: string): Promise<Config> {
     }
     throw new Error(`the config ${file}: ${messageOf(error)}`);
   }
+  return parseConfig(text, file);
+}
+
+/**
+ * What the config file at `file` says when it holds `text`; throws, saying
+ * where and why, for one that is not one.
+ */
+export function parseConfig(text: string, file: string): Config {
   try {
     return configOf(parse(text) ?? {}, path.dirname(file));
   } catch (error) {
     throw new Error(`the config ${file}: ${messageOf(error)}`);
   }
 }
+
+/** The keys of the config file, each by its path. */
+export const CONFIG_KEYS: readonly string[] = [
+  'adaptor',
+  'adaptors.rpc.socket',
+  'adaptors.rpc.path',
+];
 
 function configOf(value: unknown, dir: string): Config {
   const top = fields(value, 'it', ['adaptor', 'adaptors']);

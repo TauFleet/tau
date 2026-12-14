@@ -17,6 +17,7 @@ import type {AgentRef, Result, TauClient} from '../client/client.js';
 import {traceLines} from '../client/trace.js';
 import {messageOf} from '../format/util.js';
 import {defaultClient} from '../setup/index.js';
+import {config, ConfigUsageError} from './config.js';
 import {usageOf} from './usage.js';
 
 /** The `tau` command (docs/spec/client.md#the-tau-command). */
@@ -51,6 +52,8 @@ const USAGE = [
   "                                          directory's base name; and print the name",
   '       tau unregister <name> [--adaptor <name>]',
   '                                          have the backend drop the TAU it keeps as its agent of the name',
+  '       tau config [<key> [<value>]] [--unset]',
+  "                                          print the config, or a key's value; or set a key, or drop it",
   '',
   "An agent is the backend's, by its name, or a TAU, by its directory: an argument that is . or .., or",
   'has a /, such as ./plan-trip, is a directory, whose TAU goes with the call.',
@@ -80,6 +83,8 @@ const USAGE = [
   '  adaptor: fleet',
   '  adaptors:',
   '    rpc: { socket: /run/backend.sock, path: /tau }',
+  'tau config adaptor fleet sets its adaptor; its keys are adaptor, adaptors.rpc.socket and',
+  'adaptors.rpc.path.',
 ].join('\n');
 
 /** What the command reads and writes, and what it runs on. */
@@ -167,6 +172,7 @@ export async function main(
   context: CliContext,
 ): Promise<number> {
   if (argv[0] === 'exec') return exec(argv.slice(1), context);
+  if (argv[0] === 'config') return configure(argv.slice(1), context);
   let command: Command | 'help';
   try {
     command = commandOf(argv);
@@ -235,6 +241,54 @@ async function exec(
       ),
     );
   });
+}
+
+/**
+ * `tau config [<key> [<value>]] [--unset]`: print the config file, or a key's
+ * value; or set a key, or drop it (./config.ts); gives the exit code.
+ */
+async function configure(
+  argv: readonly string[],
+  context: CliContext,
+): Promise<number> {
+  try {
+    let parsed;
+    try {
+      parsed = parseArgs({
+        args: [...argv],
+        allowPositionals: true,
+        strict: true,
+        options: {unset: {type: 'boolean'}},
+      });
+    } catch (error) {
+      throw new ConfigUsageError(messageOf(error));
+    }
+    const [key, value, ...more] = parsed.positionals;
+    if (more.length > 0) {
+      throw new ConfigUsageError(`tau config takes no ${more.join(' ')}`);
+    }
+    context.stdout(
+      await config(
+        {
+          ...(key === undefined ? {} : {key}),
+          ...(value === undefined ? {} : {value}),
+          unset: parsed.values.unset === true,
+        },
+        context,
+        context.adaptors === undefined
+          ? undefined
+          : Object.keys(context.adaptors),
+      ),
+    );
+    return 0;
+  } catch (error) {
+    if (error instanceof ConfigUsageError) {
+      context.stderr(`tau: ${error.message}\n${USAGE}\n`);
+      return 2;
+    }
+    context.stderr(`tau: ${messageOf(error)}\n`);
+    return 3;
+  }
 }
 
 /** Do what `command` asks of `client`; gives the exit code. */

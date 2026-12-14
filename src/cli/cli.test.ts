@@ -877,6 +877,68 @@ test('a config file that is not one fails the command, saying where and why', as
   }
 });
 
+test('tau config prints the config, and a key of it; sets a key, keeping the rest of the file, and drops one', async () => {
+  const dir = write('configured', {});
+  const file = path.join(dir, 'tau', 'config.yaml');
+  const env = {TAU_CONFIG: file};
+  assert.deepEqual(await tau(['config'], {env}), {
+    code: 0,
+    stdout: `# ${file}\n`,
+    stderr: '',
+  });
+  assert.deepEqual(await tau(['config', 'adaptor', 'loopback'], {env}), {
+    code: 0,
+    stdout: '',
+    stderr: '',
+  });
+  assert.equal(readFileSync(file, 'utf8'), 'adaptor: loopback\n');
+  writeFileSync(file, '# Mine.\nadaptor: loopback # the one\n');
+  // A socket's path is the working directory's, a leading ~ kept.
+  assert.equal(
+    (await tau(['config', 'adaptors.rpc.socket', 'b.sock'], {env})).code,
+    0,
+  );
+  assert.equal(
+    (await tau(['config', 'adaptors.rpc.path', '/tau'], {env})).code,
+    0,
+  );
+  assert.deepEqual(await tau(['config', 'adaptors.rpc.socket'], {env}), {
+    code: 0,
+    stdout: `${path.join(home, 'b.sock')}\n`,
+    stderr: '',
+  });
+  assert.equal(
+    (await tau(['config', 'adaptors.rpc.socket', '~/a.sock'], {env})).code,
+    0,
+  );
+  assert.equal(
+    (await tau(['config'], {env})).stdout,
+    `# ${file}\n# Mine.\nadaptor: loopback # the one\nadaptors:\n  rpc:\n    socket: ~/a.sock\n    path: /tau\n`,
+  );
+  // The default client reads what it wrote.
+  assert.equal(
+    (await tau(['agents'], {env: {...env, TAU_ADAPTOR: undefined}})).code,
+    0,
+  );
+  assert.equal(
+    (await tau(['config', 'adaptors.rpc.path', '--unset'], {env})).code,
+    0,
+  );
+  assert.equal(
+    (await tau(['config', 'adaptors.rpc.socket', '--unset'], {env})).code,
+    0,
+  );
+  assert.deepEqual(await tau(['config', 'adaptors.rpc.path'], {env}), {
+    code: 0,
+    stdout: '',
+    stderr: '',
+  });
+  assert.equal(
+    readFileSync(file, 'utf8'),
+    '# Mine.\nadaptor: loopback # the one\n',
+  );
+});
+
 test('a config file is found in $XDG_CONFIG_HOME, and an empty one says nothing', async () => {
   const xdg = write('xdg', {'tau/config.yaml': ''});
   const env = {TAU_CONFIG: undefined, XDG_CONFIG_HOME: xdg};

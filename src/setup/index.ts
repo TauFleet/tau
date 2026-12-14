@@ -3,7 +3,13 @@
  * runs on, and its parts: the config file, the state directory, and the
  * adaptors built into tau (docs/spec/client.md#the-default-client).
  */
-export {type Config, configFile, loadConfig} from './config.js';
+export {
+  CONFIG_KEYS,
+  type Config,
+  configFile,
+  loadConfig,
+  parseConfig,
+} from './config.js';
 export {
   type DefaultClient,
   type DefaultClientOptions,

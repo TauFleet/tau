@@ -190,6 +190,7 @@ tau release <run>
 tau runs [--adaptor <name>]
 tau register <dir> [--name <name>] [--adaptor <name>]
 tau unregister <name> [--adaptor <name>]
+tau config [<key> [<value>]] [--unset]          read or write the config file
 ```
 
 The command is the SDK on the default client, its working directory the caller's folder: a verb of
@@ -321,6 +322,19 @@ adaptors:
 
 The command line, or the default client's options, come first, then the environment, then the file,
 then the defaults.
+
+`tau config` reads and writes the file, its keys named by their path, `adaptor`,
+`adaptors.rpc.socket` and `adaptors.rpc.path`:
+
+- `tau config` prints where the file is, as a comment, `# <path>`, then what it holds.
+- `tau config <key>` prints the key's value, or nothing when the file does not set it.
+- `tau config <key> <value>` sets the key, and `tau config <key> --unset` drops it, a mapping it
+  leaves empty too, keeping the rest of the file, its comments as well; it writes the file, and the
+  folders above it, only when the file it makes is one, and, for `adaptor`, names an adaptor the
+  command has. A socket's path it is given is relative to the working directory: it is written
+absolute, unless it starts with `~`.
+
+So `tau config adaptor fleet` makes the fleet adaptor the one a verb goes through.
 
 ## Modules
 

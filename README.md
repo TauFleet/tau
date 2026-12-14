@@ -24,7 +24,20 @@ which a backend keeps as its agent of a name.
 | `src/adaptors` | `@sleepymug/tau/adaptors` | The dummy adaptor, a runner in the same process, for dry runs |
 | `src/rpc` | `@sleepymug/tau/rpc` | The rpc adaptor, agents of a backend that serves `arun.v1` and `tau.v1` over Connect, the fleet adaptor, to fleet's services `arun` and `tau`, and the routes for such a backend ([rpc.md](docs/spec/rpc.md)) |
 | `src/setup` | `@sleepymug/tau` | The default client, `defaultClient()`, as the `tau` command makes its client: its adaptors, the config file, the state directory ([client.md](docs/spec/client.md#the-default-client)) |
-| `src/cli` | the `tau` command, and `@sleepymug/tau/cli`, which runs it | `agents`, `describe`, `usage`, `check`, `run`, `exec`, `start`, `status`, `result`, `trace`, `finish`, `release`, `runs`, `register`, `unregister` |
+| `src/cli` | the `tau` command, and `@sleepymug/tau/cli`, which runs it | `agents`, `describe`, `usage`, `check`, `run`, `exec`, `start`, `status`, `result`, `trace`, `finish`, `release`, `runs`, `register`, `unregister`, `config` |
+
+## Installing
+
+```
+npm install --global @sleepymug/tau
+```
+
+`tau` then calls agents through its dummy adaptor, a dry run, until its config names another;
+through fleet's gateway (https://github.com/TauFleet/fleet), as fleet's client config reaches it:
+
+```
+tau config adaptor fleet
+```
 
 ## Commands
 

@@ -1,6 +1,7 @@
 {
   "name": "@sleepymug/tau",
   "version": "0.1.0",
+  "license": "MIT",
   "description": "tau: agents as a service, by name or as TAUs (Transportable Agent Units), directories that package an agent. Its SDK and the tau command list, describe, check and run agents, through adaptors to backends, on arun; and the TAU format, for the runners that run TAUs",
   "type": "module",
   "engines": {
