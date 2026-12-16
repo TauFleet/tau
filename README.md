@@ -26,18 +26,16 @@ which a backend keeps as its agent of a name.
 | `src/setup` | `@sleepymug/tau` | The default client, `defaultClient()`, as the `tau` command makes its client: its adaptors, the config file, the state directory ([client.md](docs/spec/client.md#the-default-client)) |
 | `src/cli` | the `tau` command, and `@sleepymug/tau/cli`, which runs it | `agents`, `describe`, `usage`, `check`, `run`, `exec`, `start`, `status`, `result`, `trace`, `finish`, `release`, `runs`, `register`, `unregister`, `config` |
 
-## Installing
+## Deploying
 
 ```
 npm install --global @sleepymug/tau
-```
-
-`tau` then calls agents through its dummy adaptor, a dry run, until its config names another;
-through fleet's gateway (https://github.com/TauFleet/fleet), as fleet's client config reaches it:
-
-```
 tau config adaptor fleet
 ```
+
+`tau` then calls agents through fleet's gateway (https://github.com/TauFleet/fleet), as fleet's
+client config reaches it; without the config, through its dummy adaptor, a dry run. The adaptors,
+the config file, and reaching a gateway on another machine: [docs/deploy.md](docs/deploy.md).
 
 ## Commands
 
