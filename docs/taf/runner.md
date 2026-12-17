@@ -41,7 +41,8 @@ const { report, sources } = placed.collect({ ok, text, failure });   // send the
 - **Collect.** `placed.collect(outcome)` gives the run's `report`, and the place of each output it
   gives back, its `sources`, for the runner to send, as tau's helpers have it: if the agent ended
   well, or init skipped it, what it left at each `out` and `replace` file's place, checked; if that
-  does not fit, or the run failed, a run that failed, giving back nothing. It may be collected again
+  does not fit, or the run failed, a run that failed, giving back each output the agent left that
+  fits. It may be collected again
   as the run goes on.
 
 What the helpers do not do is the runner's: carry calls and results, keep the TAFs registered with

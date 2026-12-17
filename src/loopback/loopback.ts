@@ -138,11 +138,15 @@ export function createLoopbackAdaptor(options: LoopbackOptions): Adaptor {
       try {
         archive = await gather(packResult(collected.report, collected.sources));
       } catch (error) {
-        collected = placed.collect({
-          ok: false,
-          text: outcome.text,
-          failure: `its outputs could not be read: ${messageOf(error)}`,
-        });
+        collected = {
+          report: {
+            ok: false,
+            text: outcome.text,
+            failure: `its outputs could not be read: ${messageOf(error)}`,
+            outputs: {},
+          },
+          sources: {},
+        };
         archive = await gather(packResult(collected.report, {}));
       }
       report = collected.report;

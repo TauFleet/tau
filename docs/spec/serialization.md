@@ -102,8 +102,8 @@ each `out` and `replace` file, and no other key:
 - `outputs` has what the agent left at the place of each `out` and `replace` file, by the file's
   name: its `kind`, `file` or `dir`, and its content, at `files/<name>`.
 - When the run succeeded, there is an output for every `out` and `replace` file of the call, of the
-  kind [Paths](paths.md) asks. When it failed, there are outputs for any of them, or none, since
-  what a failed run leaves is not specified.
+  kind [Paths](paths.md) asks. When it failed, there are outputs for any of them, or none, as its
+  backend gives them back (see [Protocol](protocol.md)).
 
 Every content in the archive is an output's.
 

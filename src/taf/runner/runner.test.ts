@@ -116,10 +116,10 @@ test('a call is admitted against its TAF; then placed, rendered, and collected, 
     report: {ok: true, text: 'Six.', outputs: {total: {kind: 'file'}}},
     sources: {total},
   });
-  // A run that failed gives back nothing, whatever the agent left.
+  // A run that failed gives back what the agent left that fits.
   assert.deepEqual(
     placed.collect({ok: false, text: '', failure: 'stopped'}).report,
-    {ok: false, text: '', failure: 'stopped', outputs: {}},
+    {ok: false, text: '', failure: 'stopped', outputs: {total: {kind: 'file'}}},
   );
 });
 

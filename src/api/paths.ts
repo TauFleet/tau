@@ -162,6 +162,26 @@ export function checkOutputs(
 }
 
 /**
+ * When a run that failed ends, on the backend: which `out` and `replace`
+ * files' places, in `places`, hold what `checkOutputs` asks, so that the run
+ * may give them back.
+ * @returns their names.
+ */
+export function fittingOutputs(
+  call: Pick<Envelope, 'files'>,
+  places: {readonly [name: string]: string},
+): string[] {
+  return Object.entries(call.files).flatMap(([name, {mode, kind}]) => {
+    const place = places[name];
+    return mode === 'in' ||
+      place === undefined ||
+      valueProblems(place, kind).length > 0
+      ? []
+      : [name];
+  });
+}
+
+/**
  * Why `file`, an `in` or `replace` file's path, or what the agent left at an
  * `out` or `replace` one's place, is not of `kind`, either when undefined: it
  * is not a symlink, and each symlink in a directory is relative, and leads,

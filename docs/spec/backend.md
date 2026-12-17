@@ -32,7 +32,8 @@ const { report, sources } = placed.collect({ ok, text, failure });   // send the
 - **Collect.** `placed.collect(outcome)` gives the run's `report`, and the place of each output it
   gives back, its `sources`, for the backend to send: if the agent ended well, what it left at each
   `out` and `replace` file's place, checked as [Paths](paths.md) asks; if that does not fit, or the
-  run failed, a run that failed, giving back nothing. It may be collected again as the run goes on,
+  run failed, a run that failed, giving back each output the agent left that fits, as [Paths](paths.md)
+  asks of it. It may be collected again as the run goes on,
   each time giving the latest, for a client that asks for its result again (see
   [Protocol](protocol.md#a-runs-life)).
 

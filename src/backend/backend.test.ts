@@ -94,10 +94,15 @@ test('a call is admitted against its agent; then placed, its args expanded with 
     report: {ok: true, text: 'Six.', outputs: {total: {kind: 'file'}}},
     sources: {total},
   });
-  // A run that failed gives back nothing, whatever the agent left.
+  // A run that failed gives back what the agent left that fits.
   assert.deepEqual(placed.collect({ok: false, text: '', failure: 'stopped'}), {
-    report: {ok: false, text: '', failure: 'stopped', outputs: {}},
-    sources: {},
+    report: {
+      ok: false,
+      text: '',
+      failure: 'stopped',
+      outputs: {total: {kind: 'file'}},
+    },
+    sources: {total},
   });
 });
 

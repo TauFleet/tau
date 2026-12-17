@@ -62,7 +62,8 @@ so that they can do it as well as they know how.
 - **The report**: how a run ended, and what it gives back: `ok`, whether it succeeded; `text`, the
   agent's final text, empty when it gave none; `failure`, why it failed, only when it did; and
   `outputs`, by the name of each `out` and `replace` file it gives back, its `kind`. A run that
-  succeeded gives back every one; one that failed gives back none.
+  succeeded gives back every one; one that failed gives back any of them its backend finds worth
+  giving, such as what tells why it failed, or none.
 
   ```json
   { "ok": true, "text": "Replaced 12 words.", "outputs": { "site": { "kind": "dir" }, "counts": { "kind": "file" } } }

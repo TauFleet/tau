@@ -10,7 +10,12 @@ import type {
   Output,
   Report,
 } from '../api/model.js';
-import {checkOutputs, checkPlaced, kindAt} from '../api/paths.js';
+import {
+  checkOutputs,
+  checkPlaced,
+  fittingOutputs,
+  kindAt,
+} from '../api/paths.js';
 import {expansion} from '../api/placeholders.js';
 import {messageOf} from '../api/util.js';
 
@@ -72,9 +77,9 @@ export interface Placed {
    * The run's report, once it ended as `outcome` says: if it succeeded, the
    * kind of what the agent left at each `out` and `replace` file's place,
    * checked as docs/spec/paths.md asks, and where each is, for the backend to
-   * send; if that does not fit, a run that failed, with why, giving back
-   * nothing. It may be collected again, as the run goes on, each time giving
-   * the latest.
+   * send; if that does not fit, or the run failed, a run that failed, with
+   * why, giving back each output the agent left that fits. It may be
+   * collected again, as the run goes on, each time giving the latest.
    */
   collect(outcome: Outcome): Collected;
 }
@@ -137,14 +142,18 @@ function placed(
           result = {ok: false, text: result.text, failure: messageOf(error)};
         }
       }
+      // Every output of a run that succeeded, and each that fits of one
+      // that failed.
+      const given = result.ok
+        ? Object.entries(envelope.files).flatMap(([name, {mode}]) =>
+            mode === 'in' ? [] : [name],
+          )
+        : fittingOutputs(envelope, places);
       const outputs: Record<string, Output> = {};
       const sources: Record<string, string> = {};
-      if (result.ok) {
-        for (const [name, {mode}] of Object.entries(envelope.files)) {
-          if (mode === 'in') continue;
-          sources[name] = places[name] as string;
-          outputs[name] = {kind: kindAt(sources[name])};
-        }
+      for (const name of given) {
+        sources[name] = places[name] as string;
+        outputs[name] = {kind: kindAt(sources[name])};
       }
       return {report: {...result, outputs}, sources};
     },

@@ -13,7 +13,8 @@ specified (see [Calls](calls.md)): a caller that needs all or nothing gives fres
 `out` files, and moves them once the run succeeds.
 
 Either way, the caller gets whether the run succeeded, why if it failed, and the agent's final
-text. Nothing else comes out of a run: a runtime builds no structure from what the agent does. Its
+text; and a run that failed may give back some of its outputs, such as what tells why it failed,
+which are put at their paths as a run's that succeeded are (see [Protocol](protocol.md)). Nothing else comes out of a run: a runtime builds no structure from what the agent does. Its
 trace, what its agent did, is no result: it is for a person looking into the run, in a form the
 backend chooses, which nothing relies on (see [Protocol](protocol.md#traces)).
 

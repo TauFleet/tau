@@ -53,6 +53,7 @@ export {
 export {
   checkInputs,
   checkOutputs,
+  fittingOutputs,
   checkPlaced,
   checkTargets,
   kindAt,

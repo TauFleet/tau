@@ -285,6 +285,33 @@ test('a run whose agent throws, or does not leave what the call asks, fails, and
   assert.equal(existsSync(path.join(root, 'loud.txt')), false);
 });
 
+test('a run that failed gives back what its agent left that fits, which is put at its target', async () => {
+  const root = home('failed-output');
+  const adaptor = createLoopbackAdaptor({
+    agents: [
+      {
+        agent: SHOUT,
+        async run({placed}) {
+          writeFileSync(placed.places.loud as string, 'out of words\n');
+          return {ok: false, text: '', failure: 'the model gave up'};
+        },
+      },
+    ],
+  });
+  const id = await adaptor.submit(shoutJob(root));
+  await ended(adaptor, id);
+  const loud = path.join(root, 'loud.txt');
+  const {report} = await adaptor.result(id, {loud});
+  assert.deepEqual(report, {
+    ok: false,
+    text: '',
+    failure: 'the model gave up',
+    outputs: {loud: {kind: 'file'}},
+  });
+  assert.equal(readFileSync(loud, 'utf8'), 'out of words\n');
+  await adaptor.release(id);
+});
+
 test('a result is refused for a target a run that succeeded gives nothing back for, and puts nothing', async () => {
   const root = home('targets');
   const adaptor = createLoopbackAdaptor({agents: [shouter()]});
