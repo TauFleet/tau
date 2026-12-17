@@ -2,7 +2,7 @@
   "name": "@sleepymug/tau",
   "version": "0.1.0",
   "license": "MIT",
-  "description": "tau: agents as a service, by name or as TAUs (Transportable Agent Units), directories that package an agent. Its SDK and the tau command list, describe, check and run agents, through adaptors to backends, on arun; and the TAU format, for the runners that run TAUs",
+  "description": "tau: agents as a service, by name or as TAFs, directories in the Transportable Agent Format that package an agent. Its SDK and the tau command list, describe, check and run agents, through adaptors to backends, on arun; and TAF, the format, for the runners that run TAFs",
   "type": "module",
   "engines": {
     "node": ">=22.18"
@@ -31,8 +31,8 @@
       "types": "./dist/rpc/index.d.ts",
       "import": "./dist/rpc/index.js"
     },
-    "./TAU.md": "./TAU.md",
-    "./TAU_DEV.md": "./TAU_DEV.md",
+    "./TAF.md": "./TAF.md",
+    "./TAF_DEV.md": "./TAF_DEV.md",
     "./cli": "./dist/cli/main.js",
     "./package.json": "./package.json"
   },
@@ -40,8 +40,8 @@
     "dist",
     "proto",
     "!dist/**/*.test.*",
-    "TAU.md",
-    "TAU_DEV.md",
+    "TAF.md",
+    "TAF_DEV.md",
     "docs/spec",
     "docs/VOCAB.md"
   ],

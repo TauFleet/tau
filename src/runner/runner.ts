@@ -1,45 +1,45 @@
 import {type Json} from '@sleepymug/arun';
 import {type Admitted, admit, type Placed} from '@sleepymug/arun/backend';
-import {TAU_RUN, TAU_SKIP} from '../format/model.js';
+import {TAF_RUN, TAF_SKIP} from '../format/model.js';
 import type {Expanded} from '../format/placeholders.js';
 import {
-  checkTauCall,
-  describeTau,
+  checkTafCall,
+  describeTaf,
   type Skill,
-  type Tau,
-} from '../format/tau.js';
+  type Taf,
+} from '../format/taf.js';
 
 /**
- * What a runner, a backend that runs TAUs, does with a call of one
+ * What a runner, a backend that runs TAFs, does with a call of one
  * (docs/spec/runner.md), on arun's backend helpers: it admits the call against
- * the TAU, before any file arrives; checks the files once the runner placed
+ * the TAF, before any file arrives; checks the files once the runner placed
  * them; renders what the agent is given; and collects the run's report. Paths
  * alone: moving the files is the runner's, which arun's transfer helpers can
  * do for it.
  */
 
 /**
- * A call of a TAU the runner admitted: checked against the TAU, before any file
+ * A call of a TAF the runner admitted: checked against the TAF, before any file
  * arrives.
  */
-export interface AdmittedTau extends Admitted {
-  readonly tau: Tau;
-  place(places: {readonly [name: string]: string}): PlacedTau;
+export interface AdmittedTaf extends Admitted {
+  readonly taf: Taf;
+  place(places: {readonly [name: string]: string}): PlacedTaf;
 }
 
-/** A run of a TAU whose files are where the agent sees them. */
-export interface PlacedTau extends Placed {
-  readonly tau: Tau;
+/** A run of a TAF whose files are where the agent sees them. */
+export interface PlacedTaf extends Placed {
+  readonly taf: Taf;
   /**
    * What the agent is given, its placeholders expanded with the places, and
-   * `self`, where the agent sees the TAU's directory, by default where the TAU
+   * `self`, where the agent sees the TAF's directory, by default where the TAF
    * is.
    */
   render(self?: string): Rendered;
 }
 
 /**
- * A run's context (docs/spec/context.md): where the agent sees the TAU's
+ * A run's context (docs/spec/context.md): where the agent sees the TAF's
  * directory and each file, and the args, expanded.
  */
 export interface Context {
@@ -51,43 +51,43 @@ export interface Context {
 /** What the agent is given, for the runner to present it as it will. */
 export interface Rendered extends Expanded {
   /**
-   * The run's context, which the runner writes where `TAU_CONTEXT` names it,
+   * The run's context, which the runner writes where `TAF_CONTEXT` names it,
    * for init and the agent's programs.
    */
   readonly context: Context;
-  /** Where the agent sees the TAU's own directory. */
+  /** Where the agent sees the TAF's own directory. */
   readonly self: string;
   readonly skills: readonly Skill[];
 }
 
 /**
- * Admit a call of `tau`, the agent `name`, by default the name its description
+ * Admit a call of `taf`, the agent `name`, by default the name its description
  * has without one: `envelope`, as it came, its form checked, and checked
- * against the TAU, as from a client the runner does not trust. Throws when the
+ * against the TAF, as from a client the runner does not trust. Throws when the
  * call cannot run as declared, before the runner need take any file.
  */
-export function admitTau(
-  tau: Tau,
+export function admitTaf(
+  taf: Taf,
   envelope: unknown,
   name?: string,
-): AdmittedTau {
-  const admitted = admit(envelope, describeTau(tau, name));
-  checkTauCall(admitted.envelope);
+): AdmittedTaf {
+  const admitted = admit(envelope, describeTaf(taf, name));
+  checkTafCall(admitted.envelope);
   return {
     ...admitted,
-    tau,
+    taf,
     place(places) {
       const placed = admitted.place(places);
       return {
         ...placed,
-        tau,
-        render(self = tau.dir) {
-          const expanded = tau.expand(placed.envelope, placed.places, self);
+        taf,
+        render(self = taf.dir) {
+          const expanded = taf.expand(placed.envelope, placed.places, self);
           return {
             ...expanded,
             context: {self, files: placed.places, args: expanded.args},
             self,
-            skills: tau.skills,
+            skills: taf.skills,
           };
         },
       };
@@ -104,7 +104,7 @@ export function admitTau(
 export function initDecision(
   code: number | undefined,
 ): 'skip' | 'run' | 'fallback' {
-  if (code === TAU_SKIP) return 'skip';
-  if (code === TAU_RUN) return 'run';
+  if (code === TAF_SKIP) return 'skip';
+  if (code === TAF_RUN) return 'run';
   return 'fallback';
 }

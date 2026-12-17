@@ -7,57 +7,57 @@ import {
 } from '@connectrpc/connect';
 import {AGENT_NAME} from '@sleepymug/arun';
 import {type Backend, routes as arunRoutes} from '@sleepymug/arun/rpc';
-import {Registry} from '../gen/tau/v1/registry_pb.js';
-import {type SubmitRequest, Taus} from '../gen/tau/v1/taus_pb.js';
+import {Registry} from '../gen/taf/v1/registry_pb.js';
+import {type SubmitRequest, Tafs} from '../gen/taf/v1/tafs_pb.js';
 
 /**
- * A backend of the rpc adaptor that runs TAUs (docs/spec/rpc.md), as its
+ * A backend of the rpc adaptor that runs TAFs (docs/spec/rpc.md), as its
  * routes serve it: arun's `Backend`, its agents and a run's life, and a run of
- * a TAU a call brings, and its registry; each call checked as from a client
+ * a TAF a call brings, and its registry; each call checked as from a client
  * the backend does not trust before it gets here. Who calls is the transport's
  * to say, as the context of each call carries it, never the request's.
  *
  * A failure is a `ConnectError`, as arun's `Backend` has it; a name another
- * agent has, which a TAU cannot be registered as, is `already_exists`; and
+ * agent has, which a TAF cannot be registered as, is `already_exists`; and
  * what the backend does not do, as a backend without a registry, is
  * `unimplemented`.
  */
-export interface TauBackend extends Backend {
+export interface TafBackend extends Backend {
   /**
-   * Start a run of the TAU `tau` carries, a tar archive, as the agent
-   * `start.agent`, for `call`, a tar archive, which is read once the TAU is;
+   * Start a run of the TAF `taf` carries, a tar archive, as the agent
+   * `start.agent`, for `call`, a tar archive, which is read once the TAF is;
    * gives its id, as arun's `Runs` knows it.
    */
-  submitTau(
-    tau: AsyncIterable<Uint8Array>,
+  submitTaf(
+    taf: AsyncIterable<Uint8Array>,
     call: AsyncIterable<Uint8Array>,
     start: {readonly agent: string; readonly project?: string},
     signal: AbortSignal,
   ): Promise<string>;
   /**
-   * Keep the TAU `tau` carries, a tar archive, as the agent `name`, replacing
-   * a TAU kept by that name.
+   * Keep the TAF `taf` carries, a tar archive, as the agent `name`, replacing
+   * a TAF kept by that name.
    */
   register(
     name: string,
-    tau: AsyncIterable<Uint8Array>,
+    taf: AsyncIterable<Uint8Array>,
     signal: AbortSignal,
   ): Promise<void>;
-  /** Drop the TAU kept as the agent `name`. */
+  /** Drop the TAF kept as the agent `name`. */
   unregister(name: string, signal: AbortSignal): Promise<void>;
 }
 
 /**
- * `arun.v1.Agents`, `arun.v1.Runs`, `tau.v1.Taus` and `tau.v1.Registry`,
+ * `arun.v1.Agents`, `arun.v1.Runs`, `taf.v1.Tafs` and `taf.v1.Registry`,
  * served from the backend `backendOf` gives for each call's context, as by who
  * calls.
  */
 export function routes(
-  backendOf: (context: HandlerContext) => TauBackend | Promise<TauBackend>,
+  backendOf: (context: HandlerContext) => TafBackend | Promise<TafBackend>,
 ): (router: ConnectRouter) => void {
   return router => {
     arunRoutes(backendOf)(router);
-    router.service(Taus, {
+    router.service(Tafs, {
       async submit(requests, context) {
         const iterator = requests[Symbol.asyncIterator]();
         const first = await iterator.next();
@@ -68,11 +68,11 @@ export function routes(
         if (project !== undefined && !path.isAbsolute(project)) {
           throw invalid("a submit's project is an absolute path, if anything");
         }
-        const {tau, call} = split(iterator);
+        const {taf, call} = split(iterator);
         const backend = await backendOf(context);
         return {
-          id: await backend.submitTau(
-            tau,
+          id: await backend.submitTaf(
+            taf,
             call,
             project === undefined
               ? {agent: agentName(agent)}
@@ -90,19 +90,19 @@ export function routes(
           throw invalid('a register starts with the name of the agent');
         }
         const name = agentName(first.value.request.value);
-        async function* tau(): AsyncGenerator<Uint8Array> {
+        async function* taf(): AsyncGenerator<Uint8Array> {
           for (
             let next = await iterator.next();
             next.done !== true;
             next = await iterator.next()
           ) {
-            if (next.value.request.case !== 'tau') {
+            if (next.value.request.case !== 'taf') {
               throw invalid('a register names its agent once');
             }
             yield next.value.request.value;
           }
         }
-        await (await backendOf(context)).register(name, tau(), context.signal);
+        await (await backendOf(context)).register(name, taf(), context.signal);
         return {};
       },
       async unregister({name}, context) {
@@ -116,24 +116,24 @@ export function routes(
 }
 
 /**
- * What a submit carries after its first request: the TAU, then the call, which
- * is read once the TAU is.
+ * What a submit carries after its first request: the TAF, then the call, which
+ * is read once the TAF is.
  */
 function split(iterator: AsyncIterator<SubmitRequest>): {
-  tau: AsyncIterable<Uint8Array>;
+  taf: AsyncIterable<Uint8Array>;
   call: AsyncIterable<Uint8Array>;
 } {
-  /** The call's first chunk, once the TAU's chunks have given way to it. */
+  /** The call's first chunk, once the TAF's chunks have given way to it. */
   let first: Uint8Array | undefined;
   let read = false;
-  async function* tau(): AsyncGenerator<Uint8Array> {
+  async function* taf(): AsyncGenerator<Uint8Array> {
     for (
       let next = await iterator.next();
       next.done !== true;
       next = await iterator.next()
     ) {
       const {request} = next.value;
-      if (request.case === 'tau') {
+      if (request.case === 'taf') {
         yield request.value;
         continue;
       }
@@ -146,7 +146,7 @@ function split(iterator: AsyncIterator<SubmitRequest>): {
     read = true;
   }
   async function* call(): AsyncGenerator<Uint8Array> {
-    if (!read) throw new Error('the call is read once the TAU is');
+    if (!read) throw new Error('the call is read once the TAF is');
     if (first === undefined) return;
     yield first;
     for (
@@ -157,15 +157,15 @@ function split(iterator: AsyncIterator<SubmitRequest>): {
       const {request} = next.value;
       if (request.case !== 'call') {
         throw invalid(
-          request.case === 'tau'
-            ? 'a submit carries the TAU before the call'
+          request.case === 'taf'
+            ? 'a submit carries the TAF before the call'
             : 'a submit names its agent once',
         );
       }
       yield request.value;
     }
   }
-  return {tau: tau(), call: call()};
+  return {taf: taf(), call: call()};
 }
 
 function agentName(name: string): string {

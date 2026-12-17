@@ -13,25 +13,25 @@ import {
   writeTar,
 } from '@sleepymug/arun/wire-tar';
 import {excluder} from './exclude.js';
-import {loadTau, type Tau} from './tau.js';
+import {loadTaf, type Taf} from './taf.js';
 
 /**
- * A TAU as a tar archive (docs/spec/serialization.md), as it goes with a call
- * or to a registry: its directory, but `.tau/` and what its `exclude` leaves
- * out, under `tau/`, written in one pass, and read in one pass, checked as it
+ * A TAF as a tar archive (docs/spec/serialization.md), as it goes with a call
+ * or to a registry: its directory, but `.taf/` and what its `exclude` leaves
+ * out, under `taf/`, written in one pass, and read in one pass, checked as it
  * comes, never held whole.
  */
 
-/** Where the TAU's directory is in its archive. */
-const TAU = 'tau';
+/** Where the TAF's directory is in its archive. */
+const TAF = 'taf';
 
-/** The archive of `tau`, read from its directory as it is read. */
-export async function* packTau(
-  tau: Pick<Tau, 'dir' | 'exclude'>,
+/** The archive of `taf`, read from its directory as it is read. */
+export async function* packTaf(
+  taf: Pick<Taf, 'dir' | 'exclude'>,
 ): AsyncGenerator<Uint8Array> {
   async function* entries(): AsyncGenerator<WriteEntry> {
     for await (const content of readContents([
-      {file: TAU, from: tau.dir, leave: excluder(tau.exclude)},
+      {file: TAF, from: taf.dir, leave: excluder(taf.exclude)},
     ])) {
       for await (const {
         path: at,
@@ -41,7 +41,7 @@ export async function* packTau(
         target,
         body,
       } of content.entries) {
-        const name = at === '' ? TAU : `${TAU}/${at}`;
+        const name = at === '' ? TAF : `${TAF}/${at}`;
         yield type === 'symlink'
           ? {name, type, mode, size: 0, target: target as string}
           : type === 'dir'
@@ -54,32 +54,32 @@ export async function* packTau(
 }
 
 /**
- * Read a TAU's archive into `dir`, which is not there yet, in a directory made
- * if it is not, and give the TAU, loaded from it. Throws {@link ArchiveError}
- * for an archive that breaks the spec, and, as `loadTau` does, for a TAU that
+ * Read a TAF's archive into `dir`, which is not there yet, in a directory made
+ * if it is not, and give the TAF, loaded from it. Throws {@link ArchiveError}
+ * for an archive that breaks the spec, and, as `loadTaf` does, for a TAF that
  * does.
  */
-export async function unpackTau(
+export async function unpackTaf(
   bytes: AsyncIterable<Uint8Array>,
   dir: string,
-): Promise<Tau> {
+): Promise<Taf> {
   const refuse = (problem: string): never => {
-    throw new ArchiveError(`the TAU breaks the spec: ${problem}`);
+    throw new ArchiveError(`the TAF breaks the spec: ${problem}`);
   };
-  const tree = new ContentTree(TAU);
+  const tree = new ContentTree(TAF);
   async function* entries(): AsyncGenerator<ContentEntry> {
     let empty = true;
-    for await (const entry of readTar(bytes, 'the TAU')) {
+    for await (const entry of readTar(bytes, 'the TAF')) {
       const at =
-        entry.name === TAU
+        entry.name === TAF
           ? ''
-          : entry.name.startsWith(`${TAU}/`)
-            ? entry.name.slice(TAU.length + 1)
-            : refuse(`${entry.name} is not in ${TAU}/`);
+          : entry.name.startsWith(`${TAF}/`)
+            ? entry.name.slice(TAF.length + 1)
+            : refuse(`${entry.name} is not in ${TAF}/`);
       const problem = tree.add(at, entry.type, entry.target);
       if (problem !== undefined) refuse(problem);
       if (at === '' && entry.type !== 'dir') {
-        refuse(`${TAU} is not a directory`);
+        refuse(`${TAF} is not a directory`);
       }
       empty = false;
       yield {
@@ -91,12 +91,12 @@ export async function unpackTau(
         ...(entry.target === undefined ? {} : {target: entry.target}),
       };
     }
-    if (empty) refuse(`it holds no ${TAU}/`);
+    if (empty) refuse(`it holds no ${TAF}/`);
     const problems = tree.linkProblems();
     if (problems.length > 0) refuse(problems.join('; '));
   }
   const absolute = path.resolve(dir);
   await mkdir(path.dirname(absolute), {recursive: true});
-  await extractContent({file: TAU, kind: 'dir', entries: entries()}, absolute);
-  return loadTau(absolute);
+  await extractContent({file: TAF, kind: 'dir', entries: entries()}, absolute);
+  return loadTaf(absolute);
 }

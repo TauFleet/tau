@@ -3,7 +3,7 @@
 tau's command, `tau`, and its SDK, `@sleepymug/tau`, call agents through an
 adaptor (docs/spec/client.md): `dummy`, a dry run in the same process;
 `fleet`, the agents of fleet's gateway (https://github.com/TauFleet/fleet);
-or `rpc`, a backend that serves arun's and tau's APIs on a Unix socket. tau
+or `rpc`, a backend that serves arun's and TAF's APIs on a Unix socket. tau
 runs nothing itself: wherever the backend runs the agents, the command is a
 client of it.
 
@@ -34,7 +34,7 @@ tau config adaptor fleet
 ```yaml
 adaptor: fleet
 adaptors:
-  rpc: {socket: /run/backend.sock, path: /tau}
+  rpc: {socket: /run/backend.sock, path: /taf}
 ```
 
 `$TAU_ADAPTOR` suits a container, or a service that runs `tau` for its own
@@ -58,7 +58,7 @@ tau usage <agent>
 
 ## The dummy adaptor's state
 
-The dummy adaptor keeps the TAUs registered with it and its runs in `dummy/`
+The dummy adaptor keeps the TAFs registered with it and its runs in `dummy/`
 of the state directory, `$TAU_STATE_DIR`, or `tau` in `$XDG_STATE_HOME`, or
 in `~/.local/state`; the fleet and rpc adaptors keep nothing on the
 client's side, a run being the backend's, by its id.

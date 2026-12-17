@@ -134,11 +134,11 @@ function text(value: unknown, at: string): string {
 
 /**
  * What a backend's calls' paths start with: a path from the root, such as
- * `/services/tau`.
+ * `/services/taf`.
  */
 function callPath(value: unknown, at: string): string {
   if (typeof value !== 'string' || !value.startsWith('/')) {
-    throw new Error(`${at} is not a path from the root, such as /services/tau`);
+    throw new Error(`${at} is not a path from the root, such as /services/taf`);
   }
   return value.replace(/\/+$/u, '');
 }

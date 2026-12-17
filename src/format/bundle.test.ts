@@ -19,9 +19,9 @@ import {
   type WriteEntry,
   writeTar,
 } from '@sleepymug/arun/wire-tar';
-import {describeTau, loadTau, packTau, unpackTau} from './index.js';
+import {describeTaf, loadTaf, packTaf, unpackTaf} from './index.js';
 
-const tmp = mkdtempSync(path.join(os.tmpdir(), 'tau-bundle-'));
+const tmp = mkdtempSync(path.join(os.tmpdir(), 'taf-bundle-'));
 after(() => rmSync(tmp, {recursive: true, force: true}));
 
 function write(dir: string, files: Record<string, string>): string {
@@ -40,10 +40,10 @@ function tree(dir: string): string[] {
     .sort();
 }
 
-test('a TAU goes as its directory, but `.tau/` and what its `exclude` leaves out, and comes back as it was: its files, their modes, its symlinks and its skills', async () => {
+test('a TAF goes as its directory, but `.taf/` and what its `exclude` leaves out, and comes back as it was: its files, their modes, its symlinks and its skills', async () => {
   const dir = write('plan-trip', {
     'PROMPT.md': 'Plan a trip to ${place}, using ${self}/tools.\n',
-    'tau.json': JSON.stringify({
+    'taf.json': JSON.stringify({
       description: 'Plan a trip.',
       args: {type: 'object', properties: {place: {type: 'string'}}},
       exclude: ['tests', '**/*.draft.md'],
@@ -53,14 +53,14 @@ test('a TAU goes as its directory, but `.tau/` and what its `exclude` leaves out
     'skills/maps/SKILL.md': 'Maps.\n',
     'notes/plan.draft.md': 'Draft.\n',
     'tests/init.test.mjs': '',
-    '.tau/notes.md': 'Mine.\n',
+    '.taf/notes.md': 'Mine.\n',
   });
   chmodSync(path.join(dir, 'tools', 'init.sh'), 0o755);
   symlinkSync('../tools', path.join(dir, 'skills', 'tools'));
-  const tau = loadTau(dir);
+  const taf = loadTaf(dir);
 
-  const to = path.join(tmp, 'unpacked', 'run-1', 'tau');
-  const unpacked = await unpackTau(packTau(tau), to);
+  const to = path.join(tmp, 'unpacked', 'run-1', 'taf');
+  const unpacked = await unpackTaf(packTaf(taf), to);
   assert.deepEqual(tree(to), [
     'PROMPT.md',
     'notes',
@@ -70,7 +70,7 @@ test('a TAU goes as its directory, but `.tau/` and what its `exclude` leaves out
     'skills/tools',
     // Through the symlink.
     'skills/tools/init.sh',
-    'tau.json',
+    'taf.json',
     'tools',
     'tools/init.sh',
   ]);
@@ -81,14 +81,14 @@ test('a TAU goes as its directory, but `.tau/` and what its `exclude` leaves out
     'Plan a trip to ${place}, using ${self}/tools.\n',
   );
 
-  // What comes back is the TAU, loaded where it is.
+  // What comes back is the TAF, loaded where it is.
   assert.equal(unpacked.dir, to);
-  assert.deepEqual(describeTau(unpacked, 'plan-trip'), describeTau(tau));
+  assert.deepEqual(describeTaf(unpacked, 'plan-trip'), describeTaf(taf));
   assert.deepEqual(
     unpacked.skills.map(({name}) => name),
     ['maps'],
   );
-  assert.deepEqual(unpacked.exclude, tau.exclude);
+  assert.deepEqual(unpacked.exclude, taf.exclude);
   assert.equal(
     unpacked.expand({files: {}, args: {place: 'Porto'}}, {}).init,
     `sh ${to}/tools/init.sh`,
@@ -98,24 +98,24 @@ test('a TAU goes as its directory, but `.tau/` and what its `exclude` leaves out
 test('an archive that breaks the spec is refused, naming why', async () => {
   const archive = (entries: WriteEntry[]) => writeTar(entries);
   await assert.rejects(
-    unpackTau(
+    unpackTaf(
       archive([
-        {name: 'tau', type: 'dir', mode: 0o755, size: 0},
+        {name: 'taf', type: 'dir', mode: 0o755, size: 0},
         {
-          name: 'tau/escape',
+          name: 'taf/escape',
           type: 'symlink',
           mode: 0o777,
           size: 0,
           target: '../..',
         },
       ]),
-      path.join(tmp, 'refused', 'tau'),
+      path.join(tmp, 'refused', 'taf'),
     ),
     (error: Error) => {
       assert.ok(error instanceof ArchiveError);
       assert.match(
         error.message,
-        /^the TAU breaks the spec: tau\/escape: leads outside its content$/u,
+        /^the TAF breaks the spec: taf\/escape: leads outside its content$/u,
       );
       return true;
     },

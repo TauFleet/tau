@@ -14,8 +14,8 @@ import {SELF} from './model.js';
 import {isObject} from './util.js';
 
 /**
- * The placeholders of a TAU (docs/spec/placeholders.md): its prompt's and its
- * init's, which name the TAU's own directory, `${self}`, beside what arun's
+ * The placeholders of a TAF (docs/spec/placeholders.md): its prompt's and its
+ * init's, which name the TAF's own directory, `${self}`, beside what arun's
  * placeholders name; and the args', as arun has them.
  */
 
@@ -23,7 +23,7 @@ import {isObject} from './util.js';
 type Scope = ReadonlyMap<string, 'self' | 'file' | 'arg'>;
 
 /**
- * The prompt's scope: `self`, the files the TAU declares, and the args its
+ * The prompt's scope: `self`, the files the TAF declares, and the args its
  * schema declares in its properties.
  */
 function promptScope(agent: Agent): Scope {
@@ -43,7 +43,7 @@ function promptScope(agent: Agent): Scope {
   ]);
 }
 
-/** Init's scope: `self`, and the files the TAU declares. */
+/** Init's scope: `self`, and the files the TAF declares. */
 function initScope(agent: Agent): Scope {
   return new Map([
     [SELF, 'self'],
@@ -59,14 +59,14 @@ function problemIn(
 ): string | undefined {
   const [first, ...rest] = inside.split('.');
   if (first === SELF && rest.length > 0 && !rest.includes('')) {
-    return "names what lies in the TAU's own directory, which is a path";
+    return "names what lies in the TAF's own directory, which is a path";
   }
   return placeholderProblem(inside, scope, unknown);
 }
 
 /**
  * `prompt` as a template, its placeholders checked against what `agent`, the
- * TAU's description, declares. Throws, naming the line, for one that names
+ * TAF's description, declares. Throws, naming the line, for one that names
  * what it cannot.
  */
 export function promptTemplate(prompt: string, agent: Agent): Template {
@@ -85,7 +85,7 @@ export function promptTemplate(prompt: string, agent: Agent): Template {
 
 /**
  * `init` as a template, its placeholders checked against the files `agent`,
- * the TAU's description, declares. Throws for one that names what it cannot.
+ * the TAF's description, declares. Throws for one that names what it cannot.
  */
 export function initTemplate(init: string, agent: Agent): Template {
   const scope = initScope(agent);
@@ -110,16 +110,16 @@ export interface Expanded {
    */
   readonly args: {readonly [name: string]: Json};
   /**
-   * The TAU's init, its placeholders expanded, each one word for `sh`;
+   * The TAF's init, its placeholders expanded, each one word for `sh`;
    * undefined without one.
    */
   readonly init: string | undefined;
 }
 
 /**
- * The prompt, the args and init of `call` of `agent`, a TAU's description,
+ * The prompt, the args and init of `call` of `agent`, a TAF's description,
  * their placeholders expanded with `places`, where the agent sees each file,
- * and `self`, where it sees the TAU's own directory. Throws TypeError for a
+ * and `self`, where it sees the TAF's own directory. Throws TypeError for a
  * file with no place, or args whose placeholders do not expand, which checking
  * the call refuses.
  */
@@ -135,7 +135,7 @@ export function expandCall(
       throw new TypeError(`${name}: has no place`);
     }
   }
-  // `self` is no file of a TAU's call, and its args do not name it: the
+  // `self` is no file of a TAF's call, and its args do not name it: the
   // prompt and init do.
   const placeOf = (name: string): string =>
     name === SELF ? self : (places[name] as string);

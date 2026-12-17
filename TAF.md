@@ -1,10 +1,10 @@
-# Calling agents, and TAUs
+# Calling agents, and TAFs
 
 An **agent** does a task for a **caller**, a person, a program or another agent, with the files and
 args the caller gives it. A **backend** runs agents, each by its name; the `tau` command calls them.
-A **TAU** (Transportable Agent Unit) is an agent packaged as a directory, a prompt and what it
+A **TAF** (Transportable Agent Format) is an agent packaged as a directory, a prompt and what it
 takes, which `tau` runs by its directory, or by its name once a backend keeps it. This says what an
-agent takes, and what a run of one promises; TAU_DEV.md says how to make a TAU.
+agent takes, and what a run of one promises; TAF_DEV.md says how to make a TAF.
 
 ## What an agent takes
 
@@ -35,7 +35,7 @@ agent takes, and what a run of one promises; TAU_DEV.md says how to make a TAU.
   leaves what replaces it. Its `kind` is `file` or `dir`, or, without one, either.
 - **Args** are JSON that fits `args`, a JSON Schema (draft 2020-12) of an object.
 
-A TAU declares the same in its directory's `tau.json`, beside its prompt, and is described by its
+A TAF declares the same in its directory's `taf.json`, beside its prompt, and is described by its
 directory's base name.
 
 ## A call
@@ -61,13 +61,13 @@ A **call** gives a path of the caller's for each file, and the args:
   chooses. So an arg names a file only by a **placeholder**: `${trip}` becomes the place of the file
   `trip`, and `${trip}/ben.pdf` a path in it. `${cities}` becomes that arg's value, a string as it
   is, anything else as JSON, and `${a.b}` the value at `b` in an object arg `a`. A run of `$` before
-  a `{` loses one, so `$${trip}` is a literal `${trip}`, and any other `${` is refused. A TAU's
+  a `{` loses one, so `$${trip}` is a literal `${trip}`, and any other `${` is refused. A TAF's
   prompt's placeholders expand the same way.
 
 ## A run
 
-- **It succeeds** if the agent finishes on its own, neither stopped nor failing, or a TAU's init
-  does the run in its place (TAU_DEV.md), and leaves a file or a directory, as declared, at each
+- **It succeeds** if the agent finishes on its own, neither stopped nor failing, or a TAF's init
+  does the run in its place (TAF_DEV.md), and leaves a file or a directory, as declared, at each
   `out` and `replace` file's place. The caller's paths then hold what it left, which replaces what
   was there whole: what the agent removed from a directory is gone there too.
 - **The caller gets** whether it succeeded, why if not, and the agent's final text, or init's.
@@ -80,8 +80,8 @@ A **call** gives a path of the caller's for each file, and the args:
   caller only what the call gives it, and cannot ask the caller anything.
 
 An agent's description says what it needs, never how: where it runs, which model and tools drive it,
-and what else it finds, such as commands or the network, are its backend's, as is what a TAU asks of
-particular backends, in `tau.json`'s `backends` (TAU_DEV.md), which others ignore. So are the
+and what else it finds, such as commands or the network, are its backend's, as is what a TAF asks of
+particular backends, in `taf.json`'s `backends` (TAF_DEV.md), which others ignore. So are the
 places, and whether a file is the caller's own or a copy, so a caller relies on nothing that sets
 them apart: whether its later changes reach the agent, what an `out` holds at first, and what a
 failed run leaves at its paths. An isolated runtime keeps these promises whatever the agent does;
@@ -99,8 +99,8 @@ tau run plan-trip wishes=wishes.md trip=portugal itinerary=itinerary.md \
     cities:='["Lisbon", "Porto"]' travelers:='["Ana, from Madrid", "Ben, who booked his flight: ${trip}/ben.pdf"]'
 ```
 
-The agent is a name, as `plan-trip`, or a TAU's directory, an argument that is `.` or `..`, or has a
-`/`, as `./plan-trip`, whose TAU goes with the call. `tau usage <agent>` shows the pairs an agent
+The agent is a name, as `plan-trip`, or a TAF's directory, an argument that is `.` or `..`, or has a
+`/`, as `./plan-trip`, whose TAF goes with the call. `tau usage <agent>` shows the pairs an agent
 takes. Extra files, or anything else of a call, go as its JSON, `--call-json '<call>'`. Several go
 at once as several `tau run`s, `tau run … & tau run … & wait`, or with `tau start`, which starts a
 run and prints its id, for `tau finish <id>`, which takes where the outputs go as pairs,

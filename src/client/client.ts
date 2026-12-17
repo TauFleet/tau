@@ -17,33 +17,33 @@ import {
   type Trace,
 } from '@sleepymug/arun';
 import type {Adaptor} from '@sleepymug/arun/adaptor';
-import type {TauAdaptor} from '../adaptor/adaptor.js';
-import {checkTauCall, describeTau, loadTau, type Tau} from '../format/tau.js';
+import type {TafAdaptor} from '../adaptor/adaptor.js';
+import {checkTafCall, describeTaf, loadTaf, type Taf} from '../format/taf.js';
 import {messageOf} from '../format/util.js';
 
 /**
  * The client (docs/spec/client.md): it lists and describes the agents of a
- * backend, and reads TAUs where the caller is; checks a caller's call of an
- * agent or a TAU where the caller is, against its description and the
+ * backend, and reads TAFs where the caller is; checks a caller's call of an
+ * agent or a TAF where the caller is, against its description and the
  * caller's paths; and hands the run to an adaptor, which carries it to its
- * backend, with the TAU, and puts what comes back at the caller's paths. It
- * registers TAUs with a backend, each as its agent of a name. Every adaptor is
+ * backend, with the TAF, and puts what comes back at the caller's paths. It
+ * registers TAFs with a backend, each as its agent of a name. Every adaptor is
  * injected; none is loaded by name.
  */
 
 /**
- * What a run is of: an agent of the backend's, by its name; or a TAU, by its
+ * What a run is of: an agent of the backend's, by its name; or a TAF, by its
  * directory, which goes with the call.
  */
-export type AgentRef = string | {readonly tau: string};
+export type AgentRef = string | {readonly taf: string};
 
 /** What a client is built on: its adaptors. */
 export interface ClientOptions {
   /**
-   * The adaptors a verb may go through, by name: arun's adaptors, or TAU
-   * adaptors, which run TAUs too.
+   * The adaptors a verb may go through, by name: arun's adaptors, or TAF
+   * adaptors, which run TAFs too.
    */
-  readonly adaptors: {readonly [name: string]: Adaptor | TauAdaptor};
+  readonly adaptors: {readonly [name: string]: Adaptor | TafAdaptor};
   /**
    * The adaptor a verb goes through when it names none; by default the first.
    */
@@ -89,7 +89,7 @@ export interface RunOptions extends CheckOptions {
   readonly trace?: (trace: Trace) => void | Promise<void>;
 }
 
-/** How a TAU is registered. */
+/** How a TAF is registered. */
 export interface RegisterOptions extends AdaptorOptions {
   /**
    * The name of the agent it is to be; by default the base name of its
@@ -151,9 +151,9 @@ export interface TauClient {
   /** Every agent the backend runs, described. */
   agents(options?: AdaptorOptions): Promise<readonly Agent[]>;
   /**
-   * `agent` described: what a call of it takes; a TAU's read where the caller
+   * `agent` described: what a call of it takes; a TAF's read where the caller
    * is, its backend not asked.
-   * @throws when the backend runs no agent of that name, or the TAU breaks the
+   * @throws when the backend runs no agent of that name, or the TAF breaks the
    *     spec.
    */
   describe(agent: AgentRef, options?: AdaptorOptions): Promise<Agent>;
@@ -169,7 +169,7 @@ export interface TauClient {
   ): Promise<ResolvedCall>;
   /**
    * Check a run of `agent` for `call`, which may leave out the paths of `out`
-   * files, and hand it to an adaptor, with the TAU, for a TAU.
+   * files, and hand it to an adaptor, with the TAF, for a TAF.
    * @returns the run, holding the targets the call gave.
    * @throws when the run cannot start: the call does not fit the agent, or the
    *     backend refuses it.
@@ -194,13 +194,13 @@ export interface TauClient {
    */
   runs(options?: AdaptorOptions): Promise<readonly ListedRun[]>;
   /**
-   * Have the backend keep the TAU at `dir` as its agent `options.name`, by
-   * default the base name of its directory, replacing a TAU it kept by that
+   * Have the backend keep the TAF at `dir` as its agent `options.name`, by
+   * default the base name of its directory, replacing a TAF it kept by that
    * name.
    * @returns the agent, described.
    */
   register(dir: string, options?: RegisterOptions): Promise<Agent>;
-  /** Have the backend drop the TAU it keeps as its agent `name`. */
+  /** Have the backend drop the TAF it keeps as its agent `name`. */
   unregister(name: string, options?: AdaptorOptions): Promise<void>;
 }
 
@@ -250,10 +250,10 @@ function targetsOf(
 const FIRST_PAUSE = 100;
 const MOST_PAUSE = 2000;
 
-/** What `agent` is, once it is read: its description, and the TAU, if any. */
+/** What `agent` is, once it is read: its description, and the TAF, if any. */
 interface Described {
   readonly agent: Agent;
-  readonly tau?: Tau;
+  readonly taf?: Taf;
 }
 
 /** A client of `options.adaptors`. */
@@ -261,7 +261,7 @@ export function createClient(options: ClientOptions): TauClient {
   const {adaptors} = options;
   const fallback = options.adaptor ?? Object.keys(adaptors)[0];
   if (fallback === undefined) throw new Error('a client needs an adaptor');
-  const adaptorNamed = (name: string): Adaptor | TauAdaptor => {
+  const adaptorNamed = (name: string): Adaptor | TafAdaptor => {
     const adaptor = adaptors[name];
     if (adaptor === undefined) {
       throw new Error(
@@ -271,11 +271,11 @@ export function createClient(options: ClientOptions): TauClient {
     return adaptor;
   };
   adaptorNamed(fallback);
-  /** The adaptor `name`, which must run TAUs. */
-  const tauAdaptorNamed = (name: string): TauAdaptor => {
+  /** The adaptor `name`, which must run TAFs. */
+  const tafAdaptorNamed = (name: string): TafAdaptor => {
     const adaptor = adaptorNamed(name);
-    if (!('submitTau' in adaptor)) {
-      throw new Error(`the adaptor ${name} runs no TAUs`);
+    if (!('submitTaf' in adaptor)) {
+      throw new Error(`the adaptor ${name} runs no TAFs`);
     }
     return adaptor;
   };
@@ -339,7 +339,7 @@ export function createClient(options: ClientOptions): TauClient {
   };
 
   /**
-   * `agent` described: by the backend of the adaptor `name`, or, a TAU, read
+   * `agent` described: by the backend of the adaptor `name`, or, a TAF, read
    * where the caller is.
    */
   const describe = async (
@@ -351,19 +351,19 @@ export function createClient(options: ClientOptions): TauClient {
     if (typeof agent === 'string') {
       return {agent: await adaptorNamed(name).describe(agent, signal)};
     }
-    const tau = loadTau(agent.tau);
-    return {agent: describeTau(tau), tau};
+    const taf = loadTaf(agent.taf);
+    return {agent: describeTaf(taf), taf};
   };
 
   /** `call` of `agent` resolved against its description, as a run checks it. */
   const resolve = (
-    {agent, tau}: Described,
+    {agent, taf}: Described,
     call: Call,
     cwd = process.cwd(),
     later = false,
   ): ResolvedCall => {
     const resolved = resolveCall(agent, call, cwd, {later});
-    if (tau !== undefined) checkTauCall(resolved);
+    if (taf !== undefined) checkTafCall(resolved);
     checkInputs(resolved);
     return resolved;
   };
@@ -379,7 +379,7 @@ export function createClient(options: ClientOptions): TauClient {
     later: boolean,
   ): Promise<TauRun> => {
     const adaptor =
-      typeof agent === 'string' ? adaptorNamed(name) : tauAdaptorNamed(name);
+      typeof agent === 'string' ? adaptorNamed(name) : tafAdaptorNamed(name);
     const described = await describe(agent, name, signal);
     const resolved = resolve(described, call, cwd, later);
     const files: Record<string, CallFile> = {};
@@ -406,10 +406,10 @@ export function createClient(options: ClientOptions): TauClient {
       inputs,
     };
     const their =
-      described.tau === undefined
+      described.taf === undefined
         ? await adaptor.submit(job, signal)
-        : await (adaptor as TauAdaptor).submitTau(
-            {...job, tau: described.tau},
+        : await (adaptor as TafAdaptor).submitTaf(
+            {...job, taf: described.taf},
             signal,
           );
     return runOf(`${name}:${their}`, name, their, targets);
@@ -463,15 +463,15 @@ export function createClient(options: ClientOptions): TauClient {
     },
     async register(dir, {name, adaptor = fallback, signal} = {}) {
       signal?.throwIfAborted();
-      const registry = tauAdaptorNamed(adaptor);
-      const tau = loadTau(dir);
-      const agent = describeTau(tau, name ?? path.basename(tau.dir));
-      await registry.register(agent.name, tau, signal);
+      const registry = tafAdaptorNamed(adaptor);
+      const taf = loadTaf(dir);
+      const agent = describeTaf(taf, name ?? path.basename(taf.dir));
+      await registry.register(agent.name, taf, signal);
       return agent;
     },
     async unregister(name, {adaptor = fallback, signal} = {}) {
       signal?.throwIfAborted();
-      await tauAdaptorNamed(adaptor).unregister(name, signal);
+      await tafAdaptorNamed(adaptor).unregister(name, signal);
     },
   };
   return client;

@@ -3,19 +3,19 @@ import {checkAgent, type FileDeclaration, type Json} from '@sleepymug/arun';
 import {SELF} from './model.js';
 import {isObject, messageOf, refuseKeys} from './util.js';
 
-/** `tau.json`, read and checked (docs/spec/metadata.md). */
+/** `taf.json`, read and checked (docs/spec/metadata.md). */
 export interface Metadata {
   readonly description: string | undefined;
   readonly files: {readonly [name: string]: FileDeclaration};
   readonly args: {readonly [keyword: string]: Json} | undefined;
   readonly init: string | undefined;
   /**
-   * The patterns of what of the TAU's directory does not go with it; none
+   * The patterns of what of the TAF's directory does not go with it; none
    * without them.
    */
   readonly exclude: readonly string[];
   /**
-   * What the TAU asks of particular backends, by each one's name, each
+   * What the TAF asks of particular backends, by each one's name, each
    * backend's own to read; none without it.
    */
   readonly backends: {
@@ -24,7 +24,7 @@ export interface Metadata {
 }
 
 /**
- * The tau.json at `file`. Throws, naming the file and the reason, when it
+ * The taf.json at `file`. Throws, naming the file and the reason, when it
  * breaks the spec: `description`, `files` and `args` as arun's description has
  * them, none of them named `self`.
  */
@@ -46,7 +46,7 @@ export function readMetadata(file: string): Metadata {
       backends = {},
       ...rest
     } = json;
-    refuseKeys(rest, 'tau.json');
+    refuseKeys(rest, 'taf.json');
     if (
       init !== undefined &&
       (typeof init !== 'string' || init.trim() === '')
@@ -75,12 +75,12 @@ export function readMetadata(file: string): Metadata {
       )
     ) {
       throw new TypeError(
-        "`backends` must be an object, from each backend's name to an object of what the TAU asks of it",
+        "`backends` must be an object, from each backend's name to an object of what the TAF asks of it",
       );
     }
     if (isObject(files) && Object.hasOwn(files, SELF)) {
       throw new TypeError(
-        `\`files\`: \`${SELF}\` names the TAU's own directory, so a file cannot have that name`,
+        `\`files\`: \`${SELF}\` names the TAF's own directory, so a file cannot have that name`,
       );
     }
     if (
@@ -89,13 +89,13 @@ export function readMetadata(file: string): Metadata {
       Object.hasOwn(args.properties, SELF)
     ) {
       throw new TypeError(
-        `\`args\`: \`${SELF}\` names the TAU's own directory, so an arg cannot have that name`,
+        `\`args\`: \`${SELF}\` names the TAF's own directory, so an arg cannot have that name`,
       );
     }
     // Any name: what arun's description has of `files` and `args` is checked
-    // here, as the TAU's description is made of them.
+    // here, as the TAF's description is made of them.
     const agent = checkAgent({
-      name: 'tau',
+      name: 'taf',
       ...(description === undefined ? {} : {description}),
       files,
       ...(args === undefined ? {} : {args}),

@@ -27,8 +27,8 @@ import type {Agent} from '@sleepymug/arun';
 import {type Backend, routes as arunRoutes} from '@sleepymug/arun/rpc';
 import {packCall} from '@sleepymug/arun/wire-tar';
 import {createClient} from '../client/client.js';
-import {packTau} from '../format/bundle.js';
-import {loadTau} from '../format/tau.js';
+import {packTaf} from '../format/bundle.js';
+import {loadTaf} from '../format/taf.js';
 import {FAKE_TRACE, FakeBackend} from './fake-backend.test.util.js';
 import {
   createFleetAdaptor,
@@ -37,8 +37,8 @@ import {
   Registry,
   routes,
   rpcTransport,
-  type TauBackend,
-  Taus,
+  type TafBackend,
+  Tafs,
 } from './index.js';
 
 const tmp = mkdtempSync(path.join(os.tmpdir(), 'tau-rpc-'));
@@ -66,12 +66,12 @@ const METADATA = {
   },
 } as const;
 
-const TAU = write('greet', {
+const TAF = write('greet', {
   'PROMPT.md': 'Greet ${name} in ${card}, as ${style} says.\n',
-  'tau.json': JSON.stringify(METADATA),
+  'taf.json': JSON.stringify(METADATA),
 });
 
-/** The TAU's description, as the agent `name`. */
+/** The TAF's description, as the agent `name`. */
 function greet(name: string): Agent {
   const agent: Agent = {name, ...METADATA};
   return agent;
@@ -104,7 +104,7 @@ function writer(): FakeBackend {
 }
 
 /** `backend`'s routes in this process. */
-function loopback(backend: TauBackend): Transport {
+function loopback(backend: TafBackend): Transport {
   return createRouterTransport(routes(() => backend));
 }
 
@@ -113,7 +113,7 @@ function loopback(backend: TauBackend): Transport {
  * any, closed after the tests.
  */
 async function listening(
-  backend: TauBackend,
+  backend: TafBackend,
   prefix = '',
 ): Promise<{socket: string; path?: string}> {
   const socket = await serving(
@@ -153,19 +153,19 @@ async function serving(
 /**
  * A gateway of fleet's, as the fleet adaptor reaches it, on a socket of the
  * test's: its service `arun`, a router in front of `runner` alone, which it
- * has as the backend `tau`, and the service `tau`, `runner`; the path of each
+ * has as the backend `taf`, and the service `taf`, `runner`; the path of each
  * call it is sent kept in `calls`, in order.
  */
 async function gateway(
-  runner: TauBackend,
+  runner: TafBackend,
 ): Promise<{socket: string; calls: string[]}> {
   const calls: string[] = [];
   const handler = connectNodeAdapter({
-    routes: arunRoutes(() => behind('tau', runner)),
+    routes: arunRoutes(() => behind('taf', runner)),
     requestPathPrefix: '/services/arun',
     fallback: connectNodeAdapter({
       routes: routes(() => runner),
-      requestPathPrefix: '/services/tau',
+      requestPathPrefix: '/services/taf',
     }),
   });
   const socket = await serving((request, response) => {
@@ -227,26 +227,26 @@ function refused(message: string, code: Code) {
 for (const [name, transport] of [
   [
     'in this process',
-    (backend: TauBackend) => Promise.resolve(loopback(backend)),
+    (backend: TafBackend) => Promise.resolve(loopback(backend)),
   ],
   [
     'on a socket, below a path',
-    async (backend: TauBackend) =>
-      rpcTransport(await listening(backend, '/services/tau')),
+    async (backend: TafBackend) =>
+      rpcTransport(await listening(backend, '/services/taf')),
   ],
   [
     'on a socket, at its root',
-    async (backend: TauBackend) => rpcTransport(await listening(backend)),
+    async (backend: TafBackend) => rpcTransport(await listening(backend)),
   ],
 ] as const) {
-  test(`a run of a TAU goes to the backend ${name}, the TAU with its call, and its outputs come back to the caller's paths`, async () => {
+  test(`a run of a TAF goes to the backend ${name}, the TAF with its call, and its outputs come back to the caller's paths`, async () => {
     const caller = home(`home-${name.replaceAll(/\W+/gu, '-')}`);
     const backend = writer();
     const client = clientOf(await transport(backend), caller);
-    const run = await client.start({tau: TAU}, CALL, {cwd: caller});
+    const run = await client.start({taf: TAF}, CALL, {cwd: caller});
     assert.match(run.id, /^rpc:session-[0-9a-f-]+$/u);
     const id = run.id.slice('rpc:'.length);
-    // The backend is told the name the TAU is described by, and where its
+    // The backend is told the name the TAF is described by, and where its
     // caller is; never the caller's paths.
     assert.deepEqual(backend.submitted, [
       {agent: 'greet', project: caller, brought: true},
@@ -271,7 +271,7 @@ for (const [name, transport] of [
         {type: 'ended', ok: true, text: 'Wrote 1.'},
       ],
     });
-    // A run of a TAU the call brought is a run as any other of the backend's.
+    // A run of a TAF the call brought is a run as any other of the backend's.
     assert.deepEqual(await client.runs(), [
       {
         id: run.id,
@@ -286,15 +286,15 @@ for (const [name, transport] of [
   });
 }
 
-test('a TAU registered with the backend is its agent of a name, listed, described and run by it, until it is unregistered', async () => {
+test('a TAF registered with the backend is its agent of a name, listed, described and run by it, until it is unregistered', async () => {
   const caller = home('home-registered');
   const backend = writer();
   const client = clientOf(
-    rpcTransport(await listening(backend, '/services/tau')),
+    rpcTransport(await listening(backend, '/services/taf')),
     caller,
   );
-  assert.deepEqual(await client.register(TAU), greet('greet'));
-  assert.deepEqual(await client.register(TAU, {name: 'hello'}), greet('hello'));
+  assert.deepEqual(await client.register(TAF), greet('greet'));
+  assert.deepEqual(await client.register(TAF, {name: 'hello'}), greet('hello'));
   assert.deepEqual(await client.agents(), [greet('greet'), greet('hello')]);
   assert.deepEqual(await client.describe('hello'), greet('hello'));
   assert.deepEqual(await client.run('hello', CALL, {cwd: caller}), {
@@ -306,15 +306,15 @@ test('a TAU registered with the backend is its agent of a name, listed, describe
     readFileSync(path.join(caller, 'card.txt'), 'utf8'),
     'Hello, Ana, warmly. (1)\n',
   );
-  // Run by name, the TAU does not go with the call.
+  // Run by name, the TAF does not go with the call.
   assert.deepEqual(backend.submitted, [
     {agent: 'hello', project: caller, brought: false},
   ]);
 
-  // Registered again by a name, a TAU replaces the one before.
+  // Registered again by a name, a TAF replaces the one before.
   const terse = write('terse', {
     'PROMPT.md': 'Greet ${name}.\n',
-    'tau.json': JSON.stringify({
+    'taf.json': JSON.stringify({
       description: 'Write a terse card.',
       files: METADATA.files,
       args: METADATA.args,
@@ -338,7 +338,7 @@ test('a TAU registered with the backend is its agent of a name, listed, describe
   );
 });
 
-test("the routes refuse a TAU's request that is not one before the backend sees it", async () => {
+test("the routes refuse a TAF's request that is not one before the backend sees it", async () => {
   const backend = writer();
   const transport = loopback(backend);
   const pattern = '^[A-Za-z0-9][A-Za-z0-9._-]*$';
@@ -349,11 +349,11 @@ test("the routes refuse a TAU's request that is not one before the backend sees 
   };
   type Request =
     | {case: 'start'; value: {agent: string; project?: string}}
-    | {case: 'tau'; value: Uint8Array}
+    | {case: 'taf'; value: Uint8Array}
     | {case: 'call'; value: Uint8Array};
-  const taus = connectClient(Taus, transport);
+  const tafs = connectClient(Tafs, transport);
   const submit = (requests: AsyncIterable<Request> | Request[]) =>
-    taus.submit(
+    tafs.submit(
       (async function* () {
         for await (const request of requests) {
           yield {request};
@@ -362,7 +362,7 @@ test("the routes refuse a TAU's request that is not one before the backend sees 
     );
   const start: Request = {case: 'start', value: {agent: 'greet'}};
   await assert.rejects(
-    submit([{case: 'tau', value: new Uint8Array(512)}]),
+    submit([{case: 'taf', value: new Uint8Array(512)}]),
     invalid('a submit starts with the agent it runs'),
   );
   await assert.rejects(
@@ -379,7 +379,7 @@ test("the routes refuse a TAU's request that is not one before the backend sees 
     invalid('a submit names its agent once'),
   );
 
-  // The TAU, then the call, whole, then the TAU again.
+  // The TAF, then the call, whole, then the TAF again.
   const caller = home('home-order');
   const job = {
     agent: 'greet',
@@ -394,24 +394,24 @@ test("the routes refuse a TAU's request that is not one before the backend sees 
   } as const;
   async function* ordered(): AsyncGenerator<Request> {
     yield start;
-    for await (const chunk of packTau(loadTau(TAU))) {
-      yield {case: 'tau', value: chunk};
+    for await (const chunk of packTaf(loadTaf(TAF))) {
+      yield {case: 'taf', value: chunk};
     }
     for await (const chunk of packCall(job)) {
       yield {case: 'call', value: chunk};
     }
-    yield {case: 'tau', value: new Uint8Array(512)};
+    yield {case: 'taf', value: new Uint8Array(512)};
   }
   await assert.rejects(
     submit(ordered()),
-    invalid('a submit carries the TAU before the call'),
+    invalid('a submit carries the TAF before the call'),
   );
 
   const registry = connectClient(Registry, transport);
   await assert.rejects(
     registry.register(
       (async function* () {
-        yield {request: {case: 'tau' as const, value: new Uint8Array(512)}};
+        yield {request: {case: 'taf' as const, value: new Uint8Array(512)}};
       })(),
     ),
     invalid('a register starts with the name of the agent'),
@@ -422,7 +422,7 @@ test("the routes refuse a TAU's request that is not one before the backend sees 
   );
 });
 
-test('the backend serving a TAU is the one its context gives, as by who calls', async () => {
+test('the backend serving a TAF is the one its context gives, as by who calls', async () => {
   const caller = home('home-who');
   const backends = new Map<string, FakeBackend>([
     ['ana', writer()],
@@ -445,15 +445,15 @@ test('the backend serving a TAU is the one its context gives, as by who calls', 
     },
   );
   const client = clientOf(transport);
-  await client.run({tau: TAU}, CALL, {cwd: caller});
-  await client.register(TAU);
+  await client.run({taf: TAF}, CALL, {cwd: caller});
+  await client.register(TAF);
   assert.deepEqual(backends.get('ana')?.submitted, []);
   assert.deepEqual(await backends.get('ana')?.agents(), []);
   assert.equal(backends.get('bo')?.submitted.length, 1);
   assert.deepEqual(await backends.get('bo')?.agents(), [greet('greet')]);
 });
 
-test("the fleet adaptor goes to fleet's service arun for agents and runs, and to its service tau for TAUs, whose runs arun knows as tau/<id>", async () => {
+test("the fleet adaptor goes to fleet's service arun for agents and runs, and to its service taf for TAFs, whose runs arun knows as taf/<id>", async () => {
   const caller = home('home-fleet');
   const runner = writer();
   const {socket, calls} = await gateway(runner);
@@ -469,13 +469,13 @@ test("the fleet adaptor goes to fleet's service arun for agents and runs, and to
   const client = createClient({
     adaptors: {fleet: createFleetAdaptor({project: caller})},
   });
-  assert.deepEqual(await client.register(TAU), greet('greet'));
+  assert.deepEqual(await client.register(TAF), greet('greet'));
   assert.deepEqual(await client.agents(), [greet('greet')]);
-  const run = await client.start({tau: TAU}, CALL, {cwd: caller});
+  const run = await client.start({taf: TAF}, CALL, {cwd: caller});
   const [listed] = await runner.runs();
   assert.ok(listed !== undefined);
   const {id} = listed;
-  assert.equal(run.id, `fleet:tau/${id}`);
+  assert.equal(run.id, `fleet:taf/${id}`);
   assert.deepEqual(runner.submitted, [
     {agent: 'greet', project: caller, brought: true},
   ]);
@@ -499,9 +499,9 @@ test("the fleet adaptor goes to fleet's service arun for agents and runs, and to
   assert.deepEqual(
     [...new Set(calls)],
     [
-      '/services/tau/tau.v1.Registry/Register',
+      '/services/taf/taf.v1.Registry/Register',
       '/services/arun/arun.v1.Agents/List',
-      '/services/tau/tau.v1.Taus/Submit',
+      '/services/taf/taf.v1.Tafs/Submit',
       '/services/arun/arun.v1.Runs/Status',
       '/services/arun/arun.v1.Runs/Result',
       '/services/arun/arun.v1.Runs/List',
@@ -527,11 +527,11 @@ test("the fleet adaptor given its transports goes to fleet's services through th
       }),
     },
   });
-  const run = await client.start({tau: TAU}, CALL, {cwd: caller});
-  assert.match(run.id, /^fleet:tau\//u);
+  const run = await client.start({taf: TAF}, CALL, {cwd: caller});
+  assert.match(run.id, /^fleet:taf\//u);
   assert.equal((await run.finish({cwd: caller})).ok, true);
-  assert.deepEqual(named.sort(), ['arun', 'tau']);
-  assert.ok(calls.includes('/services/tau/tau.v1.Taus/Submit'));
+  assert.deepEqual(named.sort(), ['arun', 'taf']);
+  assert.ok(calls.includes('/services/taf/taf.v1.Tafs/Submit'));
   assert.ok(calls.includes('/services/arun/arun.v1.Runs/Result'));
 });
 
@@ -549,7 +549,7 @@ test("the backend's place is $TAU_RPC_SOCKET, and the path its calls go below $T
     {socket: '/s.sock'},
   );
   assert.deepEqual(
-    defaultRpcPlace({TAU_RPC_SOCKET: '/s.sock', TAU_RPC_PATH: '/services/tau'}),
-    {socket: '/s.sock', path: '/services/tau'},
+    defaultRpcPlace({TAU_RPC_SOCKET: '/s.sock', TAU_RPC_PATH: '/services/taf'}),
+    {socket: '/s.sock', path: '/services/taf'},
   );
 });

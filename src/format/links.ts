@@ -2,13 +2,13 @@ import {lstatSync, readdirSync, realpathSync} from 'node:fs';
 import path from 'node:path';
 import {rootedLinkProblems} from '@sleepymug/arun';
 
-/** What a runtime reads of a TAU (docs/spec/directory.md). */
-const READ = ['PROMPT.md', 'tau.json', 'skills'];
+/** What a runtime reads of a TAF (docs/spec/directory.md). */
+const READ = ['PROMPT.md', 'taf.json', 'skills'];
 
 /**
- * The symlinks of what a runtime reads of the TAU at `dir` that break the spec:
+ * The symlinks of what a runtime reads of the TAF at `dir` that break the spec:
  * each is relative, and leads, through any further symlinks, all relative, to
- * something that exists in the TAU and goes with it, which `excluded`, given a
+ * something that exists in the TAF and goes with it, which `excluded`, given a
  * path relative to `dir`, says it does not. A symlink to a directory is
  * followed, and what it leads to is checked the same way. One problem per
  * symlink.
@@ -23,14 +23,14 @@ export function linkProblems(
   return rootedLinkProblems(
     root,
     READ.map(part => path.join(root, part)),
-    {inside: 'a TAU', outside: 'the TAU'},
+    {inside: 'a TAF', outside: 'the TAF'},
     file => path.relative(root, file) || '.',
     end => excluded(relative(end)),
   );
 }
 
 /**
- * What a runtime reads of the TAU at `dir` that `excluded`, given a path
+ * What a runtime reads of the TAF at `dir` that `excluded`, given a path
  * relative to `dir`, says does not go with it: one problem for each, a
  * directory's naming it alone.
  */
@@ -45,7 +45,7 @@ export function excludedProblems(
     try {
       stats = lstatSync(at);
     } catch {
-      // A part the TAU does not have.
+      // A part the TAF does not have.
       return;
     }
     if (excluded(file)) {

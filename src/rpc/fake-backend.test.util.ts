@@ -7,20 +7,20 @@ import type {Agent, ListedRun, Outcome, Status, Trace} from '@sleepymug/arun';
 import {placesUnder} from '@sleepymug/arun/backend';
 import {removeAll} from '@sleepymug/arun/transfer';
 import {packResult, unpackCall} from '@sleepymug/arun/wire-tar';
-import {unpackTau} from '../format/bundle.js';
-import {describeTau, type Tau} from '../format/tau.js';
+import {unpackTaf} from '../format/bundle.js';
+import {describeTaf, type Taf} from '../format/taf.js';
 import {messageOf} from '../format/util.js';
 import {
-  type AdmittedTau,
-  admitTau,
-  type PlacedTau,
+  type AdmittedTaf,
+  admitTaf,
+  type PlacedTaf,
   type Rendered,
 } from '../runner/runner.js';
-import type {TauBackend} from './routes.js';
+import type {TafBackend} from './routes.js';
 
 /**
  * A runner for the tests, in this process, built on the runner's helpers: the
- * TAUs registered with it are its agents, and a call may bring a TAU of its
+ * TAFs registered with it are its agents, and a call may bring a TAF of its
  * own; each run's agent runs as it is submitted, and the run has ended once the
  * agent has and the gate is open; its result is collected again each time it
  * is asked for, so that what the agent left since shows. Its traces are its
@@ -28,25 +28,25 @@ import type {TauBackend} from './routes.js';
  */
 export const FAKE_TRACE = 'tau-fake-backend';
 
-/** What runs each TAU of the fake backend's: the agent. */
+/** What runs each TAF of the fake backend's: the agent. */
 export type FakeAgent = (
-  placed: PlacedTau,
+  placed: PlacedTaf,
   rendered: Rendered,
 ) => Promise<Outcome>;
 
 interface Kept {
   readonly agent: string;
-  readonly placed: PlacedTau;
+  readonly placed: PlacedTaf;
   readonly rendered: Rendered;
   readonly work: string;
   /** How the agent ended, once it did, and the gate was open. */
   outcome?: Outcome;
 }
 
-export class FakeBackend implements TauBackend {
+export class FakeBackend implements TafBackend {
   /**
    * What started each run submitted, as it came, and whether its call brought
-   * its TAU.
+   * its TAF.
    */
   readonly submitted: Array<{
     readonly agent: string;
@@ -58,7 +58,7 @@ export class FakeBackend implements TauBackend {
    * What a run's end waits for, besides its agent, as a run submitted takes it.
    */
   gate: Promise<void> = Promise.resolve();
-  private readonly registered = new Map<string, Tau>();
+  private readonly registered = new Map<string, Taf>();
   private readonly kept = new Map<string, Kept>();
 
   /**
@@ -74,11 +74,11 @@ export class FakeBackend implements TauBackend {
   async agents(): Promise<readonly Agent[]> {
     return [...this.registered.keys()]
       .sort()
-      .map(name => describeTau(this.tauNamed(name), name));
+      .map(name => describeTaf(this.tafNamed(name), name));
   }
 
   async describe(name: string): Promise<Agent> {
-    return describeTau(this.tauNamed(name), name);
+    return describeTaf(this.tafNamed(name), name);
   }
 
   async submit(
@@ -86,25 +86,25 @@ export class FakeBackend implements TauBackend {
     start: {readonly agent: string; readonly project?: string},
   ): Promise<string> {
     this.submitted.push({...start, brought: false});
-    const tau = this.tauNamed(start.agent);
-    return this.start(start.agent, call, async () => tau);
+    const taf = this.tafNamed(start.agent);
+    return this.start(start.agent, call, async () => taf);
   }
 
-  async submitTau(
-    tau: AsyncIterable<Uint8Array>,
+  async submitTaf(
+    taf: AsyncIterable<Uint8Array>,
     call: AsyncIterable<Uint8Array>,
     start: {readonly agent: string; readonly project?: string},
   ): Promise<string> {
     this.submitted.push({...start, brought: true});
     return this.start(start.agent, call, work =>
-      unpackTau(tau, path.join(work, 'tau')),
+      unpackTaf(taf, path.join(work, 'taf')),
     );
   }
 
-  async register(name: string, tau: AsyncIterable<Uint8Array>): Promise<void> {
+  async register(name: string, taf: AsyncIterable<Uint8Array>): Promise<void> {
     const work = await mkdtemp(path.join(this.root, 'tau-fake-registry-'));
     try {
-      this.registered.set(name, await unpackTau(tau, path.join(work, 'tau')));
+      this.registered.set(name, await unpackTaf(taf, path.join(work, 'taf')));
     } catch (error) {
       await removeAll(work);
       throw refused(error);
@@ -112,7 +112,7 @@ export class FakeBackend implements TauBackend {
   }
 
   async unregister(name: string): Promise<void> {
-    this.tauNamed(name);
+    this.tafNamed(name);
     this.registered.delete(name);
   }
 
@@ -120,7 +120,7 @@ export class FakeBackend implements TauBackend {
     return statusOf(this.runOf(id));
   }
 
-  async result(id: string): ReturnType<TauBackend['result']> {
+  async result(id: string): ReturnType<TafBackend['result']> {
     const {placed, outcome} = this.runOf(id);
     if (outcome === undefined) {
       throw new ConnectError(
@@ -164,28 +164,28 @@ export class FakeBackend implements TauBackend {
   }
 
   /**
-   * Start a run of the agent `name`, the TAU `tauOf` gives once the run's
+   * Start a run of the agent `name`, the TAF `tafOf` gives once the run's
    * directory is made, for `call`.
    */
   private async start(
     name: string,
     call: AsyncIterable<Uint8Array>,
-    tauOf: (work: string) => Promise<Tau>,
+    tafOf: (work: string) => Promise<Taf>,
   ): Promise<string> {
     const work = await mkdtemp(path.join(this.root, 'tau-fake-backend-'));
-    let placed: PlacedTau;
+    let placed: PlacedTaf;
     try {
-      const tau = await tauOf(work);
-      let admitted: AdmittedTau | undefined;
+      const taf = await tafOf(work);
+      let admitted: AdmittedTaf | undefined;
       let places: {readonly [name: string]: string} = {};
       await unpackCall(call, {
         place(envelope) {
-          admitted = admitTau(tau, envelope, name);
+          admitted = admitTaf(taf, envelope, name);
           places = placesUnder(path.join(work, 'files'), admitted.envelope);
           return places;
         },
       });
-      placed = (admitted as AdmittedTau).place(places);
+      placed = (admitted as AdmittedTaf).place(places);
     } catch (error) {
       await removeAll(work);
       throw refused(error);
@@ -202,12 +202,12 @@ export class FakeBackend implements TauBackend {
     return id;
   }
 
-  private tauNamed(name: string): Tau {
-    const tau = this.registered.get(name);
-    if (tau === undefined) {
+  private tafNamed(name: string): Taf {
+    const taf = this.registered.get(name);
+    if (taf === undefined) {
       throw new ConnectError(`no agent ${name}`, Code.NotFound);
     }
-    return tau;
+    return taf;
   }
 
   private runOf(id: string): Kept {

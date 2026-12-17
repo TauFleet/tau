@@ -1,6 +1,6 @@
 import type {Transport} from '@connectrpc/connect';
 import {createRpcAdaptor as createArunAdaptor} from '@sleepymug/arun/rpc';
-import type {TauAdaptor} from '../adaptor/adaptor.js';
+import type {TafAdaptor} from '../adaptor/adaptor.js';
 import {createRpcAdaptor} from './adaptor.js';
 
 /**
@@ -8,7 +8,7 @@ import {createRpcAdaptor} from './adaptor.js';
  * verbs over fleet's transports, as fleet finds them, in a box of fleet's or
  * as a client of fleet's gateway: agents and runs to the gateway's service
  * {@link FLEET_ARUN_SERVICE}, arun's router in front of the arun backends the
- * caller reaches, and TAUs to the service {@link FLEET_TAU_SERVICE}, a
+ * caller reaches, and TAFs to the service {@link FLEET_TAF_SERVICE}, a
  * runner's, which the router has behind it by that name. tau names no socket
  * nor path of fleet's: fleet's `@sleepymug/fleet-service-client` gives the
  * transports, loaded as the adaptor is first used, so that tau runs without
@@ -22,11 +22,11 @@ import {createRpcAdaptor} from './adaptor.js';
 export const FLEET_ARUN_SERVICE = 'arun';
 
 /**
- * The service of the runner of TAUs, by convention, which runs the TAUs a
+ * The service of the runner of TAFs, by convention, which runs the TAFs a
  * call brings and keeps those registered with it; an arun backend too, which
  * {@link FLEET_ARUN_SERVICE} knows by this name.
  */
-export const FLEET_TAU_SERVICE = 'tau';
+export const FLEET_TAF_SERVICE = 'taf';
 
 /** The fleet package that gives the transports. */
 const FLEET_CLIENT = '@sleepymug/fleet-service-client';
@@ -53,14 +53,14 @@ export interface FleetOptions {
 
 /**
  * The fleet adaptor, over fleet's transports to its services
- * {@link FLEET_ARUN_SERVICE} and {@link FLEET_TAU_SERVICE}.
+ * {@link FLEET_ARUN_SERVICE} and {@link FLEET_TAF_SERVICE}.
  */
 export function createFleetAdaptor({
   project,
   transport,
-}: FleetOptions = {}): TauAdaptor {
-  let made: Promise<TauAdaptor> | undefined;
-  const adaptor = (): Promise<TauAdaptor> => {
+}: FleetOptions = {}): TafAdaptor {
+  let made: Promise<TafAdaptor> | undefined;
+  const adaptor = (): Promise<TafAdaptor> => {
     made ??= (async () => {
       let fleet: FleetClient;
       if (transport !== undefined) {
@@ -78,7 +78,7 @@ export function createFleetAdaptor({
       }
       const told = project === undefined ? {} : {project};
       const runner = createRpcAdaptor({
-        transport: fleet.serviceTransport(FLEET_TAU_SERVICE),
+        transport: fleet.serviceTransport(FLEET_TAF_SERVICE),
         ...told,
       });
       return {
@@ -86,8 +86,8 @@ export function createFleetAdaptor({
           transport: fleet.serviceTransport(FLEET_ARUN_SERVICE),
           ...told,
         }),
-        submitTau: async (job, signal) =>
-          `${FLEET_TAU_SERVICE}/${await runner.submitTau(job, signal)}`,
+        submitTaf: async (job, signal) =>
+          `${FLEET_TAF_SERVICE}/${await runner.submitTaf(job, signal)}`,
         register: runner.register,
         unregister: runner.unregister,
       };
@@ -103,7 +103,7 @@ export function createFleetAdaptor({
     trace: async (id, signal) => (await adaptor()).trace(id, signal),
     release: async id => (await adaptor()).release(id),
     runs: async signal => (await adaptor()).runs(signal),
-    submitTau: async (job, signal) => (await adaptor()).submitTau(job, signal),
+    submitTaf: async (job, signal) => (await adaptor()).submitTaf(job, signal),
     register: async (...args) => (await adaptor()).register(...args),
     unregister: async (name, signal) =>
       (await adaptor()).unregister(name, signal),

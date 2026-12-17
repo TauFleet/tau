@@ -1,7 +1,7 @@
 /**
  * The client (docs/spec/client.md): it lists and describes a backend's agents,
- * reads TAUs, checks a call of either where the caller is, hands the run to an
- * adaptor, and registers TAUs with a backend.
+ * reads TAFs, checks a call of either where the caller is, hands the run to an
+ * adaptor, and registers TAFs with a backend.
  */
 export {
   type AbortOptions,

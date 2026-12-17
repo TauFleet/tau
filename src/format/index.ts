@@ -1,18 +1,18 @@
 /**
- * `@sleepymug/tau/format`: the TAU format (docs/spec/index.md): a TAU's
+ * `@sleepymug/tau/format`: TAF, the format (docs/spec/index.md): a TAF's
  * directory, read and checked; its description, as arun has an agent's; what
- * its agent is given, its prompt, args and init expanded; and the TAU as a tar
+ * its agent is given, its prompt, args and init expanded; and the TAF as a tar
  * archive, as it goes with a call or to a registry.
  */
-export {packTau, unpackTau} from './bundle.js';
+export {packTaf, unpackTaf} from './bundle.js';
 export {AUTHOR_DIR, excluder} from './exclude.js';
-export {SELF, TAU_FALLBACK, TAU_RUN, TAU_SKIP} from './model.js';
+export {SELF, TAF_FALLBACK, TAF_RUN, TAF_SKIP} from './model.js';
 export {type Expanded, shellWord} from './placeholders.js';
 export {
-  checkTauCall,
-  describeTau,
-  loadTau,
+  checkTafCall,
+  describeTaf,
+  loadTaf,
   type Skill,
-  type Tau,
-  tauName,
-} from './tau.js';
+  type Taf,
+  tafName,
+} from './taf.js';

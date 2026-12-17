@@ -2,7 +2,7 @@ import os from 'node:os';
 import path from 'node:path';
 import type {Adaptor} from '@sleepymug/arun/adaptor';
 import {rpcTransport} from '@sleepymug/arun/rpc';
-import type {TauAdaptor} from '../adaptor/adaptor.js';
+import type {TafAdaptor} from '../adaptor/adaptor.js';
 import {createDummyAdaptor} from '../adaptors/dummy.js';
 import {createClient, type TauClient} from '../client/client.js';
 import {
@@ -37,7 +37,7 @@ export function stateDir(env: Env): string {
 
 /**
  * The adaptors built into tau, each made here, none loaded by name: `dummy`,
- * its state in `state`; `fleet`, at fleet's services `arun` and `tau`, as fleet
+ * its state in `state`; `fleet`, at fleet's services `arun` and `taf`, as fleet
  * finds them; and `rpc`, at the backend's socket and path, `$TAU_RPC_SOCKET`
  * and `$TAU_RPC_PATH`, or the config's; each telling the backend the caller's
  * folder, `cwd`.
@@ -47,7 +47,7 @@ export function defaultAdaptors(
   env: Env,
   cwd: string,
   config: Config = {adaptors: {}},
-): {readonly [name: string]: TauAdaptor} {
+): {readonly [name: string]: TafAdaptor} {
   const place = defaultRpcPlace(env) ?? config.adaptors.rpc;
   return {
     dummy: createDummyAdaptor({state: path.join(state, 'dummy')}),
@@ -63,7 +63,7 @@ export function defaultAdaptors(
 }
 
 /** The rpc adaptor when nothing names where its backend is. */
-const nowhere: TauAdaptor = (() => {
+const nowhere: TafAdaptor = (() => {
   const fail = (): Promise<never> =>
     Promise.reject(
       new Error(
@@ -74,7 +74,7 @@ const nowhere: TauAdaptor = (() => {
     agents: fail,
     describe: fail,
     submit: fail,
-    submitTau: fail,
+    submitTaf: fail,
     status: fail,
     result: fail,
     trace: fail,
@@ -101,7 +101,7 @@ export interface DefaultClientOptions {
   /** The environment; by default `process.env`. */
   readonly env?: Env;
   /** The adaptors, by name; by default {@link defaultAdaptors}. */
-  readonly adaptors?: {readonly [name: string]: Adaptor | TauAdaptor};
+  readonly adaptors?: {readonly [name: string]: Adaptor | TafAdaptor};
 }
 
 /** The default client, and the adaptor its verbs go through by default. */

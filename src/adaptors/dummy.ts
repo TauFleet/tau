@@ -29,22 +29,22 @@ import {
   unpackCall,
   unpackResult,
 } from '@sleepymug/arun/wire-tar';
-import type {TauAdaptor} from '../adaptor/adaptor.js';
-import {packTau, unpackTau} from '../format/bundle.js';
-import {describeTau, loadTau, type Tau} from '../format/tau.js';
+import type {TafAdaptor} from '../adaptor/adaptor.js';
+import {packTaf, unpackTaf} from '../format/bundle.js';
+import {describeTaf, loadTaf, type Taf} from '../format/taf.js';
 import {messageOf} from '../format/util.js';
 import {
-  type AdmittedTau,
-  admitTau,
-  type PlacedTau,
+  type AdmittedTaf,
+  admitTaf,
+  type PlacedTaf,
   type Rendered,
 } from '../runner/runner.js';
 
 /**
  * The dummy adaptor: a loopback to a dummy runner of its own, in this process,
  * which keeps what it keeps on the file system, so that another process finds
- * it. It runs TAUs alone: those a call brings, and those registered with it,
- * each its agent of a name. It packs a job as tar archives, the TAU's and the
+ * it. It runs TAFs alone: those a call brings, and those registered with it,
+ * each its agent of a name. It packs a job as tar archives, the TAF's and the
  * call's (docs/spec/serialization.md), and the dummy runner unpacks them with
  * the runner's helpers, runs a dummy agent, and keeps the result, a tar
  * archive too, with the run's status and its trace beside it, until the run is
@@ -60,7 +60,7 @@ export const DUMMY_TRACE = 'tau-dummy';
 
 /** A run, as the dummy agent is given it. */
 export interface DummyRun {
-  readonly placed: PlacedTau;
+  readonly placed: PlacedTaf;
   readonly rendered: Rendered;
   readonly signal: AbortSignal;
   /**
@@ -77,7 +77,7 @@ export interface DummyOptions {
   /** By default {@link echoAgent}. */
   readonly agent?: DummyAgent;
   /**
-   * Where the dummy runner keeps the TAUs registered with it, `agents/`, and
+   * Where the dummy runner keeps the TAFs registered with it, `agents/`, and
    * its runs, `runs/`; by default under the system's temporary directory.
    */
   readonly state?: string;
@@ -112,13 +112,13 @@ interface About {
 }
 
 /** The dummy adaptor, its runner running `options.agent`. */
-export function createDummyAdaptor(options: DummyOptions = {}): TauAdaptor {
+export function createDummyAdaptor(options: DummyOptions = {}): TafAdaptor {
   const {agent: dummy = echoAgent} = options;
   const state =
     options.state ?? path.join(os.tmpdir(), `tau-dummy-${os.userInfo().uid}`);
   const agents = path.join(state, 'agents');
   const spool = path.join(state, 'runs');
-  /** Where the TAU registered as `name` is. */
+  /** Where the TAF registered as `name` is. */
   const registered = (name: string): string => {
     if (!AGENT_NAME.test(name)) {
       throw new Error(
@@ -127,15 +127,15 @@ export function createDummyAdaptor(options: DummyOptions = {}): TauAdaptor {
     }
     return path.join(agents, name);
   };
-  /** The TAU registered as `name`. */
-  const tauNamed = (name: string): Tau => {
-    let tau: Tau;
+  /** The TAF registered as `name`. */
+  const tafNamed = (name: string): Taf => {
+    let taf: Taf;
     try {
-      tau = loadTau(registered(name));
+      taf = loadTaf(registered(name));
     } catch (error) {
       throw new Error(`no agent ${name}`, {cause: error});
     }
-    return tau;
+    return taf;
   };
   const kept = (id: string, extension: 'tar' | 'json'): string => {
     if (!/^[0-9a-f-]+$/u.test(id)) throw new Error(`no run ${id}`);
@@ -163,30 +163,30 @@ export function createDummyAdaptor(options: DummyOptions = {}): TauAdaptor {
   };
 
   /**
-   * The dummy runner: takes in a call's archive, of the TAU `tau` gives, once
+   * The dummy runner: takes in a call's archive, of the TAF `taf` gives, once
    * the run's directory is made, as the agent `name`; runs it; and keeps its
    * result's.
    */
   const serve = async (
     name: string,
-    tau: (work: string) => Promise<Tau>,
+    taf: (work: string) => Promise<Taf>,
     call: AsyncIterable<Uint8Array>,
     signal: AbortSignal,
   ): Promise<string> => {
     const id = randomUUID();
     const work = await mkdtemp(path.join(os.tmpdir(), 'tau-dummy-run-'));
     try {
-      const loaded = await tau(work);
-      let admitted: AdmittedTau | undefined;
+      const loaded = await taf(work);
+      let admitted: AdmittedTaf | undefined;
       let places: {readonly [name: string]: string} = {};
       await unpackCall(call, {
         place(envelope) {
-          admitted = admitTau(loaded, envelope, name);
+          admitted = admitTaf(loaded, envelope, name);
           places = placesUnder(path.join(work, 'files'), admitted.envelope);
           return places;
         },
       });
-      const placed = (admitted as AdmittedTau).place(places);
+      const placed = (admitted as AdmittedTaf).place(places);
       const rendered = placed.render();
       const events: Json[] = [
         {type: 'admitted', envelope: placed.envelope as unknown as Json},
@@ -246,27 +246,27 @@ export function createDummyAdaptor(options: DummyOptions = {}): TauAdaptor {
       return names
         .filter(name => AGENT_NAME.test(name))
         .sort()
-        .map(name => describeTau(tauNamed(name), name));
+        .map(name => describeTaf(tafNamed(name), name));
     },
     async describe(name, signal): Promise<Agent> {
       signal?.throwIfAborted();
-      return describeTau(tauNamed(name), name);
+      return describeTaf(tafNamed(name), name);
     },
     async submit(job, signal) {
       signal?.throwIfAborted();
-      const tau = tauNamed(job.agent);
+      const taf = tafNamed(job.agent);
       return serve(
         job.agent,
-        async () => tau,
+        async () => taf,
         packCall(job),
         signal ?? new AbortController().signal,
       );
     },
-    async submitTau(job, signal) {
+    async submitTaf(job, signal) {
       signal?.throwIfAborted();
       return serve(
         job.agent,
-        work => unpackTau(packTau(job.tau), path.join(work, 'tau')),
+        work => unpackTaf(packTaf(job.taf), path.join(work, 'taf')),
         packCall(job),
         signal ?? new AbortController().signal,
       );
@@ -308,22 +308,22 @@ export function createDummyAdaptor(options: DummyOptions = {}): TauAdaptor {
       }
       return listed;
     },
-    async register(name, tau, signal) {
+    async register(name, taf, signal) {
       signal?.throwIfAborted();
       const at = registered(name);
       await mkdir(agents, {recursive: true, mode: 0o700});
       const staged = await mkdtemp(path.join(agents, '.registering-'));
       try {
-        await unpackTau(packTau(tau), path.join(staged, 'tau'));
+        await unpackTaf(packTaf(taf), path.join(staged, 'taf'));
         await rm(at, {recursive: true, force: true});
-        await rename(path.join(staged, 'tau'), at);
+        await rename(path.join(staged, 'taf'), at);
       } finally {
         await removeAll(staged);
       }
     },
     async unregister(name, signal) {
       signal?.throwIfAborted();
-      tauNamed(name);
+      tafNamed(name);
       await removeAll(registered(name));
     },
   };

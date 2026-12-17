@@ -31,7 +31,7 @@ import {
   type LoopbackAgent,
   type LoopbackRun,
 } from '@sleepymug/arun/loopback';
-import type {TauAdaptor, TauJob} from '../adaptor/adaptor.js';
+import type {TafAdaptor, TafJob} from '../adaptor/adaptor.js';
 import {
   createDummyAdaptor,
   DUMMY_TRACE,
@@ -1000,12 +1000,12 @@ test('a report from an adaptor that does not give back what its targets ask is a
   );
 });
 
-/** A TAU that edits a site, as {@link EDIT} does, in a directory of its own. */
-function editTau(dir: string): string {
+/** A TAF that edits a site, as {@link EDIT} does, in a directory of its own. */
+function editTaf(dir: string): string {
   return write(dir, {
     'PROMPT.md':
       'Edit ${site} by ${rules}, in a ${tone} tone, with ${extras}; report to ${report}, and write ${pages}. Your notes are in ${self}/notes.md.\n',
-    'tau.json': JSON.stringify({
+    'taf.json': JSON.stringify({
       description: 'Edits a site by its rules.',
       files: EDIT.files,
       args: EDIT.args,
@@ -1019,9 +1019,9 @@ function editTau(dir: string): string {
 
 /**
  * A dummy agent that edits as {@link editor} does, and records each run it is
- * given, and what the TAU it was given holds.
+ * given, and what the TAF it was given holds.
  */
-function tauEditor(
+function tafEditor(
   seen: Array<{run: DummyRun; notes: string; tests: boolean}> = [],
 ): DummyAgent {
   const edit = editor();
@@ -1040,45 +1040,45 @@ function tauEditor(
 }
 
 /** A dummy adaptor of its own, keeping what it keeps under `state`. */
-function dummy(state: string, agent: DummyAgent): TauAdaptor {
+function dummy(state: string, agent: DummyAgent): TafAdaptor {
   return createDummyAdaptor({agent, state: path.join(tmp, state)});
 }
 
-/** A TAU adaptor that records each job of a TAU, and hands it to `inner`. */
-function recordingTaus(inner: TauAdaptor, jobs: TauJob[]): TauAdaptor {
+/** A TAF adaptor that records each job of a TAF, and hands it to `inner`. */
+function recordingTafs(inner: TafAdaptor, jobs: TafJob[]): TafAdaptor {
   return {
     ...inner,
-    submitTau: (job, signal) => (jobs.push(job), inner.submitTau(job, signal)),
+    submitTaf: (job, signal) => (jobs.push(job), inner.submitTaf(job, signal)),
   };
 }
 
-test('a TAU is run by its directory: described and checked where the caller is, and its TAU, but what it leaves out, goes with the call', async () => {
-  const tau = editTau('tau-anonymous');
-  const caller = home('home-tau');
+test('a TAF is run by its directory: described and checked where the caller is, and its TAF, but what it leaves out, goes with the call', async () => {
+  const taf = editTaf('taf-anonymous');
+  const caller = home('home-taf');
   const seen: Array<{run: DummyRun; notes: string; tests: boolean}> = [];
-  const jobs: TauJob[] = [];
-  const adaptor = recordingTaus(
-    dummy('state-anonymous', tauEditor(seen)),
+  const jobs: TafJob[] = [];
+  const adaptor = recordingTafs(
+    dummy('state-anonymous', tafEditor(seen)),
     jobs,
   );
   const client = createClient({adaptors: {dummy: adaptor}});
 
   // Read where the caller is; the backend is not asked, and knows no agent.
-  const described: Agent = {...EDIT, name: 'tau-anonymous'};
-  assert.deepEqual(await client.describe({tau}), described);
+  const described: Agent = {...EDIT, name: 'taf-anonymous'};
+  assert.deepEqual(await client.describe({taf}), described);
   assert.deepEqual(
-    (await client.check({tau}, CALL, {cwd: caller})).paths.site,
+    (await client.check({taf}, CALL, {cwd: caller})).paths.site,
     path.join(caller, 'site'),
   );
   assert.deepEqual(await client.agents(), []);
   assert.deepEqual(await client.runs(), []);
 
-  const run = await client.start({tau}, CALL, {cwd: caller});
+  const run = await client.start({taf}, CALL, {cwd: caller});
   assert.match(run.id, /^dummy:/u);
   assert.deepEqual(await client.runs(), [
     {
       id: run.id,
-      agent: 'tau-anonymous',
+      agent: 'taf-anonymous',
       status: {state: 'ended', result: 1, ok: true},
     },
   ]);
@@ -1092,20 +1092,20 @@ test('a TAU is run by its directory: described and checked where the caller is, 
     'rules: rules\n',
   );
 
-  // The TAU goes with the call, as the agent its name gives.
-  const [job] = jobs as [TauJob];
-  assert.equal(job.agent, 'tau-anonymous');
-  assert.equal(job.tau.dir, tau);
+  // The TAF goes with the call, as the agent its name gives.
+  const [job] = jobs as [TafJob];
+  assert.equal(job.agent, 'taf-anonymous');
+  assert.equal(job.taf.dir, taf);
   assert.deepEqual(job.inputs.rules, path.join(caller, 'style.md'));
 
-  // The runner has its own copy of the TAU, without what `exclude` leaves out,
-  // and renders the prompt with its places and where the TAU is.
+  // The runner has its own copy of the TAF, without what `exclude` leaves out,
+  // and renders the prompt with its places and where the TAF is.
   const [{run: given, notes, tests}] = seen as [
     {run: DummyRun; notes: string; tests: boolean},
   ];
   const {placed, rendered} = given;
   const at = (name: string) => placed.places[name] as string;
-  assert.notEqual(rendered.self, tau);
+  assert.notEqual(rendered.self, taf);
   assert.equal(notes, 'Be brief.\n');
   assert.equal(tests, false);
   assert.equal(
@@ -1126,23 +1126,23 @@ test('a TAU is run by its directory: described and checked where the caller is, 
   assert.deepEqual(await client.runs(), []);
 });
 
-test('a TAU registered with a backend is its agent, by its name, until it is unregistered', async () => {
-  const tau = editTau('edit-site');
+test('a TAF registered with a backend is its agent, by its name, until it is unregistered', async () => {
+  const taf = editTaf('edit-site');
   const caller = home('home-registered');
   const seen: Array<{run: DummyRun; notes: string; tests: boolean}> = [];
   const client = createClient({
-    adaptors: {dummy: dummy('state-registered', tauEditor(seen))},
+    adaptors: {dummy: dummy('state-registered', tafEditor(seen))},
   });
   const named: Agent = {...EDIT, name: 'edit-site'};
   const renamed: Agent = {...EDIT, name: 'editor'};
-  assert.deepEqual(await client.register(tau), named);
-  assert.deepEqual(await client.register(tau, {name: 'editor'}), renamed);
+  assert.deepEqual(await client.register(taf), named);
+  assert.deepEqual(await client.register(taf, {name: 'editor'}), renamed);
   assert.deepEqual(await client.agents(), [named, renamed]);
   assert.deepEqual(await client.describe('editor'), renamed);
 
   // The backend keeps its own copy: what changes in the directory since does
   // not reach it, until it is registered again.
-  writeFileSync(path.join(tau, 'notes.md'), 'Be thorough.\n');
+  writeFileSync(path.join(taf, 'notes.md'), 'Be thorough.\n');
   assert.deepEqual(await client.run('editor', CALL, {cwd: caller}), {
     result: 1,
     ok: true,
@@ -1154,7 +1154,7 @@ test('a TAU registered with a backend is its agent, by its name, until it is unr
     readFileSync(path.join(caller, 'out', 'report.md'), 'utf8'),
     'rules: rules\n',
   );
-  await client.register(tau, {name: 'editor'});
+  await client.register(taf, {name: 'editor'});
   await client.run('editor', CALL, {cwd: home('home-registered-again')});
   assert.equal(seen[1]?.notes, 'Be thorough.\n');
 
@@ -1166,13 +1166,13 @@ test('a TAU registered with a backend is its agent, by its name, until it is unr
   );
 });
 
-test("a client's adaptors may be arun's, which run its agents by name, beside TAU adaptors, which run TAUs too", async () => {
+test("a client's adaptors may be arun's, which run its agents by name, beside TAF adaptors, which run TAFs too", async () => {
   const caller = home('home-mixed');
-  const tau = editTau('tau-mixed');
+  const taf = editTaf('taf-mixed');
   const client = createClient({
     adaptors: {
       loopback: loopback(shouter),
-      dummy: dummy('state-mixed', tauEditor()),
+      dummy: dummy('state-mixed', tafEditor()),
     },
   });
   assert.deepEqual(await client.run('shout', SHOUT_CALL, {cwd: caller}), {
@@ -1181,7 +1181,7 @@ test("a client's adaptors may be arun's, which run its agents by name, beside TA
     text: 'Shouted.',
   });
   assert.deepEqual(
-    await client.run({tau}, CALL, {cwd: caller, adaptor: 'dummy'}),
+    await client.run({taf}, CALL, {cwd: caller, adaptor: 'dummy'}),
     {result: 1, ok: true, text: 'Done.'},
   );
   assert.equal(

@@ -2,15 +2,15 @@ import {create} from '@bufbuild/protobuf';
 import {ConnectError, createClient, type Transport} from '@connectrpc/connect';
 import {createRpcAdaptor as createArunAdaptor} from '@sleepymug/arun/rpc';
 import {packCall} from '@sleepymug/arun/wire-tar';
-import type {TauAdaptor} from '../adaptor/adaptor.js';
-import {packTau} from '../format/bundle.js';
-import {RegisterRequestSchema, Registry} from '../gen/tau/v1/registry_pb.js';
-import {SubmitRequestSchema, Taus} from '../gen/tau/v1/taus_pb.js';
+import type {TafAdaptor} from '../adaptor/adaptor.js';
+import {packTaf} from '../format/bundle.js';
+import {RegisterRequestSchema, Registry} from '../gen/taf/v1/registry_pb.js';
+import {SubmitRequestSchema, Tafs} from '../gen/taf/v1/tafs_pb.js';
 
 /**
  * The rpc adaptor (docs/spec/rpc.md): agents of a backend that serves
- * `arun.v1.Agents` and `arun.v1.Runs`, arun's rpc adaptor's, and, for TAUs,
- * `tau.v1.Taus` and `tau.v1.Registry`, over one Connect transport, such as
+ * `arun.v1.Agents` and `arun.v1.Runs`, arun's rpc adaptor's, and, for TAFs,
+ * `taf.v1.Tafs` and `taf.v1.Registry`, over one Connect transport, such as
  * {@link rpcTransport}'s to a socket, a gateway's that carries the calls to the
  * backend, or a backend's own routes in the caller's process.
  */
@@ -26,16 +26,16 @@ export interface RpcOptions {
 }
 
 /** The rpc adaptor, over `transport`. */
-export function createRpcAdaptor({transport, project}: RpcOptions): TauAdaptor {
+export function createRpcAdaptor({transport, project}: RpcOptions): TafAdaptor {
   const arun = createArunAdaptor({
     transport,
     ...(project === undefined ? {} : {project}),
   });
-  const taus = createClient(Taus, transport);
+  const tafs = createClient(Tafs, transport);
   const registry = createClient(Registry, transport);
   return {
     ...arun,
-    async submitTau(job, signal) {
+    async submitTaf(job, signal) {
       async function* requests() {
         yield create(SubmitRequestSchema, {
           request: {
@@ -46,9 +46,9 @@ export function createRpcAdaptor({transport, project}: RpcOptions): TauAdaptor {
             },
           },
         });
-        for await (const chunk of packTau(job.tau)) {
+        for await (const chunk of packTaf(job.taf)) {
           yield create(SubmitRequestSchema, {
-            request: {case: 'tau', value: chunk},
+            request: {case: 'taf', value: chunk},
           });
         }
         for await (const chunk of packCall(job)) {
@@ -57,18 +57,18 @@ export function createRpcAdaptor({transport, project}: RpcOptions): TauAdaptor {
           });
         }
       }
-      const {id} = await backend(taus.submit(requests(), options(signal)));
+      const {id} = await backend(tafs.submit(requests(), options(signal)));
       if (id === '') throw broke('submit gave no id');
       return id;
     },
-    async register(name, tau, signal) {
+    async register(name, taf, signal) {
       async function* requests() {
         yield create(RegisterRequestSchema, {
           request: {case: 'name', value: name},
         });
-        for await (const chunk of packTau(tau)) {
+        for await (const chunk of packTaf(taf)) {
           yield create(RegisterRequestSchema, {
-            request: {case: 'tau', value: chunk},
+            request: {case: 'taf', value: chunk},
           });
         }
       }

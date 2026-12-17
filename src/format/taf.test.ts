@@ -11,12 +11,12 @@ import path from 'node:path';
 import {after, test} from 'node:test';
 import {type Call, type ResolvedCall, resolveCall} from '@sleepymug/arun';
 import {
-  checkTauCall,
-  describeTau,
-  loadTau,
+  checkTafCall,
+  describeTaf,
+  loadTaf,
   shellWord,
-  type Tau,
-  tauName,
+  type Taf,
+  tafName,
 } from './index.js';
 
 const tmp = mkdtempSync(path.join(os.tmpdir(), 'tau-format-'));
@@ -99,28 +99,28 @@ const CALL = {
   },
 };
 
-/** A TAU of `tau.json` and `prompt`, written under `dir`. */
-function tauOf(dir: string, json: object, prompt = 'Go.'): Tau {
-  return loadTau(write(dir, {'PROMPT.md': prompt, 'tau.json': json}));
+/** A TAF of `taf.json` and `prompt`, written under `dir`. */
+function tafOf(dir: string, json: object, prompt = 'Go.'): Taf {
+  return loadTaf(write(dir, {'PROMPT.md': prompt, 'taf.json': json}));
 }
-function replace(): Tau {
-  return tauOf('replace', REPLACE, PROMPT);
+function replace(): Taf {
+  return tafOf('replace', REPLACE, PROMPT);
 }
-/** `call` of `tau`, resolved against its description, for a caller at `cwd`. */
-function resolve(tau: Tau, call: Call): ResolvedCall {
-  return resolveCall(describeTau(tau), call, cwd);
+/** `call` of `taf`, resolved against its description, for a caller at `cwd`. */
+function resolve(taf: Taf, call: Call): ResolvedCall {
+  return resolveCall(describeTaf(taf), call, cwd);
 }
 
-test('a TAU is described as an agent, and a call of it expanded with where the agent sees each file', () => {
-  const tau = replace();
-  assert.equal(tau.description, REPLACE.description);
-  assert.deepEqual(tau.files, REPLACE.files);
-  assert.deepEqual(tau.args, REPLACE.args);
-  assert.deepEqual(describeTau(tau), {name: 'replace', ...REPLACE});
-  const resolved = resolve(tau, CALL);
+test('a TAF is described as an agent, and a call of it expanded with where the agent sees each file', () => {
+  const taf = replace();
+  assert.equal(taf.description, REPLACE.description);
+  assert.deepEqual(taf.files, REPLACE.files);
+  assert.deepEqual(taf.args, REPLACE.args);
+  assert.deepEqual(describeTaf(taf), {name: 'replace', ...REPLACE});
+  const resolved = resolve(taf, CALL);
 
   // A runtime that does not copy has the agent see each file at its path.
-  const run = tau.expand(resolved, atPaths(resolved));
+  const run = taf.expand(resolved, atPaths(resolved));
   assert.equal(
     run.prompt,
     `Make the replacements in /home/u/site, following /home/u/style.md and the house style, in /guides/house/style.md, in a dry tone: [{"old":"colour","new":"color"}].
@@ -134,7 +134,7 @@ Then write each changed file, and how many replacements it got, to /home/u/out/r
   assert.equal(run.init, undefined);
 
   // A runtime that copies places each file where it likes.
-  const placed = tau.expand(resolved, {
+  const placed = taf.expand(resolved, {
     site: '/work/1/site',
     rules: '/work/2/style.md',
     report: '/work/3/report.md',
@@ -149,27 +149,27 @@ Then write each changed file, and how many replacements it got, to /home/u/out/r
     'the house style, in /work/4/house/style.md',
   );
   assert.throws(
-    () => tau.expand(resolved, {site: '/work/site'}),
+    () => taf.expand(resolved, {site: '/work/site'}),
     /^TypeError: rules: has no place$/u,
   );
 });
 
-test("a TAU is described by the name it is given, or by its directory's base name, or `tau` where that is no agent's name", () => {
-  const tau = tauOf('plan-trip', {description: 'Plan a trip.'});
-  assert.deepEqual(describeTau(tau), {
+test("a TAF is described by the name it is given, or by its directory's base name, or `taf` where that is no agent's name", () => {
+  const taf = tafOf('plan-trip', {description: 'Plan a trip.'});
+  assert.deepEqual(describeTaf(taf), {
     name: 'plan-trip',
     description: 'Plan a trip.',
     files: {},
   });
-  assert.equal(describeTau(tau, 'trips.v2').name, 'trips.v2');
-  assert.equal(tauName(tau.dir), 'plan-trip');
-  assert.equal(tauName(path.join(tmp, 'my trip')), 'tau');
-  assert.equal(tauName(path.join(tmp, '.hidden')), 'tau');
-  assert.equal(describeTau(tauOf('my trip', {})).name, 'tau');
+  assert.equal(describeTaf(taf, 'trips.v2').name, 'trips.v2');
+  assert.equal(tafName(taf.dir), 'plan-trip');
+  assert.equal(tafName(path.join(tmp, 'my trip')), 'taf');
+  assert.equal(tafName(path.join(tmp, '.hidden')), 'taf');
+  assert.equal(describeTaf(tafOf('my trip', {})).name, 'taf');
 });
 
-test("the args' placeholders expand as arun has them, with the places of the TAU's call", () => {
-  const tau = tauOf('argsplaceholders', {
+test("the args' placeholders expand as arun has them, with the places of the TAF's call", () => {
+  const taf = tafOf('argsplaceholders', {
     files: {site: {kind: 'dir', mode: 'replace', description: 'The site.'}},
     args: {type: 'object', properties: {later: {type: 'string'}}},
   });
@@ -179,10 +179,10 @@ test("the args' placeholders expand as arun has them, with the places of the TAU
     page: {name: 'about', path: '${site}/${page.name}.html'},
   };
   assert.deepEqual(
-    tau.expand(
-      resolve(tau, {files: {site: 's'}, args}),
+    taf.expand(
+      resolve(taf, {files: {site: 's'}, args}),
       {site: '/work/s'},
-      '/tau',
+      '/taf',
     ).args,
     {
       start: '/work/s/index.html',
@@ -195,63 +195,63 @@ test("the args' placeholders expand as arun has them, with the places of the TAU
   );
   // `self` is the prompt's and init's: the args do not name it.
   assert.throws(
-    () => resolve(tau, {files: {site: 's'}, args: {x: '${self}/a'}}),
+    () => resolve(taf, {files: {site: 's'}, args: {x: '${self}/a'}}),
     /args\.x: \$\{self\} names neither a file nor an arg/,
   );
   const site = {mode: 'replace', kind: 'dir', base: 's'} as const;
   assert.throws(
     () =>
-      tau.expand({files: {site}, args: {loop: '${loop}'}}, {site: '/work/s'}),
+      taf.expand({files: {site}, args: {loop: '${loop}'}}, {site: '/work/s'}),
     /^TypeError: the args do not expand:\n {2}args\.loop: names itself$/u,
   );
 });
 
-test('a TAU without tau.json takes no files and no args', () => {
-  const tau = loadTau(
+test('a TAF without taf.json takes no files and no args', () => {
+  const taf = loadTaf(
     write('plain', {
       'PROMPT.md': 'Say hi. Costs $1, and $${x} stays as it is.',
     }),
   );
   assert.deepEqual(
-    [tau.description, tau.files, tau.args, tau.init, tau.exclude, tau.skills],
+    [taf.description, taf.files, taf.args, taf.init, taf.exclude, taf.skills],
     [undefined, {}, undefined, undefined, [], []],
   );
-  assert.deepEqual(describeTau(tau), {name: 'plain', files: {}});
+  assert.deepEqual(describeTaf(taf), {name: 'plain', files: {}});
   const empty = {files: {}, args: {}};
-  assert.deepEqual(tau.expand(empty, {}), {
+  assert.deepEqual(taf.expand(empty, {}), {
     prompt: 'Say hi. Costs $1, and ${x} stays as it is.',
     args: {},
     init: undefined,
   });
-  assert.throws(() => loadTau(tmp), /not a TAU \(no PROMPT\.md\)/);
+  assert.throws(() => loadTaf(tmp), /not a TAF \(no PROMPT\.md\)/);
 });
 
-test("a TAU's init is the command tau.json gives, its placeholders the TAU's own directory and the files, each one word for sh", () => {
-  const tau = tauOf('init', {
+test("a TAF's init is the command taf.json gives, its placeholders the TAF's own directory and the files, each one word for sh", () => {
+  const taf = tafOf('init', {
     files: {notes: {kind: 'file', mode: 'in', description: 'Notes.'}},
     init: 'node ${self}/init.mts ${notes} $${HOME}',
   });
-  assert.equal(tau.init, 'node ${self}/init.mts ${notes} $${HOME}');
-  const call = resolve(tau, {files: {notes: 'my notes.md'}});
+  assert.equal(taf.init, 'node ${self}/init.mts ${notes} $${HOME}');
+  const call = resolve(taf, {files: {notes: 'my notes.md'}});
   assert.equal(
-    tau.expand(call, atPaths(call)).init,
-    `node ${tau.dir}/init.mts '/home/u/my notes.md' \${HOME}`,
+    taf.expand(call, atPaths(call)).init,
+    `node ${taf.dir}/init.mts '/home/u/my notes.md' \${HOME}`,
   );
   assert.equal(
-    tau.expand(call, {notes: '/tau/in/n.md'}, '/tau/self').init,
-    'node /tau/self/init.mts /tau/in/n.md ${HOME}',
+    taf.expand(call, {notes: '/taf/in/n.md'}, '/taf/self').init,
+    'node /taf/self/init.mts /taf/in/n.md ${HOME}',
   );
   assert.equal(
-    tau.expand(call, {notes: '/n.md'}, "/my taus/it's").init,
-    "node '/my taus/it'\\''s'/init.mts /n.md ${HOME}",
+    taf.expand(call, {notes: '/n.md'}, "/my tafs/it's").init,
+    "node '/my tafs/it'\\''s'/init.mts /n.md ${HOME}",
   );
   assert.equal(
-    tauOf('noinit', {}).expand({files: {}, args: {}}, {}).init,
+    tafOf('noinit', {}).expand({files: {}, args: {}}, {}).init,
     undefined,
   );
   // It names no arg: a program reads the args from the run context.
   const refused = (init: string) => () =>
-    tauOf('initnames', {
+    tafOf('initnames', {
       args: {
         type: 'object',
         properties: {term: {type: 'string', description: 'A term.'}},
@@ -260,35 +260,35 @@ test("a TAU's init is the command tau.json gives, its placeholders the TAU's own
     });
   assert.throws(
     refused('node ${self}/init.mts ${term}'),
-    /tau\.json: `init`: \$\{term\} names neither \$\{self\} nor a file: init reads the args from the run context/,
+    /taf\.json: `init`: \$\{term\} names neither \$\{self\} nor a file: init reads the args from the run context/,
   );
   assert.throws(
     refused('node ${self'),
-    /tau\.json: `init`: \$\{self is not closed/,
+    /taf\.json: `init`: \$\{self is not closed/,
   );
 });
 
-test("what a TAU asks of particular backends is kept as tau.json gives it, each backend's own", () => {
+test("what a TAF asks of particular backends is kept as taf.json gives it, each backend's own", () => {
   const backends = {
-    'dsh-tau': {image: 'python'},
+    'dsh-taf': {image: 'python'},
     other: {anything: [1, {nested: true}]},
   };
-  assert.deepEqual(tauOf('backends', {backends}).backends, backends);
-  assert.deepEqual(tauOf('nobackends', {}).backends, {});
+  assert.deepEqual(tafOf('backends', {backends}).backends, backends);
+  assert.deepEqual(tafOf('nobackends', {}).backends, {});
 });
 
-test('tau.json outside the spec is refused, naming the file and the reason', () => {
+test('taf.json outside the spec is refused, naming the file and the reason', () => {
   const file = {kind: 'file', mode: 'in', description: 'A file.'};
   const object = {type: 'object'};
   const refused: Array<[string, unknown, RegExp]> = [
-    ['syntax', '{', /tau\.json: is not JSON/],
-    ['array', [], /tau\.json: must be an object/],
-    ['unknown', {files: {}, shell: 'bash'}, /tau\.json: unknown key "shell"/],
-    ['params', {params: {}}, /tau\.json: unknown key "params"/],
+    ['syntax', '{', /taf\.json: is not JSON/],
+    ['array', [], /taf\.json: must be an object/],
+    ['unknown', {files: {}, shell: 'bash'}, /taf\.json: unknown key "shell"/],
+    ['params', {params: {}}, /taf\.json: unknown key "params"/],
     [
       'description',
       {description: ['hi']},
-      /tau\.json: `description` must be a string/,
+      /taf\.json: `description` must be a string/,
     ],
     [
       'fileslist',
@@ -303,7 +303,7 @@ test('tau.json outside the spec is refused, naming the file and the reason', () 
     [
       'self',
       {files: {self: file}},
-      /`files`: `self` names the TAU's own directory, so a file cannot have that name/,
+      /`files`: `self` names the TAF's own directory, so a file cannot have that name/,
     ],
     [
       'value',
@@ -354,7 +354,7 @@ test('tau.json outside the spec is refused, naming the file and the reason', () 
     [
       'argself',
       {args: {...object, properties: {self: {}}}},
-      /`args`: `self` names the TAU's own directory, so an arg cannot have that name/,
+      /`args`: `self` names the TAF's own directory, so an arg cannot have that name/,
     ],
     [
       'argfile',
@@ -391,18 +391,18 @@ test('tau.json outside the spec is refused, naming the file and the reason', () 
   for (const [name, json, reason] of refused) {
     const files = {
       'PROMPT.md': 'hi',
-      'tau.json': typeof json === 'string' ? json : JSON.stringify(json),
+      'taf.json': typeof json === 'string' ? json : JSON.stringify(json),
     };
-    assert.throws(() => loadTau(write(`refused/${name}`, files)), reason, name);
+    assert.throws(() => loadTaf(write(`refused/${name}`, files)), reason, name);
     assert.throws(
-      () => loadTau(path.join(tmp, 'refused', name)),
-      /refused\/\w+\/tau\.json: /,
+      () => loadTaf(path.join(tmp, 'refused', name)),
+      /refused\/\w+\/taf\.json: /,
       name,
     );
   }
   // A schema may refer to what it defines, and say what a string is, which is
   // not checked.
-  const defs = tauOf('defs', {
+  const defs = tafOf('defs', {
     args: {
       type: 'object',
       $defs: {day: {type: 'string', format: 'date'}},
@@ -418,7 +418,7 @@ test('tau.json outside the spec is refused, naming the file and the reason', () 
   );
 });
 
-test("the prompt names files, args the schema declares, what lies in them, and the TAU's own directory", () => {
+test("the prompt names files, args the schema declares, what lies in them, and the TAF's own directory", () => {
   const refused: Array<[string, RegExp]> = [
     [
       'Look at ${missing}.',
@@ -432,14 +432,14 @@ test("the prompt names files, args the schema declares, what lies in them, and t
     ],
     [
       '${self.x}',
-      /\$\{self\.x\} names what lies in the TAU's own directory, which is a path/,
+      /\$\{self\.x\} names what lies in the TAF's own directory, which is a path/,
     ],
     ['${opts..tone}', /\$\{opts\.\.tone\} names nothing between its dots/],
     ['${opts.}', /\$\{opts\.\} names nothing between its dots/],
   ];
   for (const [index, [prompt, reason]] of refused.entries()) {
     assert.throws(
-      () => tauOf(`prompts/${index}`, REPLACE, prompt),
+      () => tafOf(`prompts/${index}`, REPLACE, prompt),
       reason,
       prompt,
     );
@@ -458,7 +458,7 @@ test("the prompt names files, args the schema declares, what lies in them, and t
       },
     },
   };
-  const tau = tauOf(
+  const taf = tafOf(
     'prompts/ok',
     json,
     '${a}${a} $${a} $$${a}|${n}|${o}|${o.x.y}|${o.missing}|${l}|${b}|${z}|${o.x.y.z}',
@@ -466,8 +466,8 @@ test("the prompt names files, args the schema declares, what lies in them, and t
   // An arg is expanded once: what it expands to, an escaped placeholder
   // included, is not expanded again.
   const prompt = (call: object) => {
-    const resolved = resolve(tau, call);
-    return tau.expand(resolved, atPaths(resolved)).prompt;
+    const resolved = resolve(taf, call);
+    return taf.expand(resolved, atPaths(resolved)).prompt;
   };
   const call = {
     files: {f: 'f.md'},
@@ -488,47 +488,47 @@ test("the prompt names files, args the schema declares, what lies in them, and t
   assert.equal(prompt({files: {f: 'f.md'}}), ' ${a} $${a}||||||||');
 });
 
-test("${self} is where the agent sees the TAU's own directory: where it is, unless the runtime puts it elsewhere", () => {
+test("${self} is where the agent sees the TAF's own directory: where it is, unless the runtime puts it elsewhere", () => {
   const dir = write('self', {
     'PROMPT.md': 'Run ${self}/agents/counter on ${text}; $${self} stays.',
-    'tau.json': {
+    'taf.json': {
       files: {text: {kind: 'file', mode: 'in', description: 'The text.'}},
     },
   });
-  const tau = loadTau(dir);
-  const call = resolve(tau, {files: {text: 'a.txt'}});
+  const taf = loadTaf(dir);
+  const call = resolve(taf, {files: {text: 'a.txt'}});
   assert.equal(
-    tau.expand(call, atPaths(call)).prompt,
+    taf.expand(call, atPaths(call)).prompt,
     `Run ${dir}/agents/counter on /home/u/a.txt; \${self} stays.`,
   );
   assert.equal(
-    tau.expand(call, {text: '/work/a.txt'}, '/agent').prompt,
+    taf.expand(call, {text: '/work/a.txt'}, '/agent').prompt,
     'Run /agent/agents/counter on /work/a.txt; ${self} stays.',
   );
 });
 
-test("a TAU's call is arun's, but no file of it is named `self`, which names the TAU's own directory", () => {
+test("a TAF's call is arun's, but no file of it is named `self`, which names the TAF's own directory", () => {
   const envelope = {
     files: {notes: {mode: 'in', kind: 'file', base: 'n.md'}},
     args: {},
   } as const;
-  assert.equal(checkTauCall(envelope), envelope);
+  assert.equal(checkTafCall(envelope), envelope);
   assert.throws(
     () =>
-      checkTauCall({
+      checkTafCall({
         files: {self: {mode: 'in', kind: 'file', base: 'n.md'}},
         args: {},
       }),
-    /^TypeError: the call does not fit the TAU: self: names the TAU's own directory, which no file does$/u,
+    /^TypeError: the call does not fit the TAF: self: names the TAF's own directory, which no file does$/u,
   );
 });
 
 test('a path is one word for sh: as it is, unless something in it is special', () => {
-  assert.equal(shellWord('/tau/in/n.md'), '/tau/in/n.md');
-  assert.equal(shellWord("/my taus/it's"), "'/my taus/it'\\''s'");
+  assert.equal(shellWord('/taf/in/n.md'), '/taf/in/n.md');
+  assert.equal(shellWord("/my tafs/it's"), "'/my tafs/it'\\''s'");
 });
 
-test('a symlink in what a runtime reads is relative, and stays in the TAU', () => {
+test('a symlink in what a runtime reads is relative, and stays in the TAF', () => {
   const dir = write('links', {
     'PROMPT.md': 'Hi.',
     'skills/notes/types.d.ts': '',
@@ -558,7 +558,7 @@ test('a symlink in what a runtime reads is relative, and stays in the TAU', () =
   at('../lib/deep', 'skills/deep');
   at('/usr', 'lib/deep/absolute');
   assert.throws(
-    () => loadTau(dir),
+    () => loadTaf(dir),
     (error: Error) => {
       assert.deepEqual(
         error.message
@@ -567,13 +567,13 @@ test('a symlink in what a runtime reads is relative, and stays in the TAU', () =
           .map(line => line.trim())
           .sort(),
         [
-          'lib/deep/absolute: leads to the absolute path /usr; a symlink in a TAU is relative',
-          'skills/absolute: leads to the absolute path /usr; a symlink in a TAU is relative',
-          'skills/chain: leads through lib/chain to the absolute path /usr; a symlink in a TAU is relative',
+          'lib/deep/absolute: leads to the absolute path /usr; a symlink in a TAF is relative',
+          'skills/absolute: leads to the absolute path /usr; a symlink in a TAF is relative',
+          'skills/chain: leads through lib/chain to the absolute path /usr; a symlink in a TAF is relative',
           'skills/dangling: leads to skills/nowhere, which does not exist',
           'skills/loop-a: is a loop of symlinks',
           'skills/loop-b: is a loop of symlinks',
-          'skills/notes/outside.d.ts: leads outside the TAU, to ' +
+          'skills/notes/outside.d.ts: leads outside the TAF, to ' +
             path.join(tmp, 'outside.d.ts'),
         ],
       );
@@ -582,16 +582,16 @@ test('a symlink in what a runtime reads is relative, and stays in the TAU', () =
   );
 });
 
-test('`exclude` leaves out of what goes with a TAU nothing a runtime reads, and no symlink of it leads to what it leaves out', () => {
+test('`exclude` leaves out of what goes with a TAF nothing a runtime reads, and no symlink of it leads to what it leaves out', () => {
   const dir = write('excluded', {
     'PROMPT.md': 'Hi.',
-    'tau.json': {exclude: ['skills/drafts', 'notes']},
+    'taf.json': {exclude: ['skills/drafts', 'notes']},
     'skills/drafts/SKILL.md': '',
     'notes/a.md': '',
   });
   symlinkSync('../notes/a.md', path.join(dir, 'skills', 'a.md'));
   assert.throws(
-    () => loadTau(dir),
+    () => loadTaf(dir),
     (error: Error) => {
       assert.deepEqual(
         error.message

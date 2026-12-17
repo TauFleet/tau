@@ -1,8 +1,8 @@
 # Client
 
 The client calls agents for a caller, where the caller is: it lists and describes a backend's
-agents, reads TAUs, checks a call of either there, and hands the run to an adaptor, which carries it
-to the backend, with the TAU, and puts what comes back at the caller's paths; and it registers TAUs
+agents, reads TAFs, checks a call of either there, and hands the run to an adaptor, which carries it
+to the backend, with the TAF, and puts what comes back at the caller's paths; and it registers TAFs
 with a backend (see [Protocol](protocol.md)). It is `@sleepymug/tau`: the SDK, and the default
 client, which puts the SDK and the adaptors built into tau together as the environment and a config
 file say; and the `tau` command, built on the default client. What it checks, and what a run
@@ -24,7 +24,7 @@ const agents = await client.agents();                                  // what t
 const planTrip = await client.describe("plan-trip");                   // what a call of one takes
 
 const result = await client.run("plan-trip", call, { cwd, signal });    // start, finish, release
-const dry = await client.run({ tau: "./plan-trip" }, call, { cwd });    // a TAU, which goes with it
+const dry = await client.run({ taf: "./plan-trip" }, call, { cwd });    // a TAF, which goes with it
 
 const run = await client.start("plan-trip", call, { cwd });             // or start a run …
 const { state } = await run.status();                                   // … look in, at once …
@@ -41,8 +41,8 @@ await client.unregister("plan-trip");                           // … until it 
 ```
 
 An **agent** is given to the client's verbs as an `AgentRef`: a string, the name of an agent of the
-backend's, or `{ tau: dir }`, the TAU at `dir`, which the client reads where the caller is,
-describes as [Protocol](protocol.md#a-taus-description) has it, by the base name of its directory,
+backend's, or `{ taf: dir }`, the TAF at `dir`, which the client reads where the caller is,
+describes as [Protocol](protocol.md#a-tafs-description) has it, by the base name of its directory,
 and sends with the call, the backend not asked for its description.
 
 A **call** is typed as `Call`, `{ files?, args? }`, each file a path, a list of paths, or a
@@ -55,20 +55,20 @@ its agent, whatever its type says, so a call parsed from JSON may be passed as i
 The client's verbs each go through `adaptor`, an adaptor's name, by default the client's:
 
 - `agents({ adaptor, signal })` gives every agent the backend runs, described, in the order of their
-  names, the TAUs it keeps among them.
+  names, the TAFs it keeps among them.
 - `describe(agent, { adaptor, signal })` gives the agent described, and throws for a name the
-  backend runs no agent of, or a TAU that breaks the spec.
+  backend runs no agent of, or a TAF that breaks the spec.
 - `check(agent, call, { cwd, adaptor, signal })` describes the agent, resolves `call` against it,
   its paths against `cwd`, and checks the args against the schema and their placeholders, and the
-  caller's paths, as a run's are when it starts, without starting it, refusing, for a TAU, an extra
+  caller's paths, as a run's are when it starts, without starting it, refusing, for a TAF, an extra
   file named `self` (see [Placeholders](placeholders.md)). It gives the call resolved: each file's
   mode, kind and base, its path, absolute, and the args, from which a caller lists the run's targets
   before it starts. It throws, listing every problem it finds.
 - `start(agent, call, { cwd, adaptor, signal })` checks the run as `check` does, but for the paths
   of `out` files, which it may leave out (see [Later results](#later-results)), then hands the
-  adaptor its job, with the TAU, for a TAU, and gives the **run**, a handle on it, which holds the
+  adaptor its job, with the TAF, for a TAF, and gives the **run**, a handle on it, which holds the
   targets the call gave. It throws when the run cannot start: the call does not fit the agent, the
-  adaptor runs no TAUs, for a TAU, or the backend refuses it.
+  adaptor runs no TAFs, for a TAF, or the backend refuses it.
 - `hydrate(id)` makes the run of `id` again, from its id alone: a run started by this client or
   another, in this process or another, which holds no targets. It throws for an id that names no
   adaptor of the client's, at once: whether its backend knows the run, its verbs find out.
@@ -78,10 +78,10 @@ The client's verbs each go through `adaptor`, an adaptor's name, by default the 
   Its call gives every path, as `check` asks.
 - `runs({ adaptor, signal })` gives every run the backend knows, until it is released: its `id`, as
   `hydrate` takes it, its `agent`'s name, and its `status`.
-- `register(dir, { name, adaptor, signal })` reads the TAU at `dir`, and has the backend keep it as
-  its agent `name`, by default the base name of its directory, replacing a TAU it kept by that name;
+- `register(dir, { name, adaptor, signal })` reads the TAF at `dir`, and has the backend keep it as
+  its agent `name`, by default the base name of its directory, replacing a TAF it kept by that name;
   it gives the agent, described. `unregister(name, { adaptor, signal })` has the backend drop the
-  TAU it keeps as its agent `name`.
+  TAF it keeps as its agent `name`.
 
 A run, as `start` and `hydrate` give it:
 
@@ -121,24 +121,24 @@ gave, take the targets.
 An **adaptor** is arun's: anything with `agents`, `describe`, `submit`, `status`, `result`, `trace`,
 `release` and `runs`, which the client is given, never loads, and which checks what its backend
 sends before it gives it on, or puts anything at the caller's paths (see [arun's
-protocol](https://github.com/TauFleet/arun/blob/dev/docs/spec/protocol.md#a-runs-life)). A **TAU
-adaptor** has `submitTau`, `register` and `unregister` too, for a backend that runs TAUs (see
-[Protocol](protocol.md#what-an-adaptor-does-with-taus)). The client takes either, and runs TAUs
-through a TAU adaptor alone.
+protocol](https://github.com/TauFleet/arun/blob/dev/docs/spec/protocol.md#a-runs-life)). A **TAF
+adaptor** has `submitTaf`, `register` and `unregister` too, for a backend that runs TAFs (see
+[Protocol](protocol.md#what-an-adaptor-does-with-tafs)). The client takes either, and runs TAFs
+through a TAF adaptor alone.
 
 The **rpc** adaptor, `createRpcAdaptor({ transport, project })`, of `@sleepymug/tau/rpc`, carries
-the verbs to a backend that serves `arun.v1` and `tau.v1`, over a Connect transport, such as
+the verbs to a backend that serves `arun.v1` and `taf.v1`, over a Connect transport, such as
 `rpcTransport({ socket, path })`'s (see [The rpc adaptor](rpc.md)).
 
 The **fleet** adaptor, `createFleetAdaptor({ project })`, carries the same verbs over fleet's
 transports, which fleet finds, so that tau names nothing of fleet's: agents and runs to its
-gateway's service `arun`, and TAUs to the service `tau`, a runner's (see [The fleet
+gateway's service `arun`, and TAFs to the service `taf`, a runner's (see [The fleet
 adaptor](rpc.md#the-fleet-adaptor)).
 
 The **dummy** adaptor, `createDummyAdaptor({ agent, state })`, of `@sleepymug/tau/adaptors`, is a
-runner of its own, in the client's process, which runs TAUs alone, those a call brings and those
+runner of its own, in the client's process, which runs TAFs alone, those a call brings and those
 registered with it, kept in `state`'s `agents/`, each as its agent of a name. It packs a job as tar
-archives, the TAU's and the call's (see [Serialization](serialization.md)), its runner unpacks them,
+archives, the TAF's and the call's (see [Serialization](serialization.md)), its runner unpacks them,
 admits and places the call with the runner's helpers (see [Runner](runner.md)), in a folder of its
 own, runs its agent, by default one that leaves an empty file or directory at each `out` file's
 place and gives back the prompt, rendered, as its final text, and keeps the result, as an archive
@@ -146,7 +146,7 @@ too, with the run's status and trace, in `state`'s `runs/`, until the run is rel
 another process finds it. A run ends, with its one result, before `submit` gives its id. Its trace's
 format is `tau-dummy`: its own events, `admitted`, with the envelope, `rendered`, with the prompt,
 and `ended`, with how the run ended, and between them what the agent adds. It is for dry runs, such
-as of a TAU being written, and tests.
+as of a TAF being written, and tests.
 
 ## The default client
 
@@ -163,7 +163,7 @@ as the environment, `env`, by default `process.env`, and the config file say, un
 
 - Its adaptors are the ones built into tau, `defaultAdaptors(state, env, cwd, config)`: `dummy`, its
   state in `dummy/` of the state directory, `$TAU_STATE_DIR`, or `tau` in `$XDG_STATE_HOME`, or in
-  `~/.local/state` (`stateDir(env)`); `fleet`, fleet's services `arun` and `tau`, as fleet finds
+  `~/.local/state` (`stateDir(env)`); `fleet`, fleet's services `arun` and `taf`, as fleet finds
   them; and `rpc`, the backend at its socket, `$TAU_RPC_SOCKET`, its calls below `$TAU_RPC_PATH`, or
   the config file's; each told `cwd`, by default the working directory, as the run's `project`.
 - A verb goes through `adaptor`, or `$TAU_ADAPTOR`, or the config file's `adaptor`, or `dummy`,
@@ -198,8 +198,8 @@ the client's, or of a run's, by its id. It is made for one run with simple input
 agent types it: what is more, several runs, runs that depend on one another, or a call made from
 data, is a program's, on the SDK.
 
-An `<agent>` is a TAU's directory when it is `.` or `..`, or holds a `/`, as `./plan-trip` or
-`/home/ana/taus/plan-trip` do, relative to the working directory; anything else is the name of an
+An `<agent>` is a TAF's directory when it is `.` or `..`, or holds a `/`, as `./plan-trip` or
+`/home/ana/tafs/plan-trip` do, relative to the working directory; anything else is the name of an
 agent of the backend's, as `plan-trip` is.
 
 ### The call
@@ -224,7 +224,7 @@ tau run plan-trip wishes=wishes.md trip=portugal itinerary=itinerary.md \
 A name is split from its value at its first `=`, and a `:` before it makes the value JSON. The
 command describes the agent before it reads the call, to tell a file from an arg, then reads the
 call as `readCall` does, and checks it as `check` does. Without pairs or JSON, the call is `{}`, but
-for `check`, which then checks the agent alone: a TAU, as read, or an agent, as the backend
+for `check`, which then checks the agent alone: a TAF, as read, or an agent, as the backend
 describes it.
 
 `start` may leave out the `out` files' pairs, and gives its run's id to the verbs that take it
@@ -267,7 +267,7 @@ tau exec trips.mts
   of its top-level args, with their types and descriptions, and where the rest of its schema is,
   `tau describe`.
 - `check` prints that the call fits the agent, or, without a call, what the agent is.
-- `start` prints the run's id; `register`, the name the TAU is registered by.
+- `start` prints the run's id; `register`, the name the TAF is registered by.
 - `run`, `result` and `finish` print the result as JSON, `{result, ok, text, failure}`; with
   `--text`, the agent's final text alone, and why the run failed, if it did, on stderr.
 - `status` prints the status as JSON; `runs`, each run the backend knows, a line of JSON each,
@@ -285,7 +285,7 @@ It exits with:
 | 0 | it did what it was asked; for `run`, `result` and `finish`, the run succeeded |
 | 1 | the run failed |
 | 2 | the command line is not one: a verb, an option, or a pair it does not take |
-| 3 | it could not do what it was asked: the backend runs no such agent, the TAU breaks the spec, the call does not fit the agent, the backend refuses or cannot be reached, or does not know the run, or the targets do not fit |
+| 3 | it could not do what it was asked: the backend runs no such agent, the TAF breaks the spec, the call does not fit the agent, the backend refuses or cannot be reached, or does not know the run, or the targets do not fit |
 | 130 | it was interrupted |
 
 `exec` exits as its program does, or, for a program a signal ended, with 128 and the signal's
@@ -317,7 +317,7 @@ adaptors:
     # leading ~ the user's home.
     socket: ~/backend.sock
     # What its calls' paths start with, if anything.
-    path: /tau
+    path: /taf
 ```
 
 The command line, or the default client's options, come first, then the environment, then the file,
@@ -343,13 +343,13 @@ follows, each taking what it uses as arguments, never loading it by name:
 
 | Module | What it is | What it uses, beside arun |
 |---|---|---|
-| `format` (`@sleepymug/tau/format`) | The TAU format: a TAU read and checked, its description, what its agent is given, and its archive | nothing |
-| `runner` (`@sleepymug/tau/runner`) | What a runner does with a call of a TAU | `format` |
-| `adaptor` | The TAU adaptor, which the client takes | `format` |
+| `format` (`@sleepymug/tau/format`) | TAF: a TAF read and checked, its description, what its agent is given, and its archive | nothing |
+| `runner` (`@sleepymug/tau/runner`) | What a runner does with a call of a TAF | `format` |
+| `adaptor` | The TAF adaptor, which the client takes | `format` |
 | `client` (`@sleepymug/tau`) | The SDK | `format`, `adaptor` |
 | `adaptors` (`@sleepymug/tau/adaptors`) | The dummy adaptor | `format`, `runner`, `adaptor` |
-| `rpc` (`@sleepymug/tau/rpc`) | The rpc adaptor, the fleet adaptor, the routes for a backend, and `tau.v1`, generated | `format`, `adaptor` |
+| `rpc` (`@sleepymug/tau/rpc`) | The rpc adaptor, the fleet adaptor, the routes for a backend, and `taf.v1`, generated | `format`, `adaptor` |
 | `setup` (`@sleepymug/tau`) | The default client, which puts the client and its adaptors together as the environment and the config file say | `format`, `adaptor`, `client`, `adaptors`, `rpc` |
 | `cli` | The `tau` command, on the default client | `format`, `adaptor`, `client`, `setup` |
 
-The client knows nothing of how files move, nor of how a TAU runs.
+The client knows nothing of how files move, nor of how a TAF runs.

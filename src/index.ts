@@ -1,13 +1,13 @@
 /**
  * `@sleepymug/tau`: the client (docs/spec/client.md). It lists and describes
- * the agents of a backend, reads TAUs, checks a call of either where the caller
+ * the agents of a backend, reads TAFs, checks a call of either where the caller
  * is, and hands the run to an adaptor, which carries it to the backend, with
- * the TAU, and puts what comes back at the caller's paths; it registers TAUs
+ * the TAF, and puts what comes back at the caller's paths; it registers TAFs
  * with a backend; and the default client, which the `tau` command runs on.
  */
 export * from './client/index.js';
 export * from './setup/index.js';
-export type {TauAdaptor, TauJob} from './adaptor/index.js';
+export type {TafAdaptor, TafJob} from './adaptor/index.js';
 export {
   type Agent,
   type Call,

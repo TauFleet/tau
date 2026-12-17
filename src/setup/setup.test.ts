@@ -147,14 +147,14 @@ test('the config file is $TAU_CONFIG, or tau/config.yaml in $XDG_CONFIG_HOME, or
 test("a config file says which adaptor a verb goes through, and where the rpc adaptor's backend is, its paths relative to its folder", async () => {
   const root = home(
     'full',
-    'adaptor: rpc\nadaptors:\n  rpc:\n    socket: run/tau.sock\n    path: /services/tau/\n',
+    'adaptor: rpc\nadaptors:\n  rpc:\n    socket: run/tau.sock\n    path: /services/taf/\n',
   );
   assert.deepEqual(await loadConfig(configOf(root)), {
     adaptor: 'rpc',
     adaptors: {
       rpc: {
         socket: path.join(root, 'run', 'tau.sock'),
-        path: '/services/tau',
+        path: '/services/taf',
       },
     },
   });
@@ -184,12 +184,12 @@ test('a config file that is not one fails, saying where and why', async () => {
     ['adaptor: " "\n', /adaptor is not a name$/u],
     ['adaptors: {fleet: {}}\n', /adaptors has no "fleet"; it has rpc$/u],
     [
-      'adaptors: {rpc: {path: /tau}}\n',
+      'adaptors: {rpc: {path: /taf}}\n',
       /adaptors\.rpc\.socket is not a path$/u,
     ],
     [
-      'adaptors: {rpc: {socket: a.sock, path: tau}}\n',
-      /adaptors\.rpc\.path is not a path from the root, such as \/services\/tau$/u,
+      'adaptors: {rpc: {socket: a.sock, path: taf}}\n',
+      /adaptors\.rpc\.path is not a path from the root, such as \/services\/taf$/u,
     ],
     [
       'adaptors: {rpc: {socket: a.sock, port: 1}}\n',
@@ -295,12 +295,12 @@ test("the rpc adaptor reaches the backend at $TAU_RPC_SOCKET, below $TAU_RPC_PAT
     'rpc',
     'adaptor: rpc\nadaptors:\n  rpc:\n    socket: c.sock\n    path: /c\n',
   );
-  await serve(named, path.join(root, 'n.sock'), '/services/tau');
+  await serve(named, path.join(root, 'n.sock'), '/services/taf');
   await serve(configured, path.join(root, 'c.sock'), '/c');
   const env = {
     TAU_CONFIG: configOf(root),
     TAU_RPC_SOCKET: path.join(root, 'n.sock'),
-    TAU_RPC_PATH: '/services/tau',
+    TAU_RPC_PATH: '/services/taf',
   };
   const names = async (client: {agents(): Promise<readonly Agent[]>}) =>
     (await client.agents()).map(({name}) => name);
@@ -339,12 +339,12 @@ test('the state directory is $TAU_STATE_DIR, or tau in $XDG_STATE_HOME, or in ~/
   assert.equal(stateDir({}), path.join(os.homedir(), '.local', 'state', 'tau'));
 });
 
-test('the default client runs TAUs on the dummy adaptor, which keeps them in the state directory: a run one default client starts, another finishes, from its id', async () => {
+test('the default client runs TAFs on the dummy adaptor, which keeps them in the state directory: a run one default client starts, another finishes, from its id', async () => {
   const root = home('dummy', '');
   mkdirSync(path.join(root, 'greet'));
   writeFileSync(path.join(root, 'greet', 'PROMPT.md'), 'Write ${card}.\n');
   writeFileSync(
-    path.join(root, 'greet', 'tau.json'),
+    path.join(root, 'greet', 'taf.json'),
     JSON.stringify({
       files: {card: {kind: 'file', mode: 'out', description: 'The card.'}},
     }),
@@ -356,7 +356,7 @@ test('the default client runs TAUs on the dummy adaptor, which keeps them in the
   const client = await defaultClient({cwd: root, env});
   assert.equal(client.adaptor, 'dummy');
   const run = await client.start(
-    {tau: path.join(root, 'greet')},
+    {taf: path.join(root, 'greet')},
     {},
     {cwd: root},
   );
@@ -367,7 +367,7 @@ test('the default client runs TAUs on the dummy adaptor, which keeps them in the
   );
   assert.equal(readFileSync(path.join(root, 'card.txt'), 'utf8'), '');
   await again.release();
-  // A TAU registered by one default client is an agent to another.
+  // A TAF registered by one default client is an agent to another.
   await client.register(path.join(root, 'greet'));
   assert.deepEqual(
     (await (await defaultClient({cwd: root, env})).agents()).map(

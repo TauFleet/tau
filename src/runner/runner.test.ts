@@ -5,10 +5,10 @@ import path from 'node:path';
 import {after, test} from 'node:test';
 import type {Envelope} from '@sleepymug/arun';
 import {placesUnder} from '@sleepymug/arun/backend';
-import {loadTau} from '../format/tau.js';
-import {admitTau, initDecision} from './index.js';
+import {loadTaf} from '../format/taf.js';
+import {admitTaf, initDecision} from './index.js';
 
-const tmp = mkdtempSync(path.join(os.tmpdir(), 'tau-runner-'));
+const tmp = mkdtempSync(path.join(os.tmpdir(), 'taf-runner-'));
 after(() => rmSync(tmp, {recursive: true, force: true}));
 
 function write(dir: string, files: Record<string, string>): string {
@@ -20,10 +20,10 @@ function write(dir: string, files: Record<string, string>): string {
   return root;
 }
 
-const TAU = loadTau(
+const TAF = loadTaf(
   write('sum', {
     'PROMPT.md': 'Sum ${numbers} into ${total}, in ${style}.\n',
-    'tau.json': JSON.stringify({
+    'taf.json': JSON.stringify({
       files: {
         numbers: {kind: 'file', mode: 'in', description: 'The numbers.'},
         total: {kind: 'file', mode: 'out', description: 'Their sum.'},
@@ -61,10 +61,10 @@ function placeFiles(work: string, envelope: Envelope) {
   return places;
 }
 
-test('a call is admitted against its TAU; then placed, rendered, and collected, as often as the run goes on', () => {
+test('a call is admitted against its TAF; then placed, rendered, and collected, as often as the run goes on', () => {
   const work = workspace();
-  const admitted = admitTau(TAU, ENVELOPE, 'sum');
-  assert.equal(admitted.tau, TAU);
+  const admitted = admitTaf(TAF, ENVELOPE, 'sum');
+  assert.equal(admitted.taf, TAF);
   assert.equal(admitted.agent.name, 'sum');
   assert.deepEqual(admitted.envelope, {
     files: {
@@ -73,34 +73,34 @@ test('a call is admitted against its TAU; then placed, rendered, and collected, 
     },
     args: {style: 'words'},
   });
-  // Without a name, the TAU is described by its directory's.
-  assert.equal(admitTau(TAU, ENVELOPE).agent.name, 'sum');
+  // Without a name, the TAF is described by its directory's.
+  assert.equal(admitTaf(TAF, ENVELOPE).agent.name, 'sum');
 
   const places = placeFiles(work, admitted.envelope);
   const numbers = path.join(work, 'files', 'numbers', 'numbers.txt');
   const total = path.join(work, 'files', 'total', 'total.txt');
   assert.deepEqual(places, {numbers, total});
   const placed = admitted.place(places);
-  assert.equal(placed.tau, TAU);
+  assert.equal(placed.taf, TAF);
   assert.deepEqual(placed.args, {style: 'words'});
   const rendered = placed.render();
   assert.equal(rendered.prompt, `Sum ${numbers} into ${total}, in words.\n`);
-  assert.equal(rendered.init, `node ${TAU.dir}/init.mjs ${numbers}`);
-  assert.equal(rendered.self, TAU.dir);
+  assert.equal(rendered.init, `node ${TAF.dir}/init.mjs ${numbers}`);
+  assert.equal(rendered.self, TAF.dir);
   assert.deepEqual(rendered.args, {style: 'words'});
   assert.deepEqual(
     rendered.skills.map(({name}) => name),
     ['add'],
   );
   assert.deepEqual(rendered.context, {
-    self: TAU.dir,
+    self: TAF.dir,
     files: {numbers, total},
     args: {style: 'words'},
   });
-  assert.deepEqual(placed.render('/agent/tau').context.self, '/agent/tau');
+  assert.deepEqual(placed.render('/agent/taf').context.self, '/agent/taf');
   assert.equal(
-    placed.render('/agent/tau').init,
-    `node /agent/tau/init.mjs ${numbers}`,
+    placed.render('/agent/taf').init,
+    `node /agent/taf/init.mjs ${numbers}`,
   );
 
   const failed = placed.collect({ok: true, text: 'Six.'});
@@ -125,10 +125,10 @@ test('a call is admitted against its TAU; then placed, rendered, and collected, 
 
 test('a call that cannot run as declared is refused before any file is taken', () => {
   const refused = (envelope: unknown, pattern: RegExp) =>
-    assert.throws(() => admitTau(TAU, envelope, 'sum'), pattern);
+    assert.throws(() => admitTaf(TAF, envelope, 'sum'), pattern);
   refused(
-    {...ENVELOPE, tau: true},
-    /^TypeError: the call breaks the protocol: it: unknown key "tau"$/u,
+    {...ENVELOPE, taf: true},
+    /^TypeError: the call breaks the protocol: it: unknown key "taf"$/u,
   );
   refused(
     {...ENVELOPE, args: {style: 3}},
@@ -144,7 +144,7 @@ test('a call that cannot run as declared is refused before any file is taken', (
     },
     /total: is a `replace` in the call, and an `out` to the agent/u,
   );
-  // `self` names the TAU's own directory, which no file of its call does.
+  // `self` names the TAF's own directory, which no file of its call does.
   refused(
     {
       files: {
@@ -153,13 +153,13 @@ test('a call that cannot run as declared is refused before any file is taken', (
       },
       args: {},
     },
-    /^TypeError: the call does not fit the TAU: self: names the TAU's own directory, which no file does$/u,
+    /^TypeError: the call does not fit the TAF: self: names the TAF's own directory, which no file does$/u,
   );
 });
 
 test('files are placed as the call asks: each where its base name is kept, an input as it was, an output in a directory that exists', () => {
   const work = workspace();
-  const admitted = admitTau(TAU, ENVELOPE);
+  const admitted = admitTaf(TAF, ENVELOPE);
   assert.throws(
     () =>
       admitted.place({

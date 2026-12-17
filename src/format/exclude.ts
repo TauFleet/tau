@@ -1,16 +1,16 @@
 import path from 'node:path';
 
 /**
- * What never goes with a TAU, whatever its `exclude` says
+ * What never goes with a TAF, whatever its `exclude` says
  * (docs/spec/directory.md).
  */
-export const AUTHOR_DIR = '.tau';
+export const AUTHOR_DIR = '.taf';
 
 /**
- * Whether a path in a TAU, relative to its directory and `/`-separated, is left
- * out of what goes with the TAU, as `exclude`'s patterns say
+ * Whether a path in a TAF, relative to its directory and `/`-separated, is left
+ * out of what goes with the TAF, as `exclude`'s patterns say
  * (docs/spec/metadata.md): it, or a directory it is in, matches one, or is
- * `.tau/`.
+ * `.taf/`.
  */
 export function excluder(
   patterns: readonly string[],

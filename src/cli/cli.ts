@@ -12,7 +12,7 @@ import {
   type Trace,
 } from '@sleepymug/arun';
 import type {Adaptor} from '@sleepymug/arun/adaptor';
-import type {TauAdaptor} from '../adaptor/adaptor.js';
+import type {TafAdaptor} from '../adaptor/adaptor.js';
 import type {AgentRef, Result, TauClient} from '../client/client.js';
 import {traceLines} from '../client/trace.js';
 import {messageOf} from '../format/util.js';
@@ -48,15 +48,15 @@ const USAGE = [
   '       tau release <run>                  drop a run, stopping it if it has not ended',
   '       tau runs [--adaptor <name>]        list the runs the backend knows, a line of JSON each',
   '       tau register <dir> [--name <name>] [--adaptor <name>]',
-  '                                          have the backend keep a TAU as its agent, by the name, or its',
+  '                                          have the backend keep a TAF as its agent, by the name, or its',
   "                                          directory's base name; and print the name",
   '       tau unregister <name> [--adaptor <name>]',
-  '                                          have the backend drop the TAU it keeps as its agent of the name',
+  '                                          have the backend drop the TAF it keeps as its agent of the name',
   '       tau config [<key> [<value>]] [--unset]',
   "                                          print the config, or a key's value; or set a key, or drop it",
   '',
-  "An agent is the backend's, by its name, or a TAU, by its directory: an argument that is . or .., or",
-  'has a /, such as ./plan-trip, is a directory, whose TAU goes with the call.',
+  "An agent is the backend's, by its name, or a TAF, by its directory: an argument that is . or .., or",
+  'has a /, such as ./plan-trip, is a directory, whose TAF goes with the call.',
   "A call is pairs after the agent: name=value, a declared file's path, or a string arg; name:=json, any",
   'JSON; a declared file named again, a list of paths. The rest of a call, such as an extra file, goes',
   'as JSON, {"files": {...}, "args": {...}}: --call <file>, - for stdin, or --call-json \'<json>\',',
@@ -73,16 +73,16 @@ const USAGE = [
   '2 for a command line that is not one; 3 when it could not do what it was asked; 130 interrupted.',
   '',
   "A verb goes through --adaptor, or $TAU_ADAPTOR, or the config's adaptor, or dummy: dummy, a dry run",
-  'in this process, echoing the prompt, its TAUs and runs kept in $TAU_STATE_DIR; fleet, the agents',
-  "and runs of fleet's arun service, and TAUs at its tau service, as fleet finds them; or rpc, a",
-  'backend that serves arun.v1 and tau.v1 on a Unix socket, at $TAU_RPC_SOCKET, its calls below',
+  'in this process, echoing the prompt, its TAFs and runs kept in $TAU_STATE_DIR; fleet, the agents',
+  "and runs of fleet's arun service, and TAFs at its taf service, as fleet finds them; or rpc, a",
+  'backend that serves arun.v1 and taf.v1 on a Unix socket, at $TAU_RPC_SOCKET, its calls below',
   "$TAU_RPC_PATH, or at the config's. A run's id names its adaptor. An interrupt releases the run of",
   'run, and stops the waiting of finish; a second ends the command at once.',
   '',
   'The config is YAML, at $TAU_CONFIG, or tau/config.yaml in $XDG_CONFIG_HOME, or in ~/.config:',
   '  adaptor: fleet',
   '  adaptors:',
-  '    rpc: { socket: /run/backend.sock, path: /tau }',
+  '    rpc: { socket: /run/backend.sock, path: /taf }',
   'tau config adaptor fleet sets its adaptor; its keys are adaptor, adaptors.rpc.socket and',
   'adaptors.rpc.path.',
 ].join('\n');
@@ -95,7 +95,7 @@ export interface CliContext {
   readonly stdout: (text: string) => void;
   readonly stderr: (text: string) => void;
   /** The adaptors, by name; by default the setup's `defaultAdaptors`. */
-  readonly adaptors?: {readonly [name: string]: Adaptor | TauAdaptor};
+  readonly adaptors?: {readonly [name: string]: Adaptor | TafAdaptor};
   /**
    * Aborted when the command is interrupted: a run started by `run` is
    * released, and `finish` stops waiting; `exec` leaves it to its program,
@@ -109,14 +109,14 @@ type Option = 'adaptor' | 'trace' | 'text' | 'release' | 'name';
 
 /** What each kind of target is, as the command line names it. */
 const TARGETS = {
-  agent: "an agent's name, or a TAU's directory",
+  agent: "an agent's name, or a TAF's directory",
   run: "a run's id",
-  dir: "a TAU's directory",
+  dir: "a TAF's directory",
   name: "an agent's name",
 } as const;
 
 /**
- * What each verb takes: its target, an agent, a run's id, a TAU's directory,
+ * What each verb takes: its target, an agent, a run's id, a TAF's directory,
  * an agent's name, or nothing; whether pairs, a call's or targets; and which
  * options.
  */
@@ -338,7 +338,7 @@ async function execute(
       const {files} = await described();
       if (!givesCall(command)) {
         context.stdout(
-          `${target}: ${typeof agent === 'string' ? 'an agent' : 'a TAU'}\n`,
+          `${target}: ${typeof agent === 'string' ? 'an agent' : 'a TAF'}\n`,
         );
         return 0;
       }
@@ -503,12 +503,12 @@ function pairOf(arg: string): Pair {
 }
 
 /**
- * What `target` names, as the command line gives it, in `cwd`: a TAU, by its
+ * What `target` names, as the command line gives it, in `cwd`: a TAF, by its
  * directory, for `.`, `..`, or what has a `/`; else an agent, by its name.
  */
 function refOf(target: string, cwd: string): AgentRef {
   return target === '.' || target === '..' || target.includes('/')
-    ? {tau: path.resolve(cwd, target)}
+    ? {taf: path.resolve(cwd, target)}
     : target;
 }
 

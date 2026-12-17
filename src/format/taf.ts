@@ -22,7 +22,7 @@ import {
 import {messageOf} from './util.js';
 
 /**
- * A skill of a TAU: `skills/<name>/`, with its `SKILL.md`
+ * A skill of a TAF: `skills/<name>/`, with its `SKILL.md`
  * (docs/spec/directory.md).
  */
 export interface Skill {
@@ -31,18 +31,18 @@ export interface Skill {
   readonly dir: string;
 }
 
-/** A TAU, read and checked: `PROMPT.md`, `tau.json`, and its skills. */
-export interface Tau {
+/** A TAF, read and checked: `PROMPT.md`, `taf.json`, and its skills. */
+export interface Taf {
   readonly dir: string;
-  /** What the TAU does, for whoever runs it. */
+  /** What the TAF does, for whoever runs it. */
   readonly description: string | undefined;
   /** PROMPT.md as written. */
   readonly prompt: string;
-  /** Each file, by name, in the order `tau.json` declares them. */
+  /** Each file, by name, in the order `taf.json` declares them. */
   readonly files: {readonly [name: string]: FileDeclaration};
   /**
    * The schema of the args, a JSON Schema (draft 2020-12) of an object;
-   * undefined when the TAU takes none.
+   * undefined when the TAF takes none.
    */
   readonly args: {readonly [keyword: string]: Json} | undefined;
   /**
@@ -52,17 +52,17 @@ export interface Tau {
   readonly skills: readonly Skill[];
   /**
    * The command the backend runs, with `sh -c`, before the agent, which may do
-   * the run without it (docs/spec/init.md), as tau.json gives it; undefined
+   * the run without it (docs/spec/init.md), as taf.json gives it; undefined
    * without one. `expand` expands it.
    */
   readonly init: string | undefined;
   /**
    * The patterns of what of its directory does not go with it, beside
-   * `.tau/`, as tau.json gives them.
+   * `.taf/`, as taf.json gives them.
    */
   readonly exclude: readonly string[];
   /**
-   * What the TAU asks of particular backends, by each one's name, as tau.json
+   * What the TAF asks of particular backends, by each one's name, as taf.json
    * gives it: what each holds is its backend's to define and check, which
    * reads its own and ignores the others'.
    */
@@ -71,9 +71,9 @@ export interface Tau {
   };
   /**
    * What the agent is given: the args, the prompt and init of `call`, a call
-   * checked against the TAU (see {@link checkTauCall}), their placeholders
+   * checked against the TAF (see {@link checkTafCall}), their placeholders
    * expanded (docs/spec/placeholders.md), with `places`, where the agent sees
-   * each file, by name, and `self`, where it sees the TAU's own directory, by
+   * each file, by name, and `self`, where it sees the TAF's own directory, by
    * default `dir`. Throws TypeError for a file with no place, or args whose
    * placeholders do not expand, which checking the call refuses.
    */
@@ -85,19 +85,19 @@ export interface Tau {
 }
 
 /**
- * The TAU at `dir`: its PROMPT.md, and its tau.json if it has one (without it,
- * the TAU takes no files and no args). Throws, naming the file and the reason,
- * when tau.json breaks the spec or the prompt names what it cannot, and,
+ * The TAF at `dir`: its PROMPT.md, and its taf.json if it has one (without it,
+ * the TAF takes no files and no args). Throws, naming the file and the reason,
+ * when taf.json breaks the spec or the prompt names what it cannot, and,
  * listing every one, for what a runtime reads that `exclude` leaves out, and
  * for a symlink that breaks the spec in it.
  */
-export function loadTau(dir: string): Tau {
+export function loadTaf(dir: string): Taf {
   const absolute = path.resolve(dir);
   const promptFile = path.join(absolute, 'PROMPT.md');
   if (!existsSync(promptFile)) {
-    throw new Error(`${absolute}: not a TAU (no PROMPT.md)`);
+    throw new Error(`${absolute}: not a TAF (no PROMPT.md)`);
   }
-  const metadataFile = path.join(absolute, 'tau.json');
+  const metadataFile = path.join(absolute, 'taf.json');
   const metadata = existsSync(metadataFile)
     ? readMetadata(metadataFile)
     : undefined;
@@ -110,7 +110,7 @@ export function loadTau(dir: string): Tau {
     backends = {},
   } = metadata ?? {};
   const prompt = readFileSync(promptFile, 'utf8');
-  const tau = {
+  const taf = {
     dir: absolute,
     description,
     prompt,
@@ -120,7 +120,7 @@ export function loadTau(dir: string): Tau {
     exclude,
     backends,
   };
-  const agent = describeTau(tau);
+  const agent = describeTaf(taf);
   let promptT: Template;
   try {
     promptT = promptTemplate(prompt, agent);
@@ -145,7 +145,7 @@ export function loadTau(dir: string): Tau {
   }
   // Its skills are read once its symlinks are known to lead where they may.
   return {
-    ...tau,
+    ...taf,
     skills: readSkills(absolute),
     expand: (call, places, self = absolute) =>
       expandCall(agent, {prompt: promptT, init: initT}, call, places, self),
@@ -167,41 +167,41 @@ function readSkills(dir: string): Skill[] {
 }
 
 /**
- * The name a TAU is described by when nothing else names it, as a run of the
- * TAU at `dir` brought by its call is: the base name of its directory, or
- * `tau` when that is not an agent's name.
+ * The name a TAF is described by when nothing else names it, as a run of the
+ * TAF at `dir` brought by its call is: the base name of its directory, or
+ * `taf` when that is not an agent's name.
  */
-export function tauName(dir: string): string {
+export function tafName(dir: string): string {
   const base = path.basename(path.resolve(dir));
-  return AGENT_NAME.test(base) ? base : 'tau';
+  return AGENT_NAME.test(base) ? base : 'taf';
 }
 
 /**
- * The TAU's description, as arun has an agent's (docs/spec/index.md), by
- * `name`, by default {@link tauName}'s: what a call of it takes. Throws for a
+ * The TAF's description, as arun has an agent's (docs/spec/index.md), by
+ * `name`, by default {@link tafName}'s: what a call of it takes. Throws for a
  * name that is not an agent's.
  */
-export function describeTau(
-  tau: Pick<Tau, 'dir' | 'description' | 'files' | 'args'>,
-  name: string = tauName(tau.dir),
+export function describeTaf(
+  taf: Pick<Taf, 'dir' | 'description' | 'files' | 'args'>,
+  name: string = tafName(taf.dir),
 ): Agent {
   return readAgent({
     name,
-    ...(tau.description === undefined ? {} : {description: tau.description}),
-    files: tau.files,
-    ...(tau.args === undefined ? {} : {args: tau.args}),
+    ...(taf.description === undefined ? {} : {description: taf.description}),
+    files: taf.files,
+    ...(taf.args === undefined ? {} : {args: taf.args}),
   });
 }
 
 /**
- * `envelope`, checked against its agent, as a TAU's call is besides: no extra
- * file of it is named `self`, which names the TAU's own directory. Throws
+ * `envelope`, checked against its agent, as a TAF's call is besides: no extra
+ * file of it is named `self`, which names the TAF's own directory. Throws
  * TypeError.
  */
-export function checkTauCall(envelope: Envelope): Envelope {
+export function checkTafCall(envelope: Envelope): Envelope {
   if (Object.hasOwn(envelope.files, SELF)) {
     throw new TypeError(
-      `the call does not fit the TAU: ${SELF}: names the TAU's own directory, which no file does`,
+      `the call does not fit the TAF: ${SELF}: names the TAF's own directory, which no file does`,
     );
   }
   return envelope;

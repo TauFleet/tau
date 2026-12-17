@@ -746,14 +746,14 @@ function rpcBackend(text: string): GreetBackend {
 test('tau --adaptor rpc runs on the backend at $TAU_RPC_SOCKET, below $TAU_RPC_PATH, telling it the working directory', async () => {
   const backend = rpcBackend('From the backend.');
   const socket = path.join(tmp, 'backend.sock');
-  await serve(backend, socket, '/services/tau');
+  await serve(backend, socket, '/services/taf');
   let stdout = '';
   const context: CliContext = {
     cwd: home,
     env: {
       TAU_CONFIG: NO_CONFIG,
       TAU_RPC_SOCKET: socket,
-      TAU_RPC_PATH: '/services/tau',
+      TAU_RPC_PATH: '/services/taf',
     },
     stdin: (async function* () {})(),
     stdout: text => void (stdout += text),
@@ -794,7 +794,7 @@ test('tau --adaptor rpc runs on the backend at $TAU_RPC_SOCKET, below $TAU_RPC_P
 test("the config file chooses the adaptor, and the backend's socket, a path relative to its folder, and its calls' path; the command line and the environment come first", async () => {
   const backend = rpcBackend('Configured.');
   const rpc =
-    'adaptors:\n  rpc:\n    socket: sockets/tau.sock\n    path: /services/tau/\n';
+    'adaptors:\n  rpc:\n    socket: sockets/tau.sock\n    path: /services/taf/\n';
   const configDir = write('config', {
     'rpc.yaml': `# Runs go to the backend.\nadaptor: rpc\n${rpc}`,
     'fleet.yaml': `adaptor: fleet\n${rpc}`,
@@ -803,7 +803,7 @@ test("the config file chooses the adaptor, and the backend's socket, a path rela
   await serve(
     backend,
     path.join(configDir, 'sockets', 'tau.sock'),
-    '/services/tau',
+    '/services/taf',
   );
   const run = async (
     config: string,
@@ -855,8 +855,8 @@ test('a config file that is not one fails the command, saying where and why', as
       /config\.yaml: adaptors\.rpc\.socket is not a path\n$/u,
     ],
     [
-      'adaptors:\n  rpc: { socket: s.sock, path: services/tau }\n',
-      /config\.yaml: adaptors\.rpc\.path is not a path from the root, such as \/services\/tau\n$/u,
+      'adaptors:\n  rpc: { socket: s.sock, path: services/taf }\n',
+      /config\.yaml: adaptors\.rpc\.path is not a path from the root, such as \/services\/taf\n$/u,
     ],
     ['adaptor: [rpc]\n', /config\.yaml: adaptor is not a name\n$/u],
     ['- rpc\n', /config\.yaml: it is not a mapping\n$/u],
@@ -899,7 +899,7 @@ test('tau config prints the config, and a key of it; sets a key, keeping the res
     0,
   );
   assert.equal(
-    (await tau(['config', 'adaptors.rpc.path', '/tau'], {env})).code,
+    (await tau(['config', 'adaptors.rpc.path', '/taf'], {env})).code,
     0,
   );
   assert.deepEqual(await tau(['config', 'adaptors.rpc.socket'], {env}), {
@@ -913,7 +913,7 @@ test('tau config prints the config, and a key of it; sets a key, keeping the res
   );
   assert.equal(
     (await tau(['config'], {env})).stdout,
-    `# ${file}\n# Mine.\nadaptor: loopback # the one\nadaptors:\n  rpc:\n    socket: ~/a.sock\n    path: /tau\n`,
+    `# ${file}\n# Mine.\nadaptor: loopback # the one\nadaptors:\n  rpc:\n    socket: ~/a.sock\n    path: /taf\n`,
   );
   // The default client reads what it wrote.
   assert.equal(
@@ -1024,9 +1024,9 @@ test("tau exec runs a node program, its imports of @sleepymug/tau finding the co
     path.join(dir, 'program.mts'),
     [
       'import {readCall} from "@sleepymug/tau";',
-      'import {loadTau} from "@sleepymug/tau/format";',
+      'import {loadTaf} from "@sleepymug/tau/format";',
       'const call: {args: {n: number}} = {args: {n: 1}};',
-      'console.log(typeof loadTau, JSON.stringify(readCall(call)), process.argv.slice(2).join(" "));',
+      'console.log(typeof loadTaf, JSON.stringify(readCall(call)), process.argv.slice(2).join(" "));',
       'process.exit(7);',
       '',
     ].join('\n'),
@@ -1052,10 +1052,10 @@ test("tau exec runs a node program, its imports of @sleepymug/tau finding the co
   assert.equal(killed.status, 128 + os.constants.signals.SIGTERM);
 });
 
-/** A folder with a TAU, greet, which writes a card, and a call of it. */
-const taus = write('taus', {
+/** A folder with a TAF, greet, which writes a card, and a call of it. */
+const tafs = write('tafs', {
   'greet/PROMPT.md': 'Greet ${name} in ${card}.\n',
-  'greet/tau.json': JSON.stringify({
+  'greet/taf.json': JSON.stringify({
     description: 'Write a greeting card.',
     files: {card: {kind: 'file', mode: 'out', description: 'The card.'}},
     args: {
@@ -1069,14 +1069,14 @@ const taus = write('taus', {
 });
 
 /**
- * Runs `argv` in `cwd`, by default the folder of the TAUs, through the dummy
+ * Runs `argv` in `cwd`, by default the folder of the TAFs, through the dummy
  * adaptor, as the command has it, its state in `state`; gives its exit code
  * and output.
  */
 async function dry(
   argv: readonly string[],
   {
-    cwd = taus,
+    cwd = tafs,
     state = path.join(tmp, 'dry'),
     stdin = '',
   }: {cwd?: string; state?: string; stdin?: string} = {},
@@ -1096,24 +1096,24 @@ async function dry(
 }
 
 /** greet, described, as its directory's base name names it. */
-const GREET_TAU: Agent = {...GREET, name: 'greet'};
+const GREET_TAF: Agent = {...GREET, name: 'greet'};
 
-test('an agent named by its directory is a TAU, read where the caller is: . and .., or what has a /; tau check, describe and usage read it, and check a call of it', async () => {
+test('an agent named by its directory is a TAF, read where the caller is: . and .., or what has a /; tau check, describe and usage read it, and check a call of it', async () => {
   assert.deepEqual(await dry(['check', './greet']), {
     code: 0,
-    stdout: './greet: a TAU\n',
+    stdout: './greet: a TAF\n',
     stderr: '',
   });
-  assert.deepEqual(await dry(['check', '.'], {cwd: path.join(taus, 'greet')}), {
+  assert.deepEqual(await dry(['check', '.'], {cwd: path.join(tafs, 'greet')}), {
     code: 0,
-    stdout: '.: a TAU\n',
+    stdout: '.: a TAF\n',
     stderr: '',
   });
   assert.deepEqual(
-    await dry(['check', '..'], {cwd: path.join(taus, 'greet', 'notes')}),
-    {code: 0, stdout: '..: a TAU\n', stderr: ''},
+    await dry(['check', '..'], {cwd: path.join(tafs, 'greet', 'notes')}),
+    {code: 0, stdout: '..: a TAF\n', stderr: ''},
   );
-  const absolute = path.join(taus, 'greet');
+  const absolute = path.join(tafs, 'greet');
   assert.deepEqual(await dry(['check', absolute, '--call', 'call.json']), {
     code: 0,
     stdout: `${absolute}: the call fits the agent\n`,
@@ -1132,26 +1132,26 @@ test('an agent named by its directory is a TAU, read where the caller is: . and 
   );
   const described = await dry(['describe', './greet']);
   assert.equal(described.code, 0);
-  assert.deepEqual(JSON.parse(described.stdout), GREET_TAU);
+  assert.deepEqual(JSON.parse(described.stdout), GREET_TAF);
   assert.equal(
     (await dry(['usage', './greet'])).stdout.split('\n')[2],
     'usage: tau run ./greet card=<path> name=<string>',
   );
 });
 
-test('tau run runs a TAU through the dummy adaptor, the TAU going with the call, whose runner echoes the prompt it rendered and leaves what the call asks', async () => {
+test('tau run runs a TAF through the dummy adaptor, the TAF going with the call, whose runner echoes the prompt it rendered and leaves what the call asks', async () => {
   const {code, stdout, stderr} = await dry(['run', './greet', '--call', '-'], {
-    stdin: readFileSync(path.join(taus, 'call.json'), 'utf8'),
+    stdin: readFileSync(path.join(tafs, 'call.json'), 'utf8'),
   });
   assert.equal(stderr, '');
   assert.equal(code, 0);
   const {ok, text} = JSON.parse(stdout) as {ok: boolean; text: string};
   assert.equal(ok, true);
   assert.match(text, /^Greet Ana in \S+\/card\/card\.txt\.\n$/u);
-  assert.equal(readFileSync(path.join(taus, 'card.txt'), 'utf8'), '');
+  assert.equal(readFileSync(path.join(tafs, 'card.txt'), 'utf8'), '');
 });
 
-test("tau register has the backend keep a TAU as its agent, by its directory's name or --name, which runs by name, as others do, until tau unregister", async () => {
+test("tau register has the backend keep a TAF as its agent, by its directory's name or --name, which runs by name, as others do, until tau unregister", async () => {
   const state = path.join(tmp, 'registry');
   const at = (argv: readonly string[]) => dry(argv, {state});
   assert.deepEqual(await at(['agents']), {code: 0, stdout: '', stderr: ''});
@@ -1190,7 +1190,7 @@ test("tau register has the backend keep a TAU as its agent, by its directory's n
   const ran = await at(['run', 'greet', 'name=Bo', 'card=named.txt', '--text']);
   assert.equal(ran.code, 0);
   assert.match(ran.stdout, /^Greet Bo in \S+\/card\/named\.txt\.\n$/u);
-  assert.equal(readFileSync(path.join(taus, 'named.txt'), 'utf8'), '');
+  assert.equal(readFileSync(path.join(tafs, 'named.txt'), 'utf8'), '');
   const run = (await at(['start', 'cards', 'name=Cy'])).stdout.trim();
   assert.match(run, /^dummy:[0-9a-f-]+$/u);
   assert.deepEqual(await at(['runs']), {
