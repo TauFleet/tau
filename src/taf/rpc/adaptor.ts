@@ -1,11 +1,12 @@
 import {create} from '@bufbuild/protobuf';
-import {ConnectError, createClient} from '@connectrpc/connect';
+import {createClient} from '@connectrpc/connect';
 import {createRpcAdaptor, type RpcOptions} from '../../rpc/index.js';
 import {packCall} from '../../wire-tar/index.js';
 import type {TafAdaptor} from '../adaptor/adaptor.js';
 import {packTaf} from '../format/bundle.js';
 import {RegisterRequestSchema, Registry} from '../../gen/taf/v1/registry_pb.js';
 import {SubmitRequestSchema, Tafs} from '../../gen/taf/v1/tafs_pb.js';
+import {backend, broke, options} from '../../rpc/calls.js';
 
 /**
  * The rpc adaptor for TAFs (docs/taf/rpc.md): agents of a backend that serves
@@ -71,26 +72,4 @@ export function createTafRpcAdaptor({
       await backend(registry.unregister({name}, options(signal)));
     },
   };
-}
-
-function options(signal: AbortSignal | undefined): {signal?: AbortSignal} {
-  return signal === undefined ? {} : {signal};
-}
-
-/**
- * What the backend answers, its failure as an error whose message is the
- * backend's own.
- */
-async function backend<T>(call: Promise<T>): Promise<T> {
-  try {
-    return await call;
-  } catch (error) {
-    throw error instanceof ConnectError
-      ? new Error(error.rawMessage, {cause: error})
-      : error;
-  }
-}
-
-function broke(problem: string): Error {
-  return new Error(`the backend broke the protocol: ${problem}`);
 }

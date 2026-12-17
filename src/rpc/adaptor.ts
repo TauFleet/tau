@@ -1,6 +1,6 @@
 import {create, toJson} from '@bufbuild/protobuf';
 import {ValueSchema} from '@bufbuild/protobuf/wkt';
-import {ConnectError, createClient, type Transport} from '@connectrpc/connect';
+import {createClient, type Transport} from '@connectrpc/connect';
 import {readAgent} from '../api/agent.js';
 import {readStatus, readTrace} from '../api/forms.js';
 import type {Agent, ListedRun} from '../api/model.js';
@@ -10,6 +10,7 @@ import {packCall, unpackResult} from '../wire-tar/archive.js';
 import {type Agent as AgentMessage, Agents} from '../gen/tau/v1/agents_pb.js';
 import {Runs, SubmitRequestSchema} from '../gen/tau/v1/runs_pb.js';
 import {agentJson, statusJson} from './convert.js';
+import {backend, broke, fromBackend, options} from './calls.js';
 
 /**
  * The rpc adaptor (docs/spec/rpc.md): agents of a backend that serves
@@ -153,30 +154,4 @@ export function createRpcAdaptor({transport, project}: RpcOptions): Adaptor {
       });
     },
   };
-}
-
-function options(signal: AbortSignal | undefined): {signal?: AbortSignal} {
-  return signal === undefined ? {} : {signal};
-}
-
-/**
- * What the backend answers, its failure as an error whose message is the
- * backend's own.
- */
-async function backend<T>(call: Promise<T>): Promise<T> {
-  try {
-    return await call;
-  } catch (error) {
-    throw fromBackend(error);
-  }
-}
-
-function fromBackend(error: unknown): unknown {
-  return error instanceof ConnectError
-    ? new Error(error.rawMessage, {cause: error})
-    : error;
-}
-
-function broke(problem: string): Error {
-  return new Error(`the backend broke the protocol: ${problem}`);
 }
