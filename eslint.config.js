@@ -204,26 +204,22 @@ export default defineConfig([
         {allowThrowingAny: true, allowThrowingUnknown: true},
       ],
       '@typescript-eslint/prefer-readonly': 'error',
-      // Each top-level export but a plugin's name, inject, Config and apply,
-      // which the plugin's module tells of.
+      // Each top-level export.
       'jsdoc/require-jsdoc': [
         'error',
         {
           enableFixer: false,
           require: {FunctionDeclaration: false},
           contexts: [
-            ['FunctionDeclaration', '[declaration.id.name!="apply"]'],
-            ['ClassDeclaration', ''],
-            ['TSInterfaceDeclaration', '[declaration.id.name!="Config"]'],
-            ['TSTypeAliasDeclaration', ''],
-            ['TSEnumDeclaration', ''],
-            [
-              'VariableDeclaration',
-              ':not([declaration.declarations.0.id.name=/^(name|inject|Config)$/])',
-            ],
+            'FunctionDeclaration',
+            'ClassDeclaration',
+            'TSInterfaceDeclaration',
+            'TSTypeAliasDeclaration',
+            'TSEnumDeclaration',
+            'VariableDeclaration',
           ].map(
-            ([type, which]) =>
-              `Program > ExportNamedDeclaration[declaration.type="${type}"]${which}`,
+            type =>
+              `Program > ExportNamedDeclaration[declaration.type="${type}"]`,
           ),
         },
       ],

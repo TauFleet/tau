@@ -13,7 +13,6 @@ export {
   type EntryType,
   extractContent,
   jobContents,
-  kindAt,
   readContents,
 } from './content.js';
 export {deliver, putOutputs, removeAll} from './deliver.js';

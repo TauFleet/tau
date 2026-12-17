@@ -1,15 +1,7 @@
 import assert from 'node:assert/strict';
-import {
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  rmSync,
-  writeFileSync,
-} from 'node:fs';
-import {createServer, type ServerHttp2Session} from 'node:http2';
-import os from 'node:os';
+import {readFileSync, writeFileSync} from 'node:fs';
 import path from 'node:path';
-import {after, test} from 'node:test';
+import {test} from 'node:test';
 import {
   Code,
   ConnectError,
@@ -17,13 +9,19 @@ import {
   createRouterTransport,
   type Transport,
 } from '@connectrpc/connect';
-import {connectNodeAdapter} from '@connectrpc/connect-node';
 import type {Agent, ListedRun, Status, Trace} from '../api/model.js';
 import type {Adaptor} from '../adaptor/adaptor.js';
+import {createClient} from '../client/index.js';
 import {type Kind, Mode} from '../gen/tau/v1/agents_pb.js';
 import {packResult} from '../wire-tar/archive.js';
-import {drive} from './drive.test.util.js';
-import {FAKE_TRACE, FakeBackend} from './fake-backend.test.util.js';
+import {
+  CALL,
+  FAKE_TRACE,
+  FakeBackend,
+  GREET,
+  greeter,
+  home as homeAt,
+} from './fake-backend.test.util.js';
 import {
   Agents,
   type Backend,
@@ -32,62 +30,21 @@ import {
   Runs,
   rpcTransport,
 } from './index.js';
+import {refused, serveRoutes, testDir} from './serve.test.util.js';
 
-const tmp = mkdtempSync(path.join(os.tmpdir(), 'tau-rpc-'));
-after(() => rmSync(tmp, {recursive: true, force: true}));
-
-function write(dir: string, files: Record<string, string>): string {
-  const root = path.join(tmp, dir);
-  for (const [file, text] of Object.entries(files)) {
-    mkdirSync(path.dirname(path.join(root, file)), {recursive: true});
-    writeFileSync(path.join(root, file), text);
-  }
-  return root;
-}
-
-const GREET: Agent = {
-  name: 'greet',
-  description: 'Write a greeting card.',
-  files: {
-    style: {kind: 'file', mode: 'in', description: 'How.'},
-    card: {kind: 'file', mode: 'out', description: 'The card.'},
-  },
-  args: {
-    type: 'object',
-    properties: {name: {type: 'string'}},
-    required: ['name'],
-  },
-};
+const tmp = testDir('tau-rpc-');
 
 /** A caller's folder, with its style. */
 function home(dir: string): string {
-  return write(dir, {'style.md': 'warmly\n'});
+  return homeAt(path.join(tmp, dir));
 }
-
-const CALL = {
-  files: {style: 'style.md', card: 'card.txt'},
-  args: {name: 'Ana'},
-};
 
 /**
  * A backend whose agent writes the card from the style, and says how many
  * times it was asked to.
  */
 function writer(): FakeBackend {
-  let written = 0;
-  return new FakeBackend([
-    {
-      agent: GREET,
-      run: async placed => {
-        const style = readFileSync(placed.places.style as string, 'utf8');
-        writeFileSync(
-          placed.places.card as string,
-          `Hello, ${placed.args.name as string}, ${style.trim()}. (${++written})\n`,
-        );
-        return {ok: true, text: `Wrote ${written}.`};
-      },
-    },
-  ]);
+  return new FakeBackend([{agent: GREET, run: greeter()}]);
 }
 
 /** `backend`'s routes in this process. */
@@ -97,40 +54,21 @@ function loopback(backend: Backend): Transport {
 
 /**
  * `backend`'s routes served on a socket of the test's, below `prefix`, if
- * any, closed after the tests.
+ * any.
  */
-async function listening(
-  backend: Backend,
-  prefix = '',
-): Promise<{socket: string; path?: string}> {
+async function listening(backend: Backend, prefix = ''): Promise<Transport> {
   const socket = path.join(tmp, `${Math.random().toString(36).slice(2)}.sock`);
-  const server = createServer(
-    connectNodeAdapter({
-      routes: routes(() => backend),
-      ...(prefix === '' ? {} : {requestPathPrefix: prefix}),
-    }),
+  return rpcTransport(
+    await serveRoutes(
+      socket,
+      routes(() => backend),
+      prefix,
+    ),
   );
-  const sessions = new Set<ServerHttp2Session>();
-  server.on('session', session => {
-    sessions.add(session);
-    session.once('close', () => sessions.delete(session));
-  });
-  await new Promise<void>(resolve => server.listen(socket, resolve));
-  after(
-    () =>
-      new Promise<void>(resolve => {
-        // Its clients' sessions too, which Node 22's close waits for.
-        for (const session of sessions) {
-          session.close();
-        }
-        server.close(() => resolve());
-      }),
-  );
-  return prefix === '' ? {socket} : {socket, path: prefix};
 }
 
 async function serving(backend: Backend): Promise<Transport> {
-  return rpcTransport(await listening(backend, '/services/tau'));
+  return listening(backend, '/services/tau');
 }
 
 function rpc(transport: Transport, project?: string): Adaptor {
@@ -141,26 +79,13 @@ function rpc(transport: Transport, project?: string): Adaptor {
 }
 
 function clientOf(transport: Transport, project?: string) {
-  return drive(rpc(transport, project));
-}
-
-/** Whether `error` is the backend's refusal, `message`, with its `code`. */
-function refused(message: string, code: Code) {
-  return (error: Error): boolean => {
-    assert.equal(error.message, message);
-    assert.ok(error.cause instanceof ConnectError);
-    assert.equal(error.cause.code, code);
-    return true;
-  };
+  return createClient({adaptors: {rpc: rpc(transport, project)}});
 }
 
 for (const [name, transport] of [
   ['in this process', (backend: Backend) => Promise.resolve(loopback(backend))],
   ['on a socket, below a path', serving],
-  [
-    'on a socket, at its root',
-    async (backend: Backend) => rpcTransport(await listening(backend)),
-  ],
+  ['on a socket, at its root', (backend: Backend) => listening(backend)],
 ] as const) {
   test(`a run goes to the backend ${name}, and its outputs come back to the caller's paths`, async () => {
     const caller = home(`home-${name.replaceAll(/\W+/gu, '-')}`);
@@ -168,9 +93,10 @@ for (const [name, transport] of [
     const adaptor = rpc(await transport(backend), caller);
     assert.deepEqual(await adaptor.agents(), [GREET]);
     assert.deepEqual(await adaptor.describe('greet'), GREET);
-    const run = await drive(adaptor).start('greet', CALL, {cwd: caller});
-    const {id} = run;
-    assert.match(id, /^session-[0-9a-f-]+$/u);
+    const client = createClient({adaptors: {rpc: adaptor}});
+    const run = await client.start('greet', CALL, {cwd: caller});
+    assert.match(run.id, /^rpc:session-[0-9a-f-]+$/u);
+    const id = run.id.slice('rpc:'.length);
     // The backend is told which agent runs, and where its caller is; never the
     // caller's paths.
     assert.deepEqual(backend.submitted, [{agent: 'greet', project: caller}]);
@@ -650,14 +576,16 @@ test('a run is running until it ended, with no result, and its trace is what its
   let open = (): void => {};
   backend.gate = new Promise(resolve => (open = resolve));
   const adaptor = rpc(await serving(backend));
-  const run = await drive(adaptor).start('greet', CALL, {cwd: caller});
+  const client = createClient({adaptors: {rpc: adaptor}});
+  const run = await client.start('greet', CALL, {cwd: caller});
+  const id = run.id.slice('rpc:'.length);
   assert.deepEqual(await run.status(), {state: 'running'});
   assert.deepEqual(await adaptor.runs(), [
-    {id: run.id, agent: 'greet', status: {state: 'running'}},
+    {id, agent: 'greet', status: {state: 'running'}},
   ]);
   await assert.rejects(
     run.result(),
-    refused(`${run.id} has no result yet`, Code.FailedPrecondition),
+    refused(`${id} has no result yet`, Code.FailedPrecondition),
   );
   assert.deepEqual(await run.trace(), {
     format: FAKE_TRACE,
@@ -694,50 +622,15 @@ test('finishing again gives the latest result, which puts its outputs again', as
   assert.equal(readFileSync(path.join(caller, 'card.txt'), 'utf8'), 'first\n');
   // As if the run's agent were asked to do better: what it left since is
   // collected again.
-  writeFileSync(backend.places(run.id).card as string, 'second\n');
+  writeFileSync(
+    backend.places(run.id.slice('rpc:'.length)).card as string,
+    'second\n',
+  );
   assert.deepEqual(await run.finish(), {result: 1, ok: true, text: 'Done.'});
   assert.equal(readFileSync(path.join(caller, 'card.txt'), 'utf8'), 'second\n');
   // Without a project, the backend is told none.
   assert.deepEqual(backend.submitted, [{agent: 'greet'}]);
   await run.release();
-});
-
-test('aborting a finish stops the waiting, and not the run', async () => {
-  const caller = home('home-abort');
-  const backend = writer();
-  let open = (): void => {};
-  backend.gate = new Promise(resolve => (open = resolve));
-  const client = clientOf(await serving(backend));
-  const run = await client.start('greet', CALL, {cwd: caller});
-  const waiting = new AbortController();
-  const finishing = run.finish({signal: waiting.signal});
-  await new Promise(resolve => setTimeout(resolve, 50));
-  waiting.abort(new Error('enough'));
-  await assert.rejects(finishing, /^Error: enough$/u);
-  assert.deepEqual(backend.released, []);
-  open();
-  assert.deepEqual(await run.finish(), {
-    result: 1,
-    ok: true,
-    text: 'Wrote 1.',
-  });
-  await run.release();
-});
-
-test('aborting a run once it started releases it', async () => {
-  const caller = home('home-stopped');
-  const backend = writer();
-  backend.gate = new Promise(() => {});
-  const client = clientOf(loopback(backend));
-  const stopping = new AbortController();
-  const running = client.run('greet', CALL, {
-    cwd: caller,
-    signal: stopping.signal,
-  });
-  await new Promise(resolve => setTimeout(resolve, 50));
-  stopping.abort(new Error('stop'));
-  await assert.rejects(running, /^Error: stop$/u);
-  assert.equal(backend.released.length, 1);
 });
 
 test('the backend serving a call is the one its context gives, as by who calls', async () => {

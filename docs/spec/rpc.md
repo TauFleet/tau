@@ -62,6 +62,11 @@ read, such as fleet's gateway, which makes a client of it for each box. `agentMe
 status, the way back as JSON to check, for a backend that serves the services otherwise, or a
 gateway that carries them on.
 
+A backend that serves both services is a **tau backend**. `TAU_API`, of `@sleepymug/tau/rpc`,
+names them by their full names, `tau.v1.Agents` and `tau.v1.Runs`, and `isTauBackend(services)`
+says whether the protobuf services a service serves, by their full names, include both, as for a
+gateway that finds the tau backends among its services.
+
 ## Transports
 
 Any Connect transport carries the calls:

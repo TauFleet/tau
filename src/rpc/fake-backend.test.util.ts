@@ -1,9 +1,17 @@
 import {randomUUID} from 'node:crypto';
+import {readFileSync, writeFileSync} from 'node:fs';
 import {mkdtemp} from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import {Code, ConnectError} from '@connectrpc/connect';
-import type {Agent, ListedRun, Outcome, Status, Trace} from '../api/model.js';
+import type {
+  Agent,
+  Json,
+  ListedRun,
+  Outcome,
+  Status,
+  Trace,
+} from '../api/model.js';
 import {messageOf} from '../api/util.js';
 import {
   type Admitted,
@@ -13,6 +21,7 @@ import {
 } from '../backend/backend.js';
 import {removeAll} from '../transfer/deliver.js';
 import {packResult, unpackCall} from '../wire-tar/archive.js';
+import {writeFiles} from './serve.test.util.js';
 import type {Backend} from './routes.js';
 
 /**
@@ -30,19 +39,33 @@ export interface FakeAgent {
   run(placed: Placed): Promise<Outcome>;
 }
 
+/** A run whose files the fake backend placed, before its agent runs. */
+export interface Started {
+  readonly placed: Placed;
+  /** Its trace's events before the agent ends. */
+  readonly events: readonly Json[];
+  /** Run its agent. */
+  run(): Promise<Outcome>;
+}
+
 interface Kept {
   readonly agent: string;
   readonly placed: Placed;
+  readonly events: readonly Json[];
   readonly work: string;
   /** How the agent ended, once it did, and the gate was open. */
   outcome?: Outcome;
 }
 
 export class FakeBackend implements Backend {
-  /** What started each run submitted, as it came. */
+  /**
+   * What started each run submitted, as it came, and, for a backend that runs
+   * TAFs, whether its call brought its TAF.
+   */
   readonly submitted: Array<{
     readonly agent: string;
     readonly project?: string;
+    readonly brought?: boolean;
   }> = [];
   readonly released: string[] = [];
   /**
@@ -52,7 +75,14 @@ export class FakeBackend implements Backend {
   private readonly named: ReadonlyMap<string, FakeAgent>;
   private readonly kept = new Map<string, Kept>();
 
-  constructor(agents: readonly FakeAgent[]) {
+  /**
+   * Its agents; and where it keeps what it keeps, by default the system's
+   * temporary directory.
+   */
+  constructor(
+    agents: readonly FakeAgent[],
+    protected readonly root: string = os.tmpdir(),
+  ) {
     this.named = new Map(agents.map(agent => [agent.agent.name, agent]));
   }
 
@@ -73,9 +103,7 @@ export class FakeBackend implements Backend {
   ): Promise<string> {
     this.submitted.push(start);
     const agent = this.agentNamed(start.agent);
-    const work = await mkdtemp(path.join(os.tmpdir(), 'tau-fake-backend-'));
-    let placed: Placed;
-    try {
+    return this.start(start.agent, async work => {
       let admitted: Admitted | undefined;
       let places: {readonly [name: string]: string} = {};
       await unpackCall(call, {
@@ -85,20 +113,13 @@ export class FakeBackend implements Backend {
           return places;
         },
       });
-      placed = (admitted as Admitted).place(places);
-    } catch (error) {
-      await removeAll(work);
-      throw error instanceof ConnectError
-        ? error
-        : new ConnectError(messageOf(error), Code.InvalidArgument);
-    }
-    const id = `session-${randomUUID()}`;
-    const kept: Kept = {agent: agent.agent.name, placed, work};
-    this.kept.set(id, kept);
-    void Promise.all([agent.run(placed), this.gate]).then(([outcome]) => {
-      kept.outcome = outcome;
+      const placed = (admitted as Admitted).place(places);
+      return {
+        placed,
+        events: [{type: 'placed', files: Object.keys(placed.places)}],
+        run: () => agent.run(placed),
+      };
     });
-    return id;
   }
 
   async status(id: string): Promise<Status> {
@@ -118,11 +139,11 @@ export class FakeBackend implements Backend {
   }
 
   async trace(id: string): Promise<Trace> {
-    const {placed, outcome} = this.runOf(id);
+    const {events, outcome} = this.runOf(id);
     return {
       format: FAKE_TRACE,
       events: [
-        {type: 'placed', files: Object.keys(placed.places)},
+        ...events,
         ...(outcome === undefined ? [] : [{type: 'ended', ...outcome}]),
       ],
     };
@@ -148,6 +169,37 @@ export class FakeBackend implements Backend {
     return this.runOf(id).placed.places;
   }
 
+  /**
+   * Start a run of the agent `name`, which `placing` places in a directory of
+   * its own, refused, as {@link refusal} has it, for what it throws; gives its
+   * id.
+   */
+  protected async start(
+    name: string,
+    placing: (work: string) => Promise<Started>,
+  ): Promise<string> {
+    const work = await mkdtemp(path.join(this.root, 'tau-fake-backend-'));
+    let started: Started;
+    try {
+      started = await placing(work);
+    } catch (error) {
+      await removeAll(work);
+      throw refusal(error);
+    }
+    const id = `session-${randomUUID()}`;
+    const kept: Kept = {
+      agent: name,
+      placed: started.placed,
+      events: started.events,
+      work,
+    };
+    this.kept.set(id, kept);
+    void Promise.all([started.run(), this.gate]).then(([outcome]) => {
+      kept.outcome = outcome;
+    });
+    return id;
+  }
+
   private agentNamed(name: string): FakeAgent {
     const agent = this.named.get(name);
     if (agent === undefined) {
@@ -165,10 +217,59 @@ export class FakeBackend implements Backend {
   }
 }
 
+/** `error` as the backend's refusal of what it was sent. */
+export function refusal(error: unknown): ConnectError {
+  return error instanceof ConnectError
+    ? error
+    : new ConnectError(messageOf(error), Code.InvalidArgument);
+}
+
 function statusOf({outcome}: Kept): Status {
   if (outcome === undefined) return {state: 'running'};
   const {ok, failure} = outcome;
   return failure === undefined
     ? {state: 'ended', result: 1, ok}
     : {state: 'ended', result: 1, ok, failure};
+}
+
+/** An agent that writes a greeting card in the style it is given. */
+export const GREET: Agent = {
+  name: 'greet',
+  description: 'Write a greeting card.',
+  files: {
+    style: {kind: 'file', mode: 'in', description: 'How.'},
+    card: {kind: 'file', mode: 'out', description: 'The card.'},
+  },
+  args: {
+    type: 'object',
+    properties: {name: {type: 'string'}},
+    required: ['name'],
+  },
+};
+
+/** A call of {@link GREET}, from a caller's folder {@link home} made. */
+export const CALL = {
+  files: {style: 'style.md', card: 'card.txt'},
+  args: {name: 'Ana'},
+};
+
+/** A caller's folder, `root`, with its style. */
+export function home(root: string): string {
+  return writeFiles(root, {'style.md': 'warmly\n'});
+}
+
+/**
+ * What runs {@link GREET}: it writes the card from the style, for the name the
+ * args give, saying how many times it was asked to.
+ */
+export function greeter(): (placed: Placed) => Promise<Outcome> {
+  let written = 0;
+  return async ({places, args}) => {
+    const style = readFileSync(places.style as string, 'utf8');
+    writeFileSync(
+      places.card as string,
+      `Hello, ${args.name as string}, ${style.trim()}. (${++written})\n`,
+    );
+    return {ok: true, text: `Wrote ${written}.`};
+  };
 }

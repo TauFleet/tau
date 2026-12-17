@@ -1,40 +1,26 @@
 import assert from 'node:assert/strict';
-import {
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  rmSync,
-  writeFileSync,
-} from 'node:fs';
-import os from 'node:os';
+import {readFileSync, writeFileSync} from 'node:fs';
 import path from 'node:path';
-import {after, test} from 'node:test';
-import {
-  Code,
-  ConnectError,
-  createRouterTransport,
-  type Transport,
-} from '@connectrpc/connect';
+import {test} from 'node:test';
+import {Code, createRouterTransport, type Transport} from '@connectrpc/connect';
 import type {Agent, Status, Trace} from '../api/model.js';
 import type {Adaptor} from '../adaptor/adaptor.js';
-import {drive} from '../rpc/drive.test.util.js';
+import {createClient, type TauClient} from '../client/index.js';
 import {
   FAKE_TRACE,
   type FakeAgent,
   FakeBackend,
+  home as homeAt,
 } from '../rpc/fake-backend.test.util.js';
 import {type Backend, createRpcAdaptor, routes} from '../rpc/index.js';
+import {refused as failed, testDir} from '../rpc/serve.test.util.js';
 import {router, type Upstream} from './index.js';
 
-const tmp = mkdtempSync(path.join(os.tmpdir(), 'tau-router-'));
-after(() => rmSync(tmp, {recursive: true, force: true}));
+const tmp = testDir('tau-router-');
 
 /** A caller's folder, with its style. */
 function home(dir: string): string {
-  const root = path.join(tmp, dir);
-  mkdirSync(root, {recursive: true});
-  writeFileSync(path.join(root, 'style.md'), 'warmly\n');
-  return root;
+  return homeAt(path.join(tmp, dir));
 }
 
 /** An agent that writes a card from the style, saying `who` wrote it. */
@@ -87,18 +73,9 @@ function routed(upstreams: readonly Upstream[], project?: string): Adaptor {
   });
 }
 
-/** Whether `error` is the call's failure, `message`, with its `code`. */
-function failed(message: string | RegExp, code: Code) {
-  return (error: Error): boolean => {
-    if (typeof message === 'string') {
-      assert.equal(error.message, message);
-    } else {
-      assert.match(error.message, message);
-    }
-    assert.ok(error.cause instanceof ConnectError);
-    assert.equal(error.cause.code, code);
-    return true;
-  };
+/** A client of `adaptor`, as the adaptor `rpc`. */
+function clientOf(adaptor: Adaptor): TauClient {
+  return createClient({adaptors: {rpc: adaptor}});
 }
 
 test("a router's agents are its upstreams', and each run goes to the upstream of its agent, its id prefixed with the upstream's name", async () => {
@@ -118,9 +95,10 @@ test("a router's agents are its upstreams', and each run goes to the upstream of
     'Write a greeting card, as alpha does.',
   );
 
-  const run = await drive(adaptor).start('greet', CALL, {cwd: caller});
-  assert.match(run.id, /^alpha\/session-[0-9a-f-]+$/u);
-  const there = run.id.slice('alpha/'.length);
+  const run = await clientOf(adaptor).start('greet', CALL, {cwd: caller});
+  assert.match(run.id, /^rpc:alpha\/session-[0-9a-f-]+$/u);
+  const here = run.id.slice('rpc:'.length);
+  const there = here.slice('alpha/'.length);
   assert.deepEqual(alpha.submitted, [{agent: 'greet', project: caller}]);
   assert.deepEqual(beta.submitted, []);
   assert.deepEqual(await run.finish(), {
@@ -136,14 +114,16 @@ test("a router's agents are its upstreams', and each run goes to the upstream of
   assert.equal((await run.trace()).format, FAKE_TRACE);
 
   const nothing = {files: {}, args: {}};
-  const napping = await drive(adaptor).start('nap', nothing, {cwd: caller});
-  assert.match(napping.id, /^beta\/session-/u);
+  const napping = await clientOf(adaptor).start('nap', nothing, {
+    cwd: caller,
+  });
+  assert.match(napping.id, /^rpc:beta\/session-/u);
   await napping.finish();
   assert.deepEqual(
     (await adaptor.runs()).map(({id, agent}) => [id, agent]),
     [
-      [run.id, 'greet'],
-      [napping.id, 'nap'],
+      [here, 'greet'],
+      [napping.id.slice('rpc:'.length), 'nap'],
     ],
   );
 
@@ -185,7 +165,7 @@ test('a name more than one upstream gives calls none of them, and is left out of
   );
   assert.deepEqual([...alpha.submitted, ...beta.submitted], []);
   await assert.rejects(
-    drive(adaptor).start('nope', CALL, {cwd: caller}),
+    clientOf(adaptor).start('nope', CALL, {cwd: caller}),
     failed('no agent nope', Code.NotFound),
   );
 });
@@ -224,7 +204,7 @@ test('the upstreams are asked for each call, and each transport tells its upstre
     ]);
   });
   const as = (who: string) =>
-    drive(
+    clientOf(
       createRpcAdaptor({
         transport: createRouterTransport(served, {
           transport: {

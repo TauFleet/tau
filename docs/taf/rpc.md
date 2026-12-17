@@ -43,9 +43,9 @@ backend, `backendOf` giving the `TafBackend`, tau's `Backend` and `submitTaf`, `
 `unregister`, that serves each call from the call's context; each request is checked as from a
 client the backend does not trust, a submit's start first, then its TAF, then its call, a
 register's name first, and each agent's name an agent's, before the backend gets it.
-`descriptors()` gives `taf.v1`'s schema with its comments, as tau's gives `tau.v1`'s, and
-`routesDescriptors()` both, each file once, the schema of all `routes` serves, for a backend that
-registers them where they are read.
+`routesDescriptors()` gives the schema of all `routes` serves, `taf.v1`'s and `tau.v1`'s, each
+file once, with its comments, as tau's `descriptors()` gives `tau.v1`'s, for a backend that
+registers it where they are read.
 
 Any Connect transport carries the calls, as [tau's](../spec/rpc.md#transports) do, such as
 `rpcTransport({ socket, path? })` below `/services/taf` on a gateway.

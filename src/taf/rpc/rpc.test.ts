@@ -1,40 +1,37 @@
 import assert from 'node:assert/strict';
-import {
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  rmSync,
-  writeFileSync,
-} from 'node:fs';
-import {
-  createServer,
-  type Http2ServerRequest,
-  type Http2ServerResponse,
-  type ServerHttp2Session,
-} from 'node:http2';
-import os from 'node:os';
+import {readFileSync} from 'node:fs';
 import path from 'node:path';
-import {after, test} from 'node:test';
+import {test} from 'node:test';
 import {
   Code,
-  ConnectError,
+  type ConnectError,
   createClient as connectClient,
   createRouterTransport,
   type Transport,
 } from '@connectrpc/connect';
-import {connectNodeAdapter} from '@connectrpc/connect-node';
-import type {Agent} from '../../api/index.js';
 import {createClient} from '../../client/index.js';
-import {createFleetAdaptor} from '../../fleet/index.js';
 import {
-  type Backend,
-  routes as tauRoutes,
-  rpcTransport,
-} from '../../rpc/index.js';
+  CALL,
+  FAKE_TRACE,
+  home as homeAt,
+} from '../../rpc/fake-backend.test.util.js';
+import {rpcTransport} from '../../rpc/index.js';
+import {
+  refused,
+  serveRoutes,
+  testDir,
+  writeFiles,
+} from '../../rpc/serve.test.util.js';
 import {packCall} from '../../wire-tar/index.js';
 import {packTaf} from '../format/bundle.js';
 import {loadTaf} from '../format/taf.js';
-import {FAKE_TRACE, FakeBackend} from './fake-backend.test.util.js';
+import {
+  type FakeTafBackend,
+  greet,
+  greetTaf,
+  METADATA,
+  writer as writerAt,
+} from './fake-backend.test.util.js';
 import {
   createTafRpcAdaptor,
   Registry,
@@ -43,66 +40,21 @@ import {
   Tafs,
 } from './index.js';
 
-const tmp = mkdtempSync(path.join(os.tmpdir(), 'tau-rpc-'));
-after(() => rmSync(tmp, {recursive: true, force: true}));
+const tmp = testDir('tau-taf-rpc-');
 
-function write(dir: string, files: Record<string, string>): string {
-  const root = path.join(tmp, dir);
-  for (const [file, text] of Object.entries(files)) {
-    mkdirSync(path.dirname(path.join(root, file)), {recursive: true});
-    writeFileSync(path.join(root, file), text);
-  }
-  return root;
-}
-
-const METADATA = {
-  description: 'Write a greeting card.',
-  files: {
-    style: {kind: 'file', mode: 'in', description: 'How.'},
-    card: {kind: 'file', mode: 'out', description: 'The card.'},
-  },
-  args: {
-    type: 'object',
-    properties: {name: {type: 'string'}},
-    required: ['name'],
-  },
-} as const;
-
-const TAF = write('greet', {
-  'PROMPT.md': 'Greet ${name} in ${card}, as ${style} says.\n',
-  'taf.json': JSON.stringify(METADATA),
-});
-
-/** The TAF's description, as the agent `name`. */
-function greet(name: string): Agent {
-  const agent: Agent = {name, ...METADATA};
-  return agent;
-}
+const TAF = greetTaf(path.join(tmp, 'greet'));
 
 /** A caller's folder, with its style. */
 function home(dir: string): string {
-  return write(dir, {'style.md': 'warmly\n'});
+  return homeAt(path.join(tmp, dir));
 }
 
-const CALL = {
-  files: {style: 'style.md', card: 'card.txt'},
-  args: {name: 'Ana'},
-};
-
 /**
- * A backend whose agent writes the card from the style, and says how many
+ * A runner whose agent writes the card from the style, and says how many
  * times it was asked to.
  */
-function writer(): FakeBackend {
-  let written = 0;
-  return new FakeBackend(async (placed, rendered) => {
-    const style = readFileSync(placed.places.style as string, 'utf8');
-    writeFileSync(
-      placed.places.card as string,
-      `Hello, ${rendered.args.name as string}, ${style.trim()}. (${++written})\n`,
-    );
-    return {ok: true, text: `Wrote ${written}.`};
-  }, tmp);
+function writer(): FakeTafBackend {
+  return writerAt(tmp);
 }
 
 /** `backend`'s routes in this process. */
@@ -112,97 +64,17 @@ function loopback(backend: TafBackend): Transport {
 
 /**
  * `backend`'s routes served on a socket of the test's, below `prefix`, if
- * any, closed after the tests.
+ * any.
  */
-async function listening(
-  backend: TafBackend,
-  prefix = '',
-): Promise<{socket: string; path?: string}> {
-  const socket = await serving(
-    connectNodeAdapter({
-      routes: routes(() => backend),
-      ...(prefix === '' ? {} : {requestPathPrefix: prefix}),
-    }),
-  );
-  return prefix === '' ? {socket} : {socket, path: prefix};
-}
-
-/** `handler` served on a socket of the test's, closed after the tests. */
-async function serving(
-  handler: (request: Http2ServerRequest, response: Http2ServerResponse) => void,
-): Promise<string> {
+async function listening(backend: TafBackend, prefix = ''): Promise<Transport> {
   const socket = path.join(tmp, `${Math.random().toString(36).slice(2)}.sock`);
-  const server = createServer(handler);
-  const sessions = new Set<ServerHttp2Session>();
-  server.on('session', session => {
-    sessions.add(session);
-    session.once('close', () => sessions.delete(session));
-  });
-  await new Promise<void>(resolve => server.listen(socket, resolve));
-  after(
-    () =>
-      new Promise<void>(resolve => {
-        // Its clients' sessions too, which Node 22's close waits for.
-        for (const session of sessions) {
-          session.close();
-        }
-        server.close(() => resolve());
-      }),
+  return rpcTransport(
+    await serveRoutes(
+      socket,
+      routes(() => backend),
+      prefix,
+    ),
   );
-  return socket;
-}
-
-/**
- * A gateway of fleet's, as the fleet adaptor reaches it, on a socket of the
- * test's: its service `tau`, a router in front of `runner` alone, which it
- * has as the backend `taf`, and the service `taf`, `runner`; the path of each
- * call it is sent kept in `calls`, in order.
- */
-async function gateway(
-  runner: TafBackend,
-): Promise<{socket: string; calls: string[]}> {
-  const calls: string[] = [];
-  const handler = connectNodeAdapter({
-    routes: tauRoutes(() => behind('taf', runner)),
-    requestPathPrefix: '/services/tau',
-    fallback: connectNodeAdapter({
-      routes: routes(() => runner),
-      requestPathPrefix: '/services/taf',
-    }),
-  });
-  const socket = await serving((request, response) => {
-    calls.push(request.url);
-    handler(request, response);
-  });
-  return {socket, calls};
-}
-
-/**
- * `backend` as a router has it behind it as the backend `name`: the run `x`
- * of its is `name/x`.
- */
-function behind(name: string, backend: Backend): Backend {
-  const own = (id: string): string => {
-    if (!id.startsWith(`${name}/`)) {
-      throw new ConnectError(`no run ${id}`, Code.NotFound);
-    }
-    return id.slice(name.length + 1);
-  };
-  return {
-    agents: signal => backend.agents(signal),
-    describe: (agent, signal) => backend.describe(agent, signal),
-    submit: async (call, start, signal) =>
-      `${name}/${await backend.submit(call, start, signal)}`,
-    status: (id, signal) => backend.status(own(id), signal),
-    result: (id, signal) => backend.result(own(id), signal),
-    trace: (id, signal) => backend.trace(own(id), signal),
-    release: id => backend.release(own(id)),
-    runs: async signal =>
-      (await backend.runs(signal)).map(run => ({
-        ...run,
-        id: `${name}/${run.id}`,
-      })),
-  };
 }
 
 function clientOf(transport: Transport, project?: string) {
@@ -216,16 +88,6 @@ function clientOf(transport: Transport, project?: string) {
   });
 }
 
-/** Whether `error` is the backend's refusal, `message`, with its `code`. */
-function refused(message: string, code: Code) {
-  return (error: Error): boolean => {
-    assert.equal(error.message, message);
-    assert.ok(error.cause instanceof ConnectError);
-    assert.equal(error.cause.code, code);
-    return true;
-  };
-}
-
 for (const [name, transport] of [
   [
     'in this process',
@@ -233,13 +95,9 @@ for (const [name, transport] of [
   ],
   [
     'on a socket, below a path',
-    async (backend: TafBackend) =>
-      rpcTransport(await listening(backend, '/services/taf')),
+    (backend: TafBackend) => listening(backend, '/services/taf'),
   ],
-  [
-    'on a socket, at its root',
-    async (backend: TafBackend) => rpcTransport(await listening(backend)),
-  ],
+  ['on a socket, at its root', (backend: TafBackend) => listening(backend)],
 ] as const) {
   test(`a run of a TAF goes to the backend ${name}, the TAF with its call, and its outputs come back to the caller's paths`, async () => {
     const caller = home(`home-${name.replaceAll(/\W+/gu, '-')}`);
@@ -291,10 +149,7 @@ for (const [name, transport] of [
 test('a TAF registered with the backend is its agent of a name, listed, described and run by it, until it is unregistered', async () => {
   const caller = home('home-registered');
   const backend = writer();
-  const client = clientOf(
-    rpcTransport(await listening(backend, '/services/taf')),
-    caller,
-  );
+  const client = clientOf(await listening(backend, '/services/taf'), caller);
   assert.deepEqual(await client.register(TAF), greet('greet'));
   assert.deepEqual(await client.register(TAF, {name: 'hello'}), greet('hello'));
   assert.deepEqual(await client.agents(), [greet('greet'), greet('hello')]);
@@ -314,7 +169,7 @@ test('a TAF registered with the backend is its agent of a name, listed, describe
   ]);
 
   // Registered again by a name, a TAF replaces the one before.
-  const terse = write('terse', {
+  const terse = writeFiles(path.join(tmp, 'terse'), {
     'PROMPT.md': 'Greet ${name}.\n',
     'taf.json': JSON.stringify({
       description: 'Write a terse card.',
@@ -426,14 +281,16 @@ test("the routes refuse a TAF's request that is not one before the backend sees 
 
 test('the backend serving a TAF is the one its context gives, as by who calls', async () => {
   const caller = home('home-who');
-  const backends = new Map<string, FakeBackend>([
+  const backends = new Map<string, FakeTafBackend>([
     ['ana', writer()],
     ['bo', writer()],
   ]);
   const transport = createRouterTransport(
     routes(
       async context =>
-        backends.get(context.requestHeader.get('x-who') ?? '') as FakeBackend,
+        backends.get(
+          context.requestHeader.get('x-who') ?? '',
+        ) as FakeTafBackend,
     ),
     {
       transport: {
@@ -453,86 +310,4 @@ test('the backend serving a TAF is the one its context gives, as by who calls', 
   assert.deepEqual(await backends.get('ana')?.agents(), []);
   assert.equal(backends.get('bo')?.submitted.length, 1);
   assert.deepEqual(await backends.get('bo')?.agents(), [greet('greet')]);
-});
-
-test("the fleet adaptor goes to fleet's service tau for agents and runs, and to its service taf for TAFs, whose runs tau knows as taf/<id>", async () => {
-  const caller = home('home-fleet');
-  const runner = writer();
-  const {socket, calls} = await gateway(runner);
-  const before = process.env.FLEET_SERVICES_SOCKET;
-  process.env.FLEET_SERVICES_SOCKET = socket;
-  after(() => {
-    if (before === undefined) {
-      delete process.env.FLEET_SERVICES_SOCKET;
-    } else {
-      process.env.FLEET_SERVICES_SOCKET = before;
-    }
-  });
-  const client = createClient({
-    adaptors: {fleet: createFleetAdaptor({project: caller})},
-  });
-  assert.deepEqual(await client.register(TAF), greet('greet'));
-  assert.deepEqual(await client.agents(), [greet('greet')]);
-  const run = await client.start({taf: TAF}, CALL, {cwd: caller});
-  const [listed] = await runner.runs();
-  assert.ok(listed !== undefined);
-  const {id} = listed;
-  assert.equal(run.id, `fleet:taf/${id}`);
-  assert.deepEqual(runner.submitted, [
-    {agent: 'greet', project: caller, brought: true},
-  ]);
-  // Another process finds the run by its id alone, through tau's router.
-  const other = createClient({adaptors: {fleet: createFleetAdaptor()}});
-  const same = other.hydrate(run.id);
-  assert.deepEqual(
-    await same.finish({targets: {card: 'card.txt'}, cwd: caller}),
-    {result: 1, ok: true, text: 'Wrote 1.'},
-  );
-  assert.equal(
-    readFileSync(path.join(caller, 'card.txt'), 'utf8'),
-    'Hello, Ana, warmly. (1)\n',
-  );
-  assert.deepEqual(await other.runs(), [
-    {id: run.id, agent: 'greet', status: {state: 'ended', result: 1, ok: true}},
-  ]);
-  assert.equal((await same.trace()).format, FAKE_TRACE);
-  await same.release();
-  assert.deepEqual(runner.released, [id]);
-  assert.deepEqual(
-    [...new Set(calls)],
-    [
-      '/services/taf/taf.v1.Registry/Register',
-      '/services/tau/tau.v1.Agents/List',
-      '/services/taf/taf.v1.Tafs/Submit',
-      '/services/tau/tau.v1.Runs/Status',
-      '/services/tau/tau.v1.Runs/Result',
-      '/services/tau/tau.v1.Runs/List',
-      '/services/tau/tau.v1.Runs/Trace',
-      '/services/tau/tau.v1.Runs/Release',
-    ],
-  );
-});
-
-test("the fleet adaptor given its transports goes to fleet's services through them, by their names", async () => {
-  const caller = home('home-fleet-transport');
-  const runner = writer();
-  const {socket, calls} = await gateway(runner);
-  const named: string[] = [];
-  const client = createClient({
-    adaptors: {
-      fleet: createFleetAdaptor({
-        project: caller,
-        transport: service => {
-          named.push(service);
-          return rpcTransport({socket, path: `/services/${service}`});
-        },
-      }),
-    },
-  });
-  const run = await client.start({taf: TAF}, CALL, {cwd: caller});
-  assert.match(run.id, /^fleet:taf\//u);
-  assert.equal((await run.finish({cwd: caller})).ok, true);
-  assert.deepEqual(named.sort(), ['taf', 'tau']);
-  assert.ok(calls.includes('/services/taf/taf.v1.Tafs/Submit'));
-  assert.ok(calls.includes('/services/tau/tau.v1.Runs/Result'));
 });

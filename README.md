@@ -31,7 +31,7 @@ the core alone; a runner of TAFs, TAF's modules too.
 | `src/transfer` | `@sleepymug/tau/transfer` | Helpers for moving files: contents, checked as they come, and outputs put at their targets |
 | `src/wire-tar` | `@sleepymug/tau/wire-tar` | Calls and results as tar archives, and the tar codec ([serialization.md](docs/spec/serialization.md)) |
 | `src/loopback` | `@sleepymug/tau/loopback` | The loopback adaptor, a backend in the same process running agents given as functions |
-| `src/rpc` | `@sleepymug/tau/rpc` | The rpc adaptor, agents of a backend that serves `tau.v1` over Connect, its transport, and the routes for such a backend ([rpc.md](docs/spec/rpc.md)) |
+| `src/rpc` | `@sleepymug/tau/rpc` | The rpc adaptor, agents of a backend that serves `tau.v1` over Connect, its transport, the routes for such a backend, and what makes a service one ([rpc.md](docs/spec/rpc.md)) |
 | `src/router` | `@sleepymug/tau/router` | The router, a backend in front of named upstreams, each a backend that serves `tau.v1`: their agents as one catalog, and each run carried to its upstream ([router.md](docs/spec/router.md)) |
 | `src/taf/format` | `@sleepymug/tau/taf` | TAF: a TAF read and checked, its description, what its agent is given, its archive |
 | `src/taf/runner` | `@sleepymug/tau/taf/runner` | What a runner does with a call of a TAF: `admitTaf`, `place`, `render`, `collect` ([runner.md](docs/taf/runner.md)) |

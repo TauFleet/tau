@@ -16,8 +16,8 @@ export {
   unpackCall,
   unpackResult,
 } from './archive.js';
+export type {EntryType} from '../transfer/content.js';
 export {
-  type EntryType,
   readTar,
   type TarEntry,
   type TarHeader,

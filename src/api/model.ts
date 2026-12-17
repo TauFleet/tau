@@ -224,6 +224,12 @@ export const NAME: RegExp = /^[A-Za-z_][A-Za-z0-9_]*$/u;
  * a letter or a digit.
  */
 export const AGENT_NAME: RegExp = /^[A-Za-z0-9][A-Za-z0-9._-]*$/u;
+/**
+ * What refuses `name`, which is not an agent's name ({@link AGENT_NAME}), says.
+ */
+export function notAgentName(name: unknown): string {
+  return `${JSON.stringify(name)} is not an agent's name, which matches ${AGENT_NAME.source}`;
+}
 /** Every mode a file may have. */
 export const MODES: readonly Mode[] = ['in', 'out', 'replace'];
 /** Every kind a file may be. */

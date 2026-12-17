@@ -12,8 +12,6 @@ import {pipeline} from 'node:stream/promises';
 import type {CallPaths, Job, Kind} from '../api/model.js';
 import {kindAt} from '../api/paths.js';
 
-export {kindAt};
-
 /**
  * Contents, for an adaptor and a backend to use as they will
  * (docs/spec/protocol.md): a file or a directory as a stream of entries, an
@@ -21,7 +19,10 @@ export {kindAt};
  * checked as they come from elsewhere, and made on the file system again.
  */
 
-/** What an entry is: all a content holds. */
+/**
+ * What an entry is: all a content holds, and all a tar archive of
+ * docs/spec/serialization.md, as `@sleepymug/tau/wire-tar` writes and reads it.
+ */
 export type EntryType = 'file' | 'dir' | 'symlink';
 
 /** An entry of a content. */

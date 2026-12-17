@@ -1,19 +1,7 @@
-import path from 'node:path';
 import {create, fromJson} from '@bufbuild/protobuf';
 import {ValueSchema} from '@bufbuild/protobuf/wkt';
-import {
-  Code,
-  type ConnectRouter,
-  ConnectError,
-  type HandlerContext,
-} from '@connectrpc/connect';
-import {
-  AGENT_NAME,
-  type Agent,
-  type ListedRun,
-  type Status,
-  type Trace,
-} from '../api/model.js';
+import type {ConnectRouter, HandlerContext} from '@connectrpc/connect';
+import type {Agent, ListedRun, Status, Trace} from '../api/model.js';
 import {Agents} from '../gen/tau/v1/agents_pb.js';
 import {
   ResultResponseSchema,
@@ -21,6 +9,7 @@ import {
   type SubmitRequest,
 } from '../gen/tau/v1/runs_pb.js';
 import {agentMessage, stateOf} from './convert.js';
+import {agentName, invalid, submitStart} from './requests.js';
 
 /**
  * A backend of the rpc adaptor (docs/spec/rpc.md), as its routes serve it: its
@@ -67,6 +56,20 @@ export interface Backend {
 }
 
 /**
+ * The protobuf services of tau's API, `tau.v1.Agents` and `tau.v1.Runs`, by
+ * their full names, which a tau backend serves.
+ */
+export const TAU_API: readonly string[] = [Agents.typeName, Runs.typeName];
+
+/**
+ * Whether a service is a tau backend: whether the protobuf services it serves,
+ * by their full names, include tau's API, {@link TAU_API}.
+ */
+export function isTauBackend(services: readonly string[]): boolean {
+  return TAU_API.every(name => services.includes(name));
+}
+
+/**
  * `tau.v1.Agents` and `tau.v1.Runs`, served from the backend `backendOf`
  * gives for each call's context, as by who calls.
  */
@@ -89,23 +92,10 @@ export function routes(
     router.service(Runs, {
       async submit(requests, context) {
         const iterator = requests[Symbol.asyncIterator]();
-        const first = await iterator.next();
-        if (first.done === true || first.value.request.case !== 'start') {
-          throw invalid('a submit starts with the agent it runs');
-        }
-        const {agent, project} = first.value.request.value;
-        if (project !== undefined && !path.isAbsolute(project)) {
-          throw invalid("a submit's project is an absolute path, if anything");
-        }
+        const start = await submitStart(iterator);
         const backend = await backendOf(context);
         return {
-          id: await backend.submit(
-            call(iterator),
-            project === undefined
-              ? {agent: agentName(agent)}
-              : {agent: agentName(agent), project},
-            context.signal,
-          ),
+          id: await backend.submit(call(iterator), start, context.signal),
         };
       },
       async status({id}, context) {
@@ -170,20 +160,7 @@ async function* call(
   }
 }
 
-function agentName(name: string): string {
-  if (!AGENT_NAME.test(name)) {
-    throw invalid(
-      `${JSON.stringify(name)} is not an agent's name, which matches ${AGENT_NAME.source}`,
-    );
-  }
-  return name;
-}
-
 function known(id: string): string {
   if (id === '') throw invalid("the run's id is missing");
   return id;
-}
-
-function invalid(message: string): ConnectError {
-  return new ConnectError(message, Code.InvalidArgument);
 }

@@ -1,4 +1,5 @@
 import {Buffer} from 'node:buffer';
+import type {EntryType} from '../transfer/content.js';
 
 /**
  * The tar archives that calls and results are (docs/spec/serialization.md): the
@@ -7,9 +8,6 @@ import {Buffer} from 'node:buffer';
  * fit the ustar header, and the two zero blocks at the end, with nothing but
  * the zeros of tar's padding after them. Written and read in one pass.
  */
-
-/** What an entry is: all an archive of this spec holds. */
-export type EntryType = 'file' | 'dir' | 'symlink';
 
 /** An entry's header, as a reader keeps it. */
 export interface TarHeader {

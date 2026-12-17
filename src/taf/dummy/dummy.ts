@@ -32,6 +32,7 @@ import {
 import type {TafAdaptor} from '../adaptor/adaptor.js';
 import {packTaf, unpackTaf} from '../format/bundle.js';
 import {describeTaf, loadTaf, type Taf} from '../format/taf.js';
+import {notAgentName} from '../../api/model.js';
 import {messageOf} from '../../api/util.js';
 import {
   type AdmittedTaf,
@@ -121,9 +122,7 @@ export function createDummyAdaptor(options: DummyOptions = {}): TafAdaptor {
   /** Where the TAF registered as `name` is. */
   const registered = (name: string): string => {
     if (!AGENT_NAME.test(name)) {
-      throw new Error(
-        `${JSON.stringify(name)} is not an agent's name, which matches ${AGENT_NAME.source}`,
-      );
+      throw new Error(notAgentName(name));
     }
     return path.join(agents, name);
   };

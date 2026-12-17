@@ -9,6 +9,7 @@ import {
   MODES,
   type Mode,
   NAME,
+  notAgentName,
 } from './model.js';
 import {isObject, messageOf, refuseKeys} from './util.js';
 
@@ -76,9 +77,7 @@ function declare(json: unknown): Declared {
   refuseKeys(rest, 'it');
   if (name === undefined) throw new TypeError('it needs a `name`');
   if (typeof name !== 'string' || !AGENT_NAME.test(name)) {
-    throw new TypeError(
-      `\`name\` ${JSON.stringify(name)} is not an agent's name, which matches ${AGENT_NAME.source}`,
-    );
+    throw new TypeError(`\`name\` ${notAgentName(name)}`);
   }
   if (description !== undefined && typeof description !== 'string') {
     throw new TypeError('`description` must be a string');

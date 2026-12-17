@@ -1,20 +1,13 @@
 import assert from 'node:assert/strict';
-import {
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  rmSync,
-  writeFileSync,
-} from 'node:fs';
-import {createServer, type ServerHttp2Session} from 'node:http2';
+import {mkdirSync, readFileSync, writeFileSync} from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import {after, test} from 'node:test';
-import {Code, ConnectError} from '@connectrpc/connect';
-import {connectNodeAdapter} from '@connectrpc/connect-node';
-import type {Agent, ListedRun, Status, Trace} from '../api/index.js';
+import {test} from 'node:test';
+import type {Agent} from '../api/index.js';
 import {createLoopbackAdaptor} from '../loopback/index.js';
-import {type Backend, routes} from '../rpc/index.js';
+import {FakeBackend} from '../rpc/fake-backend.test.util.js';
+import {routes} from '../rpc/index.js';
+import {serveRoutes, testDir} from '../rpc/serve.test.util.js';
 import {
   configFile,
   defaultAdaptors,
@@ -24,8 +17,7 @@ import {
   stateDir,
 } from './index.js';
 
-const tmp = mkdtempSync(path.join(os.tmpdir(), 'tau-setup-'));
-after(() => rmSync(tmp, {recursive: true, force: true}));
+const tmp = testDir('tau-setup-');
 
 /** A folder of the test's, made fresh, with `config` as its config file. */
 function home(name: string, config: string): string {
@@ -40,93 +32,11 @@ function configOf(root: string): string {
   return path.join(root, 'config.yaml');
 }
 
-/**
- * A backend of a single agent, `name`, which takes no files, whose runs end at
- * once, and which records what it is told.
- */
-class FakeBackend implements Backend {
-  /** The project each submit was told, in order. */
-  readonly projects: Array<string | undefined> = [];
-  readonly released: string[] = [];
-
-  constructor(private readonly agent: Agent) {}
-
-  async agents(): Promise<readonly Agent[]> {
-    return [this.agent];
-  }
-
-  async describe(name: string): Promise<Agent> {
-    if (name !== this.agent.name) {
-      throw new ConnectError(`no agent ${name}`, Code.NotFound);
-    }
-    return this.agent;
-  }
-
-  async submit(
-    call: AsyncIterable<Uint8Array>,
-    start: {readonly agent: string; readonly project?: string},
-  ): Promise<string> {
-    let size = 0;
-    for await (const chunk of call) {
-      size += chunk.length;
-    }
-    assert.ok(size > 0);
-    this.projects.push(start.project);
-    return `run-${this.projects.length}`;
-  }
-
-  async status(): Promise<Status> {
-    return {state: 'ended', result: 1, ok: true};
-  }
-
-  async result(): Promise<never> {
-    throw new ConnectError('no result here', Code.FailedPrecondition);
-  }
-
-  async trace(): Promise<Trace> {
-    return {format: 'fake', events: []};
-  }
-
-  async release(id: string): Promise<void> {
-    this.released.push(id);
-  }
-
-  async runs(): Promise<readonly ListedRun[]> {
-    return [];
-  }
-}
-
-/**
- * `backend`'s routes served on `socket`, below `prefix`, if any, closed after
- * the tests.
- */
-async function serve(
-  backend: Backend,
-  socket: string,
-  prefix?: string,
-): Promise<void> {
-  const server = createServer(
-    connectNodeAdapter({
-      routes: routes(() => backend),
-      ...(prefix === undefined ? {} : {requestPathPrefix: prefix}),
-    }),
-  );
-  const sessions = new Set<ServerHttp2Session>();
-  server.on('session', session => {
-    sessions.add(session);
-    session.once('close', () => sessions.delete(session));
-  });
-  await new Promise<void>(resolve => server.listen(socket, resolve));
-  after(
-    () =>
-      new Promise<void>(resolve => {
-        // Its clients' sessions too, which Node 22's close waits for.
-        for (const session of sessions) {
-          session.close();
-        }
-        server.close(() => resolve());
-      }),
-  );
+/** A backend of one agent, `name`, which takes no files and does nothing. */
+function idle(name: string): FakeBackend {
+  return new FakeBackend([
+    {agent: {name, files: {}}, run: async () => ({ok: true, text: ''})},
+  ]);
 }
 
 test('the config file is $TAU_CONFIG, or tau/config.yaml in $XDG_CONFIG_HOME, or in ~/.config', () => {
@@ -290,14 +200,22 @@ test('the rpc adaptor fails each verb, saying how to name its backend, when noth
 });
 
 test("the rpc adaptor reaches the backend at $TAU_RPC_SOCKET, below $TAU_RPC_PATH, or the config's, telling it the caller's folder; a run one default client starts, another goes on with", async () => {
-  const named = new FakeBackend({name: 'named', files: {}});
-  const configured = new FakeBackend({name: 'configured', files: {}});
+  const named = idle('named');
+  const configured = idle('configured');
   const root = home(
     'rpc',
     'adaptor: rpc\nadaptors:\n  rpc:\n    socket: c.sock\n    path: /c\n',
   );
-  await serve(named, path.join(root, 'n.sock'), '/services/taf');
-  await serve(configured, path.join(root, 'c.sock'), '/c');
+  await serveRoutes(
+    path.join(root, 'n.sock'),
+    routes(() => named),
+    '/services/taf',
+  );
+  await serveRoutes(
+    path.join(root, 'c.sock'),
+    routes(() => configured),
+    '/c',
+  );
   const env = {
     TAU_CONFIG: configOf(root),
     TAU_RPC_SOCKET: path.join(root, 'n.sock'),
@@ -317,15 +235,14 @@ test("the rpc adaptor reaches the backend at $TAU_RPC_SOCKET, below $TAU_RPC_PAT
   assert.equal(client.adaptor, 'rpc');
   assert.deepEqual(await names(client), ['named']);
   const run = await client.start('named', {});
-  assert.equal(run.id, 'rpc:run-1');
-  assert.deepEqual(named.projects, [work]);
+  assert.match(run.id, /^rpc:session-/u);
+  assert.deepEqual(named.submitted, [{agent: 'named', project: work}]);
 
   const again = (await defaultClient({env})).hydrate(run.id);
-  assert.deepEqual(await again.status(), {state: 'ended', result: 1, ok: true});
-  await assert.rejects(again.result(), /^Error: no result here$/u);
+  assert.deepEqual(await again.finish(), {result: 1, ok: true, text: ''});
   await again.release();
-  assert.deepEqual(named.released, ['run-1']);
-  assert.deepEqual(configured.projects, []);
+  assert.deepEqual(named.released, [run.id.slice('rpc:'.length)]);
+  assert.deepEqual(configured.submitted, []);
 });
 
 test('the state directory is $TAU_STATE_DIR, or tau in $XDG_STATE_HOME, or in ~/.local/state', () => {

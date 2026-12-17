@@ -9,69 +9,26 @@ import {
   statSync,
   writeFileSync,
 } from 'node:fs';
-import {createServer, type ServerHttp2Session} from 'node:http2';
 import os from 'node:os';
 import path from 'node:path';
 import {after, test} from 'node:test';
 import {fileURLToPath} from 'node:url';
-import {Code, ConnectError} from '@connectrpc/connect';
-import {connectNodeAdapter} from '@connectrpc/connect-node';
-import type {Agent, ListedRun, Report, Status, Trace} from '../api/index.js';
+import type {Agent} from '../api/index.js';
 import type {Adaptor} from '../adaptor/index.js';
-import {admit, placesUnder} from '../backend/index.js';
 import {
   createLoopbackAdaptor,
   LOOPBACK_TRACE,
   type LoopbackAgent,
 } from '../loopback/index.js';
-import {type Backend, routes} from '../rpc/index.js';
-import {removeAll} from '../transfer/index.js';
-import {packResult, unpackCall} from '../wire-tar/index.js';
+import {FakeBackend} from '../rpc/fake-backend.test.util.js';
+import {routes} from '../rpc/index.js';
+import {serveRoutes, testDir, writeFiles} from '../rpc/serve.test.util.js';
 import {type CliContext, main} from './cli.js';
 
-const tmp = mkdtempSync(path.join(os.tmpdir(), 'tau-cli-'));
-after(() => rmSync(tmp, {recursive: true, force: true}));
+const tmp = testDir('tau-cli-');
 
 function write(dir: string, files: Record<string, string>): string {
-  const root = path.join(tmp, dir);
-  for (const [file, text] of Object.entries(files)) {
-    mkdirSync(path.dirname(path.join(root, file)), {recursive: true});
-    writeFileSync(path.join(root, file), text);
-  }
-  return root;
-}
-
-/**
- * `backend` served on the socket `socket`, below `prefix`, closed after the
- * tests.
- */
-async function serve(
-  backend: Backend,
-  socket: string,
-  prefix = '',
-): Promise<void> {
-  const server = createServer(
-    connectNodeAdapter({
-      routes: routes(() => backend),
-      ...(prefix === '' ? {} : {requestPathPrefix: prefix}),
-    }),
-  );
-  const sessions = new Set<ServerHttp2Session>();
-  server.on('session', session => {
-    sessions.add(session);
-    session.once('close', () => sessions.delete(session));
-  });
-  await new Promise<void>(resolve => server.listen(socket, resolve));
-  after(
-    () =>
-      new Promise<void>(resolve => {
-        // Its clients' sessions too, which Node 22's close waits for.
-        for (const session of sessions) {
-          session.close();
-        }
-        server.close(() => resolve());
-      }),
-  );
+  return writeFiles(path.join(tmp, dir), files);
 }
 
 const GREET: Agent = {
@@ -656,97 +613,31 @@ test('an adaptor is chosen by name, among those the command is given', async () 
 });
 
 /**
- * A backend of the rpc adaptor running greet, which writes `text` in the card:
- * each run ends as it is submitted. It records what it is told.
+ * A backend of the rpc adaptor running greet, which writes `text` in the card.
  */
-class GreetBackend implements Backend {
-  /** What started each run submitted, as it came. */
-  readonly submitted: Array<{
-    readonly agent: string;
-    readonly project?: string;
-  }> = [];
-  readonly released: string[] = [];
-  private readonly kept = new Map<
-    string,
-    {work: string; report: Report; sources: {[name: string]: string}}
-  >();
-
-  constructor(private readonly text: string) {}
-
-  async agents(): Promise<readonly Agent[]> {
-    return [GREET];
-  }
-
-  async describe(name: string): Promise<Agent> {
-    if (name !== GREET.name) {
-      throw new ConnectError(`no agent ${name}`, Code.NotFound);
-    }
-    return GREET;
-  }
-
-  async submit(
-    call: AsyncIterable<Uint8Array>,
-    start: {readonly agent: string; readonly project?: string},
-  ): Promise<string> {
-    this.submitted.push(start);
-    const work = mkdtempSync(path.join(tmp, 'backend-'));
-    let places: {readonly [name: string]: string} = {};
-    let admitted: ReturnType<typeof admit> | undefined;
-    await unpackCall(call, {
-      place(envelope) {
-        admitted = admit(envelope, GREET);
-        places = placesUnder(work, admitted.envelope);
-        return places;
+function rpcBackend(text: string): FakeBackend {
+  return new FakeBackend(
+    [
+      {
+        agent: GREET,
+        run: async ({places}) => {
+          writeFileSync(places.card as string, `${text}\n`);
+          return {ok: true, text: 'Sent.'};
+        },
       },
-    });
-    const placed = (admitted as ReturnType<typeof admit>).place(places);
-    writeFileSync(placed.places.card as string, `${this.text}\n`);
-    const id = `run-${this.submitted.length}`;
-    this.kept.set(id, {work, ...placed.collect({ok: true, text: 'Sent.'})});
-    return id;
-  }
-
-  async status(): Promise<Status> {
-    return {state: 'ended', result: 1, ok: true};
-  }
-
-  async result(id: string): ReturnType<Backend['result']> {
-    const {report, sources} = this.runOf(id);
-    return {result: 1, archive: packResult(report, sources)};
-  }
-
-  async trace(): Promise<Trace> {
-    return {format: 'greet-backend', events: []};
-  }
-
-  async release(id: string): Promise<void> {
-    const {work} = this.runOf(id);
-    this.kept.delete(id);
-    this.released.push(id);
-    await removeAll(work);
-  }
-
-  async runs(): Promise<readonly ListedRun[]> {
-    return [];
-  }
-
-  private runOf(id: string) {
-    const kept = this.kept.get(id);
-    if (kept === undefined) {
-      throw new ConnectError(`no run ${id}`, Code.NotFound);
-    }
-    return kept;
-  }
-}
-
-function rpcBackend(text: string): GreetBackend {
-  return new GreetBackend(text);
+    ],
+    tmp,
+  );
 }
 
 test('tau --adaptor rpc runs on the backend at $TAU_RPC_SOCKET, below $TAU_RPC_PATH, telling it the working directory', async () => {
   const backend = rpcBackend('From the backend.');
   const socket = path.join(tmp, 'backend.sock');
-  await serve(backend, socket, '/services/taf');
+  await serveRoutes(
+    socket,
+    routes(() => backend),
+    '/services/taf',
+  );
   let stdout = '';
   const context: CliContext = {
     cwd: home,
@@ -800,9 +691,9 @@ test("the config file chooses the adaptor, and the backend's socket, a path rela
     'fleet.yaml': `adaptor: fleet\n${rpc}`,
   });
   mkdirSync(path.join(configDir, 'sockets'));
-  await serve(
-    backend,
+  await serveRoutes(
     path.join(configDir, 'sockets', 'tau.sock'),
+    routes(() => backend),
     '/services/taf',
   );
   const run = async (

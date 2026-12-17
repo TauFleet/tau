@@ -1,12 +1,6 @@
-import path from 'node:path';
-import {
-  Code,
-  type ConnectRouter,
-  ConnectError,
-  type HandlerContext,
-} from '@connectrpc/connect';
-import {AGENT_NAME} from '../../api/index.js';
+import type {ConnectRouter, HandlerContext} from '@connectrpc/connect';
 import {type Backend, routes as tauRoutes} from '../../rpc/index.js';
+import {agentName, invalid, submitStart} from '../../rpc/requests.js';
 import {Registry} from '../../gen/taf/v1/registry_pb.js';
 import {type SubmitRequest, Tafs} from '../../gen/taf/v1/tafs_pb.js';
 
@@ -60,25 +54,11 @@ export function routes(
     router.service(Tafs, {
       async submit(requests, context) {
         const iterator = requests[Symbol.asyncIterator]();
-        const first = await iterator.next();
-        if (first.done === true || first.value.request.case !== 'start') {
-          throw invalid('a submit starts with the agent it runs');
-        }
-        const {agent, project} = first.value.request.value;
-        if (project !== undefined && !path.isAbsolute(project)) {
-          throw invalid("a submit's project is an absolute path, if anything");
-        }
+        const start = await submitStart(iterator);
         const {taf, call} = split(iterator);
         const backend = await backendOf(context);
         return {
-          id: await backend.submitTaf(
-            taf,
-            call,
-            project === undefined
-              ? {agent: agentName(agent)}
-              : {agent: agentName(agent), project},
-            context.signal,
-          ),
+          id: await backend.submitTaf(taf, call, start, context.signal),
         };
       },
     });
@@ -166,17 +146,4 @@ function split(iterator: AsyncIterator<SubmitRequest>): {
     }
   }
   return {taf: taf(), call: call()};
-}
-
-function agentName(name: string): string {
-  if (!AGENT_NAME.test(name)) {
-    throw invalid(
-      `${JSON.stringify(name)} is not an agent's name, which matches ${AGENT_NAME.source}`,
-    );
-  }
-  return name;
-}
-
-function invalid(message: string): ConnectError {
-  return new ConnectError(message, Code.InvalidArgument);
 }
