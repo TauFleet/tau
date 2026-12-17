@@ -1,0 +1,74 @@
+syntax = "proto3";
+
+package tau.v1;
+
+import "google/protobuf/struct.proto";
+
+// The agents a backend runs, each known by its name, and described by what it
+// takes: its files and its args.
+service Agents {
+  // Every agent the backend runs, described.
+  rpc List(AgentsListRequest) returns (AgentsListResponse);
+  // The agent of a name, described. Refused as `not_found` for a name the
+  // backend runs no agent of.
+  rpc Describe(DescribeRequest) returns (DescribeResponse);
+}
+
+message AgentsListRequest {}
+
+message AgentsListResponse {
+  // In the order of their names.
+  repeated Agent agents = 1;
+}
+
+message DescribeRequest {
+  string name = 1;
+}
+
+message DescribeResponse {
+  Agent agent = 1;
+}
+
+// An agent, as its backend describes it: what a call of it takes.
+message Agent {
+  // Its name, by which a call names it.
+  string name = 1;
+  // What it does, for whoever calls it.
+  optional string description = 2;
+  // The files it takes, in its order.
+  repeated File files = 3;
+  // The schema of its args, a JSON Schema (draft 2020-12) of an object; none
+  // when it takes no args.
+  optional google.protobuf.Struct args = 4;
+}
+
+// A file an agent takes.
+message File {
+  // Its name, which a call gives its path by.
+  string name = 1;
+  // What the agent does with it.
+  Mode mode = 2;
+  // What it is; unspecified when it may be either.
+  Kind kind = 3;
+  // What it is, for whoever calls the agent.
+  string description = 4;
+}
+
+// What the agent does with a file.
+enum Mode {
+  MODE_UNSPECIFIED = 0;
+  // It reads it.
+  MODE_IN = 1;
+  // It leaves something there.
+  MODE_OUT = 2;
+  // It starts from what is there, and leaves what replaces it.
+  MODE_REPLACE = 3;
+}
+
+// What a file is.
+enum Kind {
+  // Either.
+  KIND_UNSPECIFIED = 0;
+  KIND_FILE = 1;
+  KIND_DIR = 2;
+}

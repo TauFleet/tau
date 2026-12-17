@@ -85,7 +85,7 @@ export const SubmitStartSchema: GenMessage<SubmitStart> = /*@__PURE__*/
  */
 export type SubmitResponse = Message<"taf.v1.SubmitResponse"> & {
   /**
-   * The run's id, as arun.v1.Runs knows it.
+   * The run's id, as tau.v1.Runs knows it.
    *
    * @generated from field: string id = 1;
    */
@@ -101,7 +101,7 @@ export const SubmitResponseSchema: GenMessage<SubmitResponse> = /*@__PURE__*/
 
 /**
  * Runs of TAFs a call brings, each the agent of its own run, on a backend
- * that also serves arun.v1.Runs: a run started here lives there, under the
+ * that also serves tau.v1.Runs: a run started here lives there, under the
  * id its submit gives, as any other run of the backend's.
  *
  * @generated from service taf.v1.Tafs
@@ -110,7 +110,7 @@ export const Tafs: GenService<{
   /**
    * Start a run of a TAF. The first request names the run, and says where its
    * caller is; those after it carry the TAF, as a tar archive, then the call,
-   * as arun.v1.Runs.Submit carries it. The backend may refuse the TAF, as one
+   * as tau.v1.Runs.Submit carries it. The backend may refuse the TAF, as one
    * that breaks the spec, and the call, as one that does not fit it.
    *
    * @generated from rpc taf.v1.Tafs.Submit

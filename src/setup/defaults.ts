@@ -1,16 +1,14 @@
 import os from 'node:os';
 import path from 'node:path';
-import type {Adaptor} from '@sleepymug/arun/adaptor';
-import {rpcTransport} from '@sleepymug/arun/rpc';
-import type {TafAdaptor} from '../adaptor/adaptor.js';
-import {createDummyAdaptor} from '../adaptors/dummy.js';
+import type {Adaptor} from '../adaptor/index.js';
 import {createClient, type TauClient} from '../client/client.js';
-import {
-  createFleetAdaptor,
-  createRpcAdaptor,
-  defaultRpcPlace,
-} from '../rpc/index.js';
+import {createFleetAdaptor} from '../fleet/index.js';
+import {rpcTransport} from '../rpc/index.js';
+import type {TafAdaptor} from '../taf/adaptor/index.js';
+import {createDummyAdaptor} from '../taf/dummy/index.js';
+import {createTafRpcAdaptor} from '../taf/rpc/index.js';
 import {type Config, configFile, loadConfig} from './config.js';
+import {defaultRpcPlace} from './transport.js';
 
 /**
  * The default client (docs/spec/client.md#the-default-client): the client the
@@ -37,7 +35,7 @@ export function stateDir(env: Env): string {
 
 /**
  * The adaptors built into tau, each made here, none loaded by name: `dummy`,
- * its state in `state`; `fleet`, at fleet's services `arun` and `taf`, as fleet
+ * its state in `state`; `fleet`, at fleet's services `tau` and `taf`, as fleet
  * finds them; and `rpc`, at the backend's socket and path, `$TAU_RPC_SOCKET`
  * and `$TAU_RPC_PATH`, or the config's; each telling the backend the caller's
  * folder, `cwd`.
@@ -55,7 +53,7 @@ export function defaultAdaptors(
     rpc:
       place === undefined
         ? nowhere
-        : createRpcAdaptor({
+        : createTafRpcAdaptor({
             transport: rpcTransport(place),
             project: path.resolve(cwd),
           }),

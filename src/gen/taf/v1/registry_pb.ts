@@ -90,8 +90,8 @@ export const UnregisterResponseSchema: GenMessage<UnregisterResponse> = /*@__PUR
 
 /**
  * TAFs a backend keeps as its agents, each by a name: once registered, a TAF
- * is an agent of the backend's, which arun.v1.Agents lists and describes,
- * and arun.v1.Runs runs, until it is unregistered.
+ * is an agent of the backend's, which tau.v1.Agents lists and describes,
+ * and tau.v1.Runs runs, until it is unregistered.
  *
  * @generated from service taf.v1.Registry
  */

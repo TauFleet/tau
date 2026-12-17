@@ -1,45 +1,61 @@
 # Placeholders
 
-A **placeholder** is `${`, a name, or names separated by `.`, and `}`, on one line, as [arun's
-placeholders](https://github.com/TauFleet/arun/blob/dev/docs/spec/placeholders.md) have it in a
-call's args. A TAF has them in two places more, its prompt, `PROMPT.md`, and its init, which a
-runner **expands** once for the run, after placing the files (see [Running](running.md)), by the
-same rules, escaping included, and with one name more: `self`.
+A **placeholder** is `${`, a name, or names separated by `.`, and `}`, on one line. Placeholders
+are in every string of a call's args, at any depth, but not the names of an object's properties,
+and a runtime **expands** each, replacing it, once for the run, after placing the files (see
+[Calls](calls.md#places)). A backend may expand other text of its own by the same rules, such as
+a prompt that names the call's files and args, giving it names of its own beside them.
+
+## Scope
+
+A call's **scope** is what its placeholders name, each by its first name: the files, extra files
+included (see [Calls](calls.md)), and the args, those the schema declares in its top-level
+`properties` (see [Agents](agents.md)) and those the call gives. A name names one thing: no file
+has an arg's name. A file's name, and an arg's that the schema declares, matches
+`^[A-Za-z_][A-Za-z0-9_]*$`.
 
 ## What a placeholder names
 
-- `${self}` becomes where the agent sees the TAF's own directory, so that the TAF can name what it
-  holds, such as a file to read or another TAF to run;
-- `${name}`, naming a file the TAF declares, becomes its place, the absolute path where the agent
-  sees it;
-- in the prompt, `${name}`, naming an arg the schema declares in its top-level `properties`, becomes
-  its value, expanded, and `${name.field}` a value in it, as in the args.
+- `${name}`, naming a file, extra files included, becomes its place, the absolute path where the
+  agent sees it;
+- `${name}`, naming an arg, becomes its value, and `${name.field}` a value in it, through as many
+  objects as it lies in, as `${dates.start}` does: a string as it is, and anything else as JSON,
+  such as `["Lisbon","Porto"]`. What the args lack, such as an arg the call leaves out, or a field
+  of what is not an object, becomes nothing.
 
-No file or arg of a TAF is named `self` (see [Metadata](metadata.md)), nor any extra file a call of
-it gives, which a runner refuses. The args name a call's files and args alone, as arun has them:
-`${self}` is the prompt's and init's.
+A place is as it is. An arg's value is expanded first, each string in it, so a string arg may name
+a file, as `"as in ${site}/about.html"` does, or another arg, or what lies in one, as
+`"${page.name}.html"` does, and reaches the agent expanded. A value cannot name itself, through as
+many others as it does: `{"a": "${b}", "b": "${a}"}` is refused, and so is `{"o": {"x": "${o}"}}`,
+while `{"o": {"x": "${o.y}", "y": "hi"}}` is not.
+
+## Escaping
+
+A run of `$` before a `{` loses one when it is more than one, whatever follows: `$${trip}` becomes
+a literal `${trip}`, and `$$${trip}` becomes `$${trip}`. Any other `$`, as in `$1`, `$@` or
+`$name`, is text. To write any text as it is, add one `$` to each run of `$` before a `{`.
+
+What expanding gives is text, and is not expanded again. So a placeholder meant for a run the
+agent makes, which it passes on in that run's args, takes one `$` more for each run it passes
+through, so that each expands it once, and the one it is meant for expands it to a place (see
+[Calls](calls.md#passing-a-call-on)). Text that holds `${` as it is, such as a template or code,
+is written with one `$` more.
 
 ## What each may name
 
-The prompt and init are checked when the TAF is read, in what `taf.json` declares, and any other
-`${` is refused: one that is not closed on its line, whose first name is not theirs, or that names
-what lies in `self` or in a file. The prompt names no extra file, which the TAF cannot know of, but
-an arg does, and the prompt names the arg. Init names no arg, since an arg in a command would break
-its quoting, and could run commands of the caller's choosing, but reads the args from the run
-context (see [The run context](context.md)). Each placeholder in init becomes one word for `sh`,
-quoted if need be.
+Any other `${` is refused: one that is not closed on its line, whose first name is not in scope,
+or that names what lies in a file. The args are checked with the call, before the run starts.
 
 Nothing else is expanded: what a file holds is as it is.
 
-With the files `notes`, placed at `/in/notes.md`, and `site`, at `/work/site`, and the args
-`{"style": "as in ${site}/about.html"}`, the prompt
+With the files `notes`, placed at `/in/notes.md`, and `site`, at `/work/site`, the args
 
-```
-Add what ${notes} says to the pages of ${site}, in a style ${style}.
+```json
+{ "style": "as in ${site}/about.html", "task": "Add what ${notes} says, in a style ${style}." }
 ```
 
-becomes
+become
 
-```
-Add what /in/notes.md says to the pages of /work/site, in a style as in /work/site/about.html.
+```json
+{ "style": "as in /work/site/about.html", "task": "Add what /in/notes.md says, in a style as in /work/site/about.html." }
 ```

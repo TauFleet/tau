@@ -3,9 +3,9 @@
 tau's command, `tau`, and its SDK, `@sleepymug/tau`, call agents through an
 adaptor (docs/spec/client.md): `dummy`, a dry run in the same process;
 `fleet`, the agents of fleet's gateway (https://github.com/TauFleet/fleet);
-or `rpc`, a backend that serves arun's and TAF's APIs on a Unix socket. tau
-runs nothing itself: wherever the backend runs the agents, the command is a
-client of it.
+or `rpc`, a backend that serves tau's and TAF's APIs, `tau.v1` and `taf.v1`, on
+a Unix socket. The command runs nothing itself: wherever the backend runs the
+agents, the command is a client of it.
 
 ## Installing it
 
@@ -52,7 +52,7 @@ gateway's admin makes a user and a token, and the gateway serves a TCP port.
 Then:
 
 ```
-tau agents                 # the agents the gateway's arun reaches
+tau agents                 # the agents the gateway's service tau reaches
 tau usage <agent>
 ```
 

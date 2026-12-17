@@ -3,20 +3,21 @@
 The client calls agents for a caller, where the caller is: it lists and describes a backend's
 agents, reads TAFs, checks a call of either there, and hands the run to an adaptor, which carries it
 to the backend, with the TAF, and puts what comes back at the caller's paths; and it registers TAFs
-with a backend (see [Protocol](protocol.md)). It is `@sleepymug/tau`: the SDK, and the default
-client, which puts the SDK and the adaptors built into tau together as the environment and a config
-file say; and the `tau` command, built on the default client. What it checks, and what a run
-promises, is [arun's](https://github.com/TauFleet/arun/blob/dev/docs/spec/index.md), whatever the
-agent.
+with a backend (see [Protocol](protocol.md), and, for TAFs, [TAFs in the
+protocol](../taf/protocol.md)). It is `@sleepymug/tau`: the SDK, and the default client, which puts
+the SDK and the adaptors built into tau together as the environment and a config file say; and the
+`tau` command, built on the default client. What it checks, and what a run promises, is the rest of
+[this spec](index.md)'s, whatever the agent.
 
 ## The SDK
 
 ```ts
 import { createClient } from "@sleepymug/tau";
-import { createRpcAdaptor, rpcTransport } from "@sleepymug/tau/rpc";
+import { rpcTransport } from "@sleepymug/tau/rpc";
+import { createTafRpcAdaptor } from "@sleepymug/tau/taf/rpc";
 
 const client = createClient({
-  adaptors: { rpc: createRpcAdaptor({ transport }) },  // each adaptor, by name, made by the caller
+  adaptors: { rpc: createTafRpcAdaptor({ transport }) },  // each adaptor, by name, made by the caller
   adaptor: "rpc",                                      // the one a verb goes through when it names none
 });
 
@@ -42,12 +43,12 @@ await client.unregister("plan-trip");                           // … until it 
 
 An **agent** is given to the client's verbs as an `AgentRef`: a string, the name of an agent of the
 backend's, or `{ taf: dir }`, the TAF at `dir`, which the client reads where the caller is,
-describes as [Protocol](protocol.md#a-tafs-description) has it, by the base name of its directory,
-and sends with the call, the backend not asked for its description.
+describes as [the TAF spec](../taf/protocol.md#a-tafs-description) has it, by the base name of its
+directory, and sends with the call, the backend not asked for its description.
 
 A **call** is typed as `Call`, `{ files?, args? }`, each file a path, a list of paths, or a
-`GivenFile`, `{ mode, path, kind? }`, whose `path` an `out` may leave out, as [arun's
-calls](https://github.com/TauFleet/arun/blob/dev/docs/spec/calls.md) have it. `readCall(json)` reads
+`GivenFile`, `{ mode, path, kind? }`, whose `path` an `out` may leave out, as
+[Calls](calls.md) has it. `readCall(json)` reads
 any JSON as one, such as what a command line or a model gives, its form checked, not yet against an
 agent, throwing, listing every problem. The client reads every call so before it checks it against
 its agent, whatever its type says, so a call parsed from JSON may be passed as it is.
@@ -61,9 +62,9 @@ The client's verbs each go through `adaptor`, an adaptor's name, by default the 
 - `check(agent, call, { cwd, adaptor, signal })` describes the agent, resolves `call` against it,
   its paths against `cwd`, and checks the args against the schema and their placeholders, and the
   caller's paths, as a run's are when it starts, without starting it, refusing, for a TAF, an extra
-  file named `self` (see [Placeholders](placeholders.md)). It gives the call resolved: each file's
-  mode, kind and base, its path, absolute, and the args, from which a caller lists the run's targets
-  before it starts. It throws, listing every problem it finds.
+  file named `self` (see [Placeholders in a TAF](../taf/placeholders.md)). It gives the call
+  resolved: each file's mode, kind and base, its path, absolute, and the args, from which a caller
+  lists the run's targets before it starts. It throws, listing every problem it finds.
 - `start(agent, call, { cwd, adaptor, signal })` checks the run as `check` does, but for the paths
   of `out` files, which it may leave out (see [Later results](#later-results)), then hands the
   adaptor its job, with the TAF, for a TAF, and gives the **run**, a handle on it, which holds the
@@ -111,42 +112,66 @@ the run, but for the client's `run`, which releases it.
 ### Later results
 
 A run may be started, and its result asked for later, by whoever has its id, in the process that
-started it or another, as [arun's later
-results](https://github.com/TauFleet/arun/blob/dev/docs/spec/calls.md#later-results) have it:
+started it or another, as [Later results](calls.md#later-results) has it:
 `start` may leave out the paths of `out` files, and `result` and `finish`, of a run that `hydrate`
 gave, take the targets.
 
 ## Adaptors
 
-An **adaptor** is arun's: anything with `agents`, `describe`, `submit`, `status`, `result`, `trace`,
-`release` and `runs`, which the client is given, never loads, and which checks what its backend
-sends before it gives it on, or puts anything at the caller's paths (see [arun's
-protocol](https://github.com/TauFleet/arun/blob/dev/docs/spec/protocol.md#a-runs-life)). A **TAF
-adaptor** has `submitTaf`, `register` and `unregister` too, for a backend that runs TAFs (see
-[Protocol](protocol.md#what-an-adaptor-does-with-tafs)). The client takes either, and runs TAFs
-through a TAF adaptor alone.
+An **adaptor** is tau's core's: anything with `agents`, `describe`, `submit`, `status`, `result`,
+`trace`, `release` and `runs`, which the client is given, never loads, and which checks what its
+backend sends before it gives it on, or puts anything at the caller's paths (see
+[Protocol](protocol.md#a-runs-life)). A **TAF adaptor**, of `@sleepymug/tau/taf/adaptor`, has
+`submitTaf`, `register` and `unregister` too, for a backend that runs TAFs (see [TAFs in the
+protocol](../taf/protocol.md#what-an-adaptor-does-with-tafs)). The client takes either, and runs
+TAFs through a TAF adaptor alone.
 
-The **rpc** adaptor, `createRpcAdaptor({ transport, project })`, of `@sleepymug/tau/rpc`, carries
-the verbs to a backend that serves `arun.v1` and `taf.v1`, over a Connect transport, such as
-`rpcTransport({ socket, path })`'s (see [The rpc adaptor](rpc.md)).
+The **rpc** adaptor carries the verbs to a backend that serves `tau.v1` over a Connect transport,
+such as `rpcTransport({ socket, path })`'s: `createRpcAdaptor({ transport, project })`, of
+`@sleepymug/tau/rpc` (see [The rpc adaptor](rpc.md)), or, to one that serves `taf.v1` too,
+`createTafRpcAdaptor({ transport, project })`, of `@sleepymug/tau/taf/rpc`, a TAF adaptor (see [The
+rpc adaptor for TAFs](../taf/rpc.md)), which the default client has as `rpc`.
 
-The **fleet** adaptor, `createFleetAdaptor({ project })`, carries the same verbs over fleet's
-transports, which fleet finds, so that tau names nothing of fleet's: agents and runs to its
-gateway's service `arun`, and TAFs to the service `taf`, a runner's (see [The fleet
-adaptor](rpc.md#the-fleet-adaptor)).
-
-The **dummy** adaptor, `createDummyAdaptor({ agent, state })`, of `@sleepymug/tau/adaptors`, is a
+The **dummy** adaptor, `createDummyAdaptor({ agent, state })`, of `@sleepymug/tau/taf/dummy`, is a
 runner of its own, in the client's process, which runs TAFs alone, those a call brings and those
 registered with it, kept in `state`'s `agents/`, each as its agent of a name. It packs a job as tar
-archives, the TAF's and the call's (see [Serialization](serialization.md)), its runner unpacks them,
-admits and places the call with the runner's helpers (see [Runner](runner.md)), in a folder of its
-own, runs its agent, by default one that leaves an empty file or directory at each `out` file's
-place and gives back the prompt, rendered, as its final text, and keeps the result, as an archive
-too, with the run's status and trace, in `state`'s `runs/`, until the run is released, so that
-another process finds it. A run ends, with its one result, before `submit` gives its id. Its trace's
-format is `tau-dummy`: its own events, `admitted`, with the envelope, `rendered`, with the prompt,
-and `ended`, with how the run ended, and between them what the agent adds. It is for dry runs, such
-as of a TAF being written, and tests.
+archives, the TAF's and the call's (see [Serialization](serialization.md) and [A TAF's
+archive](../taf/serialization.md)), its runner unpacks them, admits and places the call with the
+runner's helpers (see [Runner](../taf/runner.md)), in a folder of its own, runs its agent, by
+default one that leaves an empty file or directory at each `out` file's place and gives back the
+prompt, rendered, as its final text, and keeps the result, as an archive too, with the run's status
+and trace, in `state`'s `runs/`, until the run is released, so that another process finds it. A run
+ends, with its one result, before `submit` gives its id. Its trace's format is `tau-dummy`: its own
+events, `admitted`, with the envelope, `rendered`, with the prompt, and `ended`, with how the run
+ended, and between them what the agent adds. It is for dry runs, such as of a TAF being written,
+and tests.
+
+### The fleet adaptor
+
+The **fleet** adaptor carries the TAF rpc adaptor's verbs to services of fleet's gateway
+(https://github.com/TauFleet/fleet), over fleet's transports: `createFleetAdaptor({ project,
+transport? })`, of `@sleepymug/tau/fleet`, which the default client has as `fleet`.
+
+- Agents by name, and every verb of a run, go to the gateway's own service `tau`
+  (`FLEET_TAU_SERVICE`), [a router](router.md) in front of every tau backend the caller reaches:
+  it lists and runs the agents of each, as one backend, and knows the run `x` of a backend `b` as
+  `b/x`.
+- `submitTaf`, `register` and `unregister` go to the service `taf` (`FLEET_TAF_SERVICE`), by
+  convention a runner of TAFs, such as
+  [dsh-taf](https://github.com/TauFleet/dsh-tau/blob/dev/docs/dsh-taf/index.md)'s, which runs the
+  TAFs a call brings, and keeps the TAFs registered with it as its agents; it serves `tau.v1` too,
+  so that `tau` has it behind it as the backend `taf`, its agents among the others. The run of a TAF
+  that the runner gives the id `<id>` the adaptor gives as `taf/<id>`, as `tau` knows it, so that
+  its status, its result, its trace, its release and its listing, from any process, go through
+  `tau`, as any run's do.
+
+tau names no socket nor path of fleet's: fleet's `@sleepymug/fleet-service-client` gives each
+transport, `serviceTransport(name)`, which finds the service itself, in a box of fleet's through
+the box's services socket, elsewhere at fleet's gateway's address, and which the services learn the
+caller from. It is an optional dependency of tau's, loaded as the adaptor is first used: without
+it, tau runs on its other adaptors, and the fleet adaptor's verbs fail, saying so. A program that
+reaches a gateway of its own gives the adaptor `transport`, the transport to each service by its
+name, in place of fleet's.
 
 ## The default client
 
@@ -163,9 +188,10 @@ as the environment, `env`, by default `process.env`, and the config file say, un
 
 - Its adaptors are the ones built into tau, `defaultAdaptors(state, env, cwd, config)`: `dummy`, its
   state in `dummy/` of the state directory, `$TAU_STATE_DIR`, or `tau` in `$XDG_STATE_HOME`, or in
-  `~/.local/state` (`stateDir(env)`); `fleet`, fleet's services `arun` and `taf`, as fleet finds
-  them; and `rpc`, the backend at its socket, `$TAU_RPC_SOCKET`, its calls below `$TAU_RPC_PATH`, or
-  the config file's; each told `cwd`, by default the working directory, as the run's `project`.
+  `~/.local/state` (`stateDir(env)`); `fleet`, fleet's services `tau` and `taf`, as fleet finds
+  them; and `rpc`, the backend at its socket, `$TAU_RPC_SOCKET`, its calls below `$TAU_RPC_PATH`
+  (`defaultRpcPlace`), or the config file's; each told `cwd`, by default the working directory, as
+  the run's `project`.
 - A verb goes through `adaptor`, or `$TAU_ADAPTOR`, or the config file's `adaptor`, or `dummy`,
   which the client's `adaptor` says.
 
@@ -335,21 +361,3 @@ then the defaults.
 absolute, unless it starts with `~`.
 
 So `tau config adaptor fleet` makes the fleet adaptor the one a verb goes through.
-
-## Modules
-
-`@sleepymug/tau` is built on `@sleepymug/arun`, and of modules that know of one another only as
-follows, each taking what it uses as arguments, never loading it by name:
-
-| Module | What it is | What it uses, beside arun |
-|---|---|---|
-| `format` (`@sleepymug/tau/format`) | TAF: a TAF read and checked, its description, what its agent is given, and its archive | nothing |
-| `runner` (`@sleepymug/tau/runner`) | What a runner does with a call of a TAF | `format` |
-| `adaptor` | The TAF adaptor, which the client takes | `format` |
-| `client` (`@sleepymug/tau`) | The SDK | `format`, `adaptor` |
-| `adaptors` (`@sleepymug/tau/adaptors`) | The dummy adaptor | `format`, `runner`, `adaptor` |
-| `rpc` (`@sleepymug/tau/rpc`) | The rpc adaptor, the fleet adaptor, the routes for a backend, and `taf.v1`, generated | `format`, `adaptor` |
-| `setup` (`@sleepymug/tau`) | The default client, which puts the client and its adaptors together as the environment and the config file say | `format`, `adaptor`, `client`, `adaptors`, `rpc` |
-| `cli` | The `tau` command, on the default client | `format`, `adaptor`, `client`, `setup` |
-
-The client knows nothing of how files move, nor of how a TAF runs.

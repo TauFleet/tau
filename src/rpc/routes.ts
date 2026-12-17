@@ -1,63 +1,92 @@
 import path from 'node:path';
+import {create, fromJson} from '@bufbuild/protobuf';
+import {ValueSchema} from '@bufbuild/protobuf/wkt';
 import {
   Code,
   type ConnectRouter,
   ConnectError,
   type HandlerContext,
 } from '@connectrpc/connect';
-import {AGENT_NAME} from '@sleepymug/arun';
-import {type Backend, routes as arunRoutes} from '@sleepymug/arun/rpc';
-import {Registry} from '../gen/taf/v1/registry_pb.js';
-import {type SubmitRequest, Tafs} from '../gen/taf/v1/tafs_pb.js';
+import {
+  AGENT_NAME,
+  type Agent,
+  type ListedRun,
+  type Status,
+  type Trace,
+} from '../api/model.js';
+import {Agents} from '../gen/tau/v1/agents_pb.js';
+import {
+  ResultResponseSchema,
+  Runs,
+  type SubmitRequest,
+} from '../gen/tau/v1/runs_pb.js';
+import {agentMessage, stateOf} from './convert.js';
 
 /**
- * A backend of the rpc adaptor that runs TAFs (docs/spec/rpc.md), as its
- * routes serve it: arun's `Backend`, its agents and a run's life, and a run of
- * a TAF a call brings, and its registry; each call checked as from a client
- * the backend does not trust before it gets here. Who calls is the transport's
- * to say, as the context of each call carries it, never the request's.
+ * A backend of the rpc adaptor (docs/spec/rpc.md), as its routes serve it: its
+ * agents, and a run's life, each call checked as from a client the backend does
+ * not trust before it gets here. Who calls is the transport's to say, as the
+ * context of each call carries it, never the request's.
  *
- * A failure is a `ConnectError`, as arun's `Backend` has it; a name another
- * agent has, which a TAF cannot be registered as, is `already_exists`; and
- * what the backend does not do, as a backend without a registry, is
- * `unimplemented`.
+ * A failure is a `ConnectError`: a call refused as `invalid_argument`, an agent
+ * or a run not known as `not_found`, a result asked of a run without one as
+ * `failed_precondition`; any other error is the backend's own, `internal`.
  */
-export interface TafBackend extends Backend {
+export interface Backend {
+  /** Every agent it runs, described. */
+  agents(signal: AbortSignal): Promise<readonly Agent[]>;
+  /** The agent `name`, described. */
+  describe(name: string, signal: AbortSignal): Promise<Agent>;
   /**
-   * Start a run of the TAF `taf` carries, a tar archive, as the agent
-   * `start.agent`, for `call`, a tar archive, which is read once the TAF is;
-   * gives its id, as arun's `Runs` knows it.
+   * Start a run of the agent `start.agent` for `call`, a tar archive; gives its
+   * id.
    */
-  submitTaf(
-    taf: AsyncIterable<Uint8Array>,
+  submit(
     call: AsyncIterable<Uint8Array>,
     start: {readonly agent: string; readonly project?: string},
     signal: AbortSignal,
   ): Promise<string>;
+  /** Where the run `id` is, at once. */
+  status(id: string, signal: AbortSignal): Promise<Status>;
   /**
-   * Keep the TAF `taf` carries, a tar archive, as the agent `name`, replacing
-   * a TAF kept by that name.
+   * The run `id`'s latest result: its number, and the result, as a tar archive.
    */
-  register(
-    name: string,
-    taf: AsyncIterable<Uint8Array>,
+  result(
+    id: string,
     signal: AbortSignal,
-  ): Promise<void>;
-  /** Drop the TAF kept as the agent `name`. */
-  unregister(name: string, signal: AbortSignal): Promise<void>;
+  ): Promise<{
+    readonly result: number;
+    readonly archive: AsyncIterable<Uint8Array>;
+  }>;
+  /** What the run `id`'s agent did so far. */
+  trace(id: string, signal: AbortSignal): Promise<Trace>;
+  /** Drop the run `id`, stopping it if it has not ended. */
+  release(id: string): Promise<void>;
+  /** Every run it knows, until it is released. */
+  runs(signal: AbortSignal): Promise<readonly ListedRun[]>;
 }
 
 /**
- * `arun.v1.Agents`, `arun.v1.Runs`, `taf.v1.Tafs` and `taf.v1.Registry`,
- * served from the backend `backendOf` gives for each call's context, as by who
- * calls.
+ * `tau.v1.Agents` and `tau.v1.Runs`, served from the backend `backendOf`
+ * gives for each call's context, as by who calls.
  */
 export function routes(
-  backendOf: (context: HandlerContext) => TafBackend | Promise<TafBackend>,
+  backendOf: (context: HandlerContext) => Backend | Promise<Backend>,
 ): (router: ConnectRouter) => void {
   return router => {
-    arunRoutes(backendOf)(router);
-    router.service(Tafs, {
+    router.service(Agents, {
+      async list(_, context) {
+        const agents = await (await backendOf(context)).agents(context.signal);
+        return {agents: agents.map(agentMessage)};
+      },
+      async describe({name}, context) {
+        const agent = await (
+          await backendOf(context)
+        ).describe(agentName(name), context.signal);
+        return {agent: agentMessage(agent)};
+      },
+    });
+    router.service(Runs, {
       async submit(requests, context) {
         const iterator = requests[Symbol.asyncIterator]();
         const first = await iterator.next();
@@ -68,12 +97,10 @@ export function routes(
         if (project !== undefined && !path.isAbsolute(project)) {
           throw invalid("a submit's project is an absolute path, if anything");
         }
-        const {taf, call} = split(iterator);
         const backend = await backendOf(context);
         return {
-          id: await backend.submitTaf(
-            taf,
-            call,
+          id: await backend.submit(
+            call(iterator),
             project === undefined
               ? {agent: agentName(agent)}
               : {agent: agentName(agent), project},
@@ -81,91 +108,66 @@ export function routes(
           ),
         };
       },
-    });
-    router.service(Registry, {
-      async register(requests, context) {
-        const iterator = requests[Symbol.asyncIterator]();
-        const first = await iterator.next();
-        if (first.done === true || first.value.request.case !== 'name') {
-          throw invalid('a register starts with the name of the agent');
+      async status({id}, context) {
+        const status = await (
+          await backendOf(context)
+        ).status(known(id), context.signal);
+        return {state: stateOf(status)};
+      },
+      async *result({id}, context) {
+        const {result, archive} = await (
+          await backendOf(context)
+        ).result(known(id), context.signal);
+        yield create(ResultResponseSchema, {
+          response: {case: 'result', value: result},
+        });
+        for await (const chunk of archive) {
+          yield create(ResultResponseSchema, {
+            response: {case: 'chunk', value: chunk},
+          });
         }
-        const name = agentName(first.value.request.value);
-        async function* taf(): AsyncGenerator<Uint8Array> {
-          for (
-            let next = await iterator.next();
-            next.done !== true;
-            next = await iterator.next()
-          ) {
-            if (next.value.request.case !== 'taf') {
-              throw invalid('a register names its agent once');
-            }
-            yield next.value.request.value;
-          }
-        }
-        await (await backendOf(context)).register(name, taf(), context.signal);
+      },
+      async trace({id}, context) {
+        const {format, events} = await (
+          await backendOf(context)
+        ).trace(known(id), context.signal);
+        return {
+          format,
+          events: events.map(event => fromJson(ValueSchema, event as never)),
+        };
+      },
+      async release({id}, context) {
+        await (await backendOf(context)).release(known(id));
         return {};
       },
-      async unregister({name}, context) {
-        await (
-          await backendOf(context)
-        ).unregister(agentName(name), context.signal);
-        return {};
+      async list(_, context) {
+        const runs = await (await backendOf(context)).runs(context.signal);
+        return {
+          runs: runs.map(({id, agent, status}) => ({
+            id,
+            agent,
+            state: stateOf(status),
+          })),
+        };
       },
     });
   };
 }
 
-/**
- * What a submit carries after its first request: the TAF, then the call, which
- * is read once the TAF is.
- */
-function split(iterator: AsyncIterator<SubmitRequest>): {
-  taf: AsyncIterable<Uint8Array>;
-  call: AsyncIterable<Uint8Array>;
-} {
-  /** The call's first chunk, once the TAF's chunks have given way to it. */
-  let first: Uint8Array | undefined;
-  let read = false;
-  async function* taf(): AsyncGenerator<Uint8Array> {
-    for (
-      let next = await iterator.next();
-      next.done !== true;
-      next = await iterator.next()
-    ) {
-      const {request} = next.value;
-      if (request.case === 'taf') {
-        yield request.value;
-        continue;
-      }
-      if (request.case !== 'call') {
-        throw invalid('a submit names its agent once');
-      }
-      first = request.value;
-      break;
+/** The call a submit carries after its first request. */
+async function* call(
+  iterator: AsyncIterator<SubmitRequest>,
+): AsyncGenerator<Uint8Array> {
+  for (
+    let next = await iterator.next();
+    next.done !== true;
+    next = await iterator.next()
+  ) {
+    if (next.value.request.case !== 'chunk') {
+      throw invalid('a submit names its agent once');
     }
-    read = true;
+    yield next.value.request.value;
   }
-  async function* call(): AsyncGenerator<Uint8Array> {
-    if (!read) throw new Error('the call is read once the TAF is');
-    if (first === undefined) return;
-    yield first;
-    for (
-      let next = await iterator.next();
-      next.done !== true;
-      next = await iterator.next()
-    ) {
-      const {request} = next.value;
-      if (request.case !== 'call') {
-        throw invalid(
-          request.case === 'taf'
-            ? 'a submit carries the TAF before the call'
-            : 'a submit names its agent once',
-        );
-      }
-      yield request.value;
-    }
-  }
-  return {taf: taf(), call: call()};
 }
 
 function agentName(name: string): string {
@@ -175,6 +177,11 @@ function agentName(name: string): string {
     );
   }
   return name;
+}
+
+function known(id: string): string {
+  if (id === '') throw invalid("the run's id is missing");
+  return id;
 }
 
 function invalid(message: string): ConnectError {

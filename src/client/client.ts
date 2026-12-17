@@ -15,11 +15,16 @@ import {
   type Status,
   type Targets,
   type Trace,
-} from '@sleepymug/arun';
-import type {Adaptor} from '@sleepymug/arun/adaptor';
-import type {TafAdaptor} from '../adaptor/adaptor.js';
-import {checkTafCall, describeTaf, loadTaf, type Taf} from '../format/taf.js';
-import {messageOf} from '../format/util.js';
+} from '../api/index.js';
+import type {Adaptor} from '../adaptor/index.js';
+import type {TafAdaptor} from '../taf/adaptor/adaptor.js';
+import {
+  checkTafCall,
+  describeTaf,
+  loadTaf,
+  type Taf,
+} from '../taf/format/taf.js';
+import {messageOf} from '../api/util.js';
 
 /**
  * The client (docs/spec/client.md): it lists and describes the agents of a
@@ -40,7 +45,7 @@ export type AgentRef = string | {readonly taf: string};
 /** What a client is built on: its adaptors. */
 export interface ClientOptions {
   /**
-   * The adaptors a verb may go through, by name: arun's adaptors, or TAF
+   * The adaptors a verb may go through, by name: tau's adaptors, or TAF
    * adaptors, which run TAFs too.
    */
   readonly adaptors: {readonly [name: string]: Adaptor | TafAdaptor};
@@ -159,7 +164,7 @@ export interface TauClient {
   describe(agent: AgentRef, options?: AdaptorOptions): Promise<Agent>;
   /**
    * `call` of `agent`, resolved against its description and its paths against
-   * `cwd`, checked as a run's is when it starts (arun's docs/spec/paths.md),
+   * `cwd`, checked as a run's is when it starts (docs/spec/paths.md),
    * without starting it. Throws, listing every problem.
    */
   check(

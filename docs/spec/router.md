@@ -1,0 +1,57 @@
+# The router
+
+A **router** is a backend in front of others, its **upstreams**, each a backend that serves
+`tau.v1` (see [The rpc adaptor](rpc.md)), by a name: to a client, it is one backend, whose agents
+are its upstreams' and whose runs are theirs, each carried to the upstream it is for. It keeps
+nothing of its own: each call asks the upstreams again. `router(upstreams)`, of
+`@sleepymug/tau/router`, makes it, a `Backend` that `routes` of `@sleepymug/tau/rpc` serves.
+
+```ts
+interface Upstream {
+  readonly name: string;          // no '/', the prefix of its runs' ids
+  readonly transport: Transport;  // to a backend that serves tau.v1
+}
+function router(upstreams: (signal: AbortSignal) => Promise<readonly Upstream[]>): Backend;
+```
+
+- **The upstreams.** `upstreams` gives the upstreams a call reaches, asked again for each call:
+  which they are, as for who calls, is for whoever serves the router to say, as it learns who calls
+  from what carries the call (see [Protocol](protocol.md#a-runs-life)). An upstream's name is not
+  empty and has no `/`, and no two upstreams of a call have one name. An upstream's transport
+  carries what the router asks of it, and whoever makes it adds what the upstream must be told,
+  such as headers saying who calls: the router tells it nothing of its own.
+
+## Agents
+
+The agents are one catalog, by name, of every upstream's:
+
+- **List** gives every agent an upstream lists, in the order of their names, but for a name that
+  more than one upstream gives, which none of them is called by: it is left out.
+- **Describe** gives the agent of the name from the one upstream that describes it. A name that no
+  upstream describes is `not_found`; one that more than one does is refused as
+  `failed_precondition`, naming them.
+
+## Runs
+
+- **Submit** asks every upstream for the agent, as describe does, refused as it would be, then
+  carries the call, as it comes, to the one upstream that has it, and gives the run's id there,
+  prefixed with the upstream's name: `<upstream>/<id>`.
+- **Status**, **result**, **trace** and **release** go to the upstream whose name a run's id starts
+  with, before its first `/`, each with its id there, what follows; an id whose prefix names no
+  upstream the caller reaches is `not_found`, as a run the router does not know. A result's archive
+  comes through as the upstream gives it, part by part.
+- **List** gives the runs of every upstream, each id prefixed as submit prefixes it.
+
+An upstream's failure, a refusal or another, is the call's, as the upstream gave it. A run's id is
+the router's for as long as its upstream is the caller's by that name, so a caller that keeps it
+reaches the run again; a client that knows the router is in front of the upstreams may make a run's
+id from an upstream's own the same way.
+
+## Trust
+
+The router checks what each upstream sends as from a backend it does not trust, as an adaptor does
+(see [Protocol](protocol.md#trust)): each description, as a description, and, for describe, as the
+agent asked for; a run's id, not empty; a status; a result's number, first and once; a trace; and
+each listed run, its id, its agent and its status. What breaks the protocol fails the call as
+`internal`, naming the upstream. A result's archive it carries as it is: the client's adaptor
+checks it, as it checks any backend's.

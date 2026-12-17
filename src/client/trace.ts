@@ -1,4 +1,4 @@
-import type {Trace} from '@sleepymug/arun';
+import type {Trace} from '../api/index.js';
 
 /**
  * A trace as the `tau` command writes it

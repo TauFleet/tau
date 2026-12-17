@@ -18,3 +18,4 @@ export {
   type Env,
   stateDir,
 } from './defaults.js';
+export {defaultRpcPlace} from './transport.js';

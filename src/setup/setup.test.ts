@@ -12,13 +12,14 @@ import path from 'node:path';
 import {after, test} from 'node:test';
 import {Code, ConnectError} from '@connectrpc/connect';
 import {connectNodeAdapter} from '@connectrpc/connect-node';
-import type {Agent, ListedRun, Status, Trace} from '@sleepymug/arun';
-import {createLoopbackAdaptor} from '@sleepymug/arun/loopback';
-import {type Backend, routes} from '@sleepymug/arun/rpc';
+import type {Agent, ListedRun, Status, Trace} from '../api/index.js';
+import {createLoopbackAdaptor} from '../loopback/index.js';
+import {type Backend, routes} from '../rpc/index.js';
 import {
   configFile,
   defaultAdaptors,
   defaultClient,
+  defaultRpcPlace,
   loadConfig,
   stateDir,
 } from './index.js';
@@ -374,5 +375,24 @@ test('the default client runs TAFs on the dummy adaptor, which keeps them in the
       ({name}) => name,
     ),
     ['greet'],
+  );
+});
+
+test("the backend's place is $TAU_RPC_SOCKET, and the path its calls go below $TAU_RPC_PATH", () => {
+  assert.equal(defaultRpcPlace({}), undefined);
+  assert.equal(
+    defaultRpcPlace({TAU_RPC_SOCKET: ' ', TAU_RPC_PATH: '/a'}),
+    undefined,
+  );
+  assert.deepEqual(defaultRpcPlace({TAU_RPC_SOCKET: '/run/backend.sock'}), {
+    socket: '/run/backend.sock',
+  });
+  assert.deepEqual(
+    defaultRpcPlace({TAU_RPC_SOCKET: '/s.sock', TAU_RPC_PATH: ' '}),
+    {socket: '/s.sock'},
+  );
+  assert.deepEqual(
+    defaultRpcPlace({TAU_RPC_SOCKET: '/s.sock', TAU_RPC_PATH: '/services/taf'}),
+    {socket: '/s.sock', path: '/services/taf'},
   );
 });

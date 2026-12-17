@@ -2,7 +2,7 @@ import {readFile} from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import {parse} from 'yaml';
-import {isObject, messageOf} from '../format/util.js';
+import {isObject, messageOf} from '../api/util.js';
 
 /**
  * The config file of the `tau` command and the default client

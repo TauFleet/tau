@@ -1,57 +1,40 @@
-# tau: agents as a service, and the TAF
+# tau
 
-tau calls agents with files and JSON, as [arun's
-API](https://github.com/TauFleet/arun/blob/dev/docs/spec/index.md) has it: a **backend** runs
-agents, each by its **name**, whose **description** says what a call of it takes, **files**, the
-caller's files and directories, each saying whether the agent reads it, writes it, or both, and
-**args**, JSON that a JSON Schema describes. tau is a **client** on it, where the caller is: the
-`tau` command, and its SDK, which list and describe a backend's agents, check a call of one, and
-hand the run to an **adaptor**, which carries it to the backend, and puts what comes back at the
-caller's paths (see [Client](client.md)).
+**tau** calls agents with files and JSON. An **agent** is whatever a **backend** runs by a
+**name**, which its **description** says what a call of it takes: **files**, the caller's files and
+directories, each saying whether the agent reads it, writes it, or both; and **args**, JSON that a
+JSON Schema describes. A run gives back whether it succeeded, the agent's final text, and, if it
+succeeded, what the agent left at the files it writes.
 
-A **TAF**, Transportable Agent Format, is an agent packaged as a directory, which carries what its
-agent needs: its prompt and its skills. It declares what it takes, its files and its args, as a
-description does, so that it is an agent too: tau runs one by its directory, which goes with the
-call, to a backend that runs TAFs, or by its name, once a backend keeps it as its agent (see
-[Protocol](protocol.md)). It holds no credentials, and names nothing of where it runs, but what it
-asks of particular backends, which is theirs (see [Metadata](metadata.md)). The **agent** of a run
-of a TAF is the model its **runner**, the backend that runs it, runs on the TAF's prompt.
+How an agent is made, and how it runs, is its backend's: a model on a prompt, a program, or a
+service of its own. tau's API is what a caller relies on of any of them: a **client**, where the
+caller is, lists and describes a backend's agents, checks a call of one against its description
+and the caller's paths, and hands the run to an **adaptor**, which carries it to the backend, and
+puts what comes back at the caller's paths (see [Protocol](protocol.md)). tau's own client is the
+`tau` command, and its SDK (see [Client](client.md)). An agent may be a **TAF**, Transportable
+Agent Format, an agent packaged as a directory, which goes with the call to a backend that runs
+TAFs, or which a backend keeps as its agent of a name: [the TAF spec](../taf/index.md) is its own.
 
-What else the agent reaches, such as commands of the runtime's or the network, is the runtime's: a
-TAF that relies on any says so in its prompt, and runs only where it is there.
+[VOCAB.md](../VOCAB.md) names what this spec speaks of. This spec is the reference:
 
-This spec defines a **compiled format**: a TAF as runtimes read and run it, as a built package is
-what gets installed, not the sources it is built from. A TAF holds everything it uses, so a skill
-that two TAFs share is a copy in each. A source format, in which TAFs could share such parts and
-from which they would be built into this one, is a work in progress.
-
-[TAF.md](../../TAF.md) introduces calling agents in brief, by name or as TAFs, and what a run
-promises, [TAF_DEV.md](../../TAF_DEV.md) how to make a TAF, and [VOCAB.md](../VOCAB.md) names their
-parts. A call, its placeholders, its paths and its result are arun's
-([Calls](https://github.com/TauFleet/arun/blob/dev/docs/spec/calls.md),
-[Placeholders](https://github.com/TauFleet/arun/blob/dev/docs/spec/placeholders.md),
-[Paths](https://github.com/TauFleet/arun/blob/dev/docs/spec/paths.md),
-[Results](https://github.com/TauFleet/arun/blob/dev/docs/spec/results.md)), whatever runs the agent.
-This spec is the reference for the rest:
-
-- The TAF:
-  - [Directory](directory.md): its layout, and the symlinks it may hold.
-  - [Metadata](metadata.md): `taf.json`, its files and args, its init, and what it asks of backends.
-  - [Prompt](prompt.md): `PROMPT.md`.
-  - [Placeholders](placeholders.md): `${...}` in the prompt and init, and `${self}`.
-- A run of a TAF:
-  - [Running](running.md): the agent's view, the programs it runs, what else it reaches, and runs
-    that nest.
-  - [The run context](context.md): where init and the agent's programs read the run's files and
-    args.
-  - [Init](init.md): a command run before the agent, which may do the run without it.
+- An agent:
+  - [Agents](agents.md): its description, and the agents a backend lists.
+- A run:
+  - [Calls](calls.md): what a run takes: a path for each file, extra files, and the args; and a
+    call passed on.
+  - [Placeholders](placeholders.md): `${...}` in the args, and what each becomes.
+  - [Results](results.md): what a run gives back, and when it fails.
+  - [Paths](paths.md): what a runtime promises of the caller's paths.
 - The runtime:
-  - [Client](client.md): the SDK, its adaptors, the `tau` command, and the modules of
-    `@sleepymug/tau`.
-  - [Protocol](protocol.md): what tau adds to arun's protocol: a run of a TAF the call brings, and a
-    registry of TAFs.
-  - [Runner](runner.md): what a runner does with a call of a TAF, on arun's backend helpers.
-  - [The rpc adaptor](rpc.md): a backend that serves `arun.v1` and `taf.v1` over Connect, the fleet
-    adaptor, to fleet's services `arun` and `taf`, and the transports that carry their calls.
-  - [Serialization](serialization.md): a TAF as a tar archive, as it goes with a call or to a
-    registry.
+  - [Protocol](protocol.md): the client, its adaptors, and the backend; what is modelled between
+    them, a run's life, its trace, and the modules of `@sleepymug/tau`.
+  - [Backend](backend.md): what a backend needs to check what it is sent, and what it sends back.
+  - [The rpc adaptor](rpc.md): agents of a backend that serves `tau.v1` over Connect, and the
+    transports that carry its calls.
+  - [The router](router.md): a backend in front of others, its upstreams, by name: their agents
+    as one catalog, and each run carried to the upstream it is for, its id `<upstream>/<id>`.
+  - [Serialization](serialization.md): a run's call and result as tar archives, one way to carry
+    them.
+- The client:
+  - [Client](client.md): the SDK, its adaptors built in, the fleet adaptor among them, the default
+    client, and the `tau` command.

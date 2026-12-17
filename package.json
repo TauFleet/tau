@@ -2,7 +2,7 @@
   "name": "@sleepymug/tau",
   "version": "0.1.0",
   "license": "MIT",
-  "description": "tau: agents as a service, by name or as TAFs, directories in the Transportable Agent Format that package an agent. Its SDK and the tau command list, describe, check and run agents, through adaptors to backends, on arun; and TAF, the format, for the runners that run TAFs",
+  "description": "tau: agents called with files and JSON. Its API, as JSON and paths; the protocol, the adaptors a client talks to a backend through, the rpc adaptor, over Connect, the loopback adaptor and the fleet adaptor; the router, a backend in front of others; what a backend needs to check what it is sent, and to move files; the client SDK and the tau command; and TAF, the Transportable Agent Format, for the runners that run TAFs",
   "type": "module",
   "engines": {
     "node": ">=22.18"
@@ -15,25 +15,65 @@
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
     },
-    "./format": {
-      "types": "./dist/format/index.d.ts",
-      "import": "./dist/format/index.js"
+    "./api": {
+      "types": "./dist/api/index.d.ts",
+      "import": "./dist/api/index.js"
     },
-    "./runner": {
-      "types": "./dist/runner/index.d.ts",
-      "import": "./dist/runner/index.js"
+    "./adaptor": {
+      "types": "./dist/adaptor/index.d.ts",
+      "import": "./dist/adaptor/index.js"
     },
-    "./adaptors": {
-      "types": "./dist/adaptors/index.d.ts",
-      "import": "./dist/adaptors/index.js"
+    "./backend": {
+      "types": "./dist/backend/index.d.ts",
+      "import": "./dist/backend/index.js"
+    },
+    "./transfer": {
+      "types": "./dist/transfer/index.d.ts",
+      "import": "./dist/transfer/index.js"
+    },
+    "./wire-tar": {
+      "types": "./dist/wire-tar/index.d.ts",
+      "import": "./dist/wire-tar/index.js"
+    },
+    "./loopback": {
+      "types": "./dist/loopback/index.d.ts",
+      "import": "./dist/loopback/index.js"
     },
     "./rpc": {
       "types": "./dist/rpc/index.d.ts",
       "import": "./dist/rpc/index.js"
     },
+    "./router": {
+      "types": "./dist/router/index.d.ts",
+      "import": "./dist/router/index.js"
+    },
+    "./taf": {
+      "types": "./dist/taf/index.d.ts",
+      "import": "./dist/taf/index.js"
+    },
+    "./taf/runner": {
+      "types": "./dist/taf/runner/index.d.ts",
+      "import": "./dist/taf/runner/index.js"
+    },
+    "./taf/rpc": {
+      "types": "./dist/taf/rpc/index.d.ts",
+      "import": "./dist/taf/rpc/index.js"
+    },
+    "./taf/adaptor": {
+      "types": "./dist/taf/adaptor/index.d.ts",
+      "import": "./dist/taf/adaptor/index.js"
+    },
+    "./taf/dummy": {
+      "types": "./dist/taf/dummy/index.d.ts",
+      "import": "./dist/taf/dummy/index.js"
+    },
+    "./fleet": {
+      "types": "./dist/fleet/index.d.ts",
+      "import": "./dist/fleet/index.js"
+    },
+    "./cli": "./dist/cli/main.js",
     "./TAF.md": "./TAF.md",
     "./TAF_DEV.md": "./TAF_DEV.md",
-    "./cli": "./dist/cli/main.js",
     "./package.json": "./package.json"
   },
   "files": [
@@ -43,6 +83,7 @@
     "TAF.md",
     "TAF_DEV.md",
     "docs/spec",
+    "docs/taf",
     "docs/VOCAB.md"
   ],
   "publishConfig": {
@@ -63,7 +104,6 @@
     "@bufbuild/protobuf": "2.17.0",
     "@connectrpc/connect": "2.3.0",
     "@connectrpc/connect-node": "2.3.0",
-    "@sleepymug/arun": "0.1.0",
     "ajv": "^8.20.0",
     "yaml": "^2.9.1"
   },

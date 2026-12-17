@@ -1,29 +1,46 @@
 # tau
 
-**tau** calls agents as a service, with files and JSON, on [arun](https://github.com/TauFleet/arun):
-the `tau` command, or its SDK, lists and describes a backend's agents, checks a call of one where
-the caller is, and hands the run to an **adaptor**, which carries it to the backend, and puts what
-comes back at the caller's paths. An agent is the backend's, by its name, or a **TAF**
-(Transportable Agent Format), an agent packaged as a directory, its prompt, the files and args it
-takes, and its skills, which goes with the call to a backend that runs TAFs, its **runner**, or
-which a backend keeps as its agent of a name.
+**tau** calls agents with files and JSON. A backend runs agents, each by its name, and describes
+what a call of each takes: the caller's files, each one the agent reads, writes, or both, and JSON
+args a JSON Schema describes. A **client**, where the caller is, lists and describes a backend's
+agents, checks a call of one, and hands the run to an **adaptor**, which carries it to the backend,
+and puts what comes back at the caller's paths. How an agent is made, and how it runs, is its
+backend's: tau's API is what every caller relies on of any of them.
+
+An agent may be a **TAF** (Transportable Agent Format), an agent packaged as a directory, its
+prompt, the files and args it takes, and its skills, which goes with the call to a backend that
+runs TAFs, its **runner**, or which a backend keeps as its agent of a name.
+
+This package is tau's API and what implements it, for a client and for a backend, the TAF and what
+a client and a runner do with one, and tau's client, its SDK and the `tau` command. A backend uses
+the core alone; a runner of TAFs, TAF's modules too.
 
 - [TAF.md](TAF.md): calling agents in brief, for a model, by name or as TAFs, and what a run
   promises; and [TAF_DEV.md](TAF_DEV.md): how to make a TAF. The package exports them as
   `@sleepymug/tau/TAF.md` and `@sleepymug/tau/TAF_DEV.md`, for a runtime to give its agents.
-- [docs/spec/](docs/spec/index.md): the spec; [client.md](docs/spec/client.md) has the client, the
-  command and the modules, and [protocol.md](docs/spec/protocol.md) what tau adds to arun's.
+- [docs/spec/](docs/spec/index.md): tau's spec; [protocol.md](docs/spec/protocol.md) has the parts
+  of the runtime, and the modules, and [client.md](docs/spec/client.md) the client and the command.
+- [docs/taf/](docs/taf/index.md): the TAF spec.
 - [docs/VOCAB.md](docs/VOCAB.md): the names of things, and those no longer used.
 
 | Module | Import | What it is |
 |---|---|---|
-| `src/format` | `@sleepymug/tau/format` | TAF: a TAF read and checked, its description, what its agent is given, its archive |
-| `src/runner` | `@sleepymug/tau/runner` | What a runner does with a call of a TAF: `admitTaf`, `place`, `render`, `collect` ([runner.md](docs/spec/runner.md)) |
-| `src/adaptor` | `@sleepymug/tau` | The TAF adaptor, arun's adaptor and what it does with TAFs: `submitTaf`, `register`, `unregister` |
+| `src/api` | `@sleepymug/tau/api` | tau's API as JSON and paths: a description, a call, its paths, placeholders, envelopes, jobs, reports, statuses, traces |
+| `src/adaptor` | `@sleepymug/tau/adaptor` | The `Adaptor`, the part of a client that talks to one backend ([protocol.md](docs/spec/protocol.md)) |
+| `src/backend` | `@sleepymug/tau/backend` | What a backend needs to check what it is sent: `admit`, `place`, `collect` ([backend.md](docs/spec/backend.md)) |
+| `src/transfer` | `@sleepymug/tau/transfer` | Helpers for moving files: contents, checked as they come, and outputs put at their targets |
+| `src/wire-tar` | `@sleepymug/tau/wire-tar` | Calls and results as tar archives, and the tar codec ([serialization.md](docs/spec/serialization.md)) |
+| `src/loopback` | `@sleepymug/tau/loopback` | The loopback adaptor, a backend in the same process running agents given as functions |
+| `src/rpc` | `@sleepymug/tau/rpc` | The rpc adaptor, agents of a backend that serves `tau.v1` over Connect, its transport, and the routes for such a backend ([rpc.md](docs/spec/rpc.md)) |
+| `src/router` | `@sleepymug/tau/router` | The router, a backend in front of named upstreams, each a backend that serves `tau.v1`: their agents as one catalog, and each run carried to its upstream ([router.md](docs/spec/router.md)) |
+| `src/taf/format` | `@sleepymug/tau/taf` | TAF: a TAF read and checked, its description, what its agent is given, its archive |
+| `src/taf/runner` | `@sleepymug/tau/taf/runner` | What a runner does with a call of a TAF: `admitTaf`, `place`, `render`, `collect` ([runner.md](docs/taf/runner.md)) |
+| `src/taf/adaptor` | `@sleepymug/tau/taf/adaptor` | The TAF adaptor, an adaptor that runs TAFs too: `submitTaf`, `register`, `unregister` |
+| `src/taf/rpc` | `@sleepymug/tau/taf/rpc` | The rpc adaptor for TAFs, agents of a backend that serves `tau.v1` and `taf.v1` over Connect, and the routes for such a backend ([rpc.md](docs/taf/rpc.md)) |
+| `src/taf/dummy` | `@sleepymug/tau/taf/dummy` | The dummy adaptor, a runner in the same process, for dry runs |
 | `src/client` | `@sleepymug/tau` | The SDK: `createClient`, agents by name or as TAFs ([client.md](docs/spec/client.md)) |
-| `src/adaptors` | `@sleepymug/tau/adaptors` | The dummy adaptor, a runner in the same process, for dry runs |
-| `src/rpc` | `@sleepymug/tau/rpc` | The rpc adaptor, agents of a backend that serves `arun.v1` and `taf.v1` over Connect, the fleet adaptor, to fleet's services `arun` and `taf`, and the routes for such a backend ([rpc.md](docs/spec/rpc.md)) |
 | `src/setup` | `@sleepymug/tau` | The default client, `defaultClient()`, as the `tau` command makes its client: its adaptors, the config file, the state directory ([client.md](docs/spec/client.md#the-default-client)) |
+| `src/fleet` | `@sleepymug/tau/fleet` | The fleet adaptor, to fleet's services `tau` and `taf` ([client.md](docs/spec/client.md#the-fleet-adaptor)) |
 | `src/cli` | the `tau` command, and `@sleepymug/tau/cli`, which runs it | `agents`, `describe`, `usage`, `check`, `run`, `exec`, `start`, `status`, `result`, `trace`, `finish`, `release`, `runs`, `register`, `unregister`, `config` |
 
 ## Deploying
@@ -42,7 +59,7 @@ the config file, and reaching a gateway on another machine: [docs/deploy.md](doc
 | Command | What it does |
 |---|---|
 | `pnpm install` | install |
-| `pnpm gen` | generate `src/gen` from `proto/` with buf: `taf.v1.Tafs` and `taf.v1.Registry`, and the schema with its comments |
+| `pnpm gen` | generate `src/gen` from `proto/` with buf: `tau.v1.Agents`, `tau.v1.Runs`, `taf.v1.Tafs` and `taf.v1.Registry`, and the schema with its comments |
 | `pnpm typecheck` | type-check the sources and tests |
 | `pnpm test` | build into `dist/`, then run the tests from it |
 | `pnpm test:node-floor` | run the tests on the oldest Node tau runs on, its engines' floor, in Docker |

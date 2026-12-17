@@ -3,8 +3,8 @@ syntax = "proto3";
 package taf.v1;
 
 // TAFs a backend keeps as its agents, each by a name: once registered, a TAF
-// is an agent of the backend's, which arun.v1.Agents lists and describes,
-// and arun.v1.Runs runs, until it is unregistered.
+// is an agent of the backend's, which tau.v1.Agents lists and describes,
+// and tau.v1.Runs runs, until it is unregistered.
 service Registry {
   // Register a TAF. The first request gives its name; those after it carry
   // the TAF, as a tar archive. A TAF registered by that name before is

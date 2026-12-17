@@ -23,21 +23,21 @@ import type {
   Status,
   Targets,
   Trace,
-} from '@sleepymug/arun';
-import type {Adaptor} from '@sleepymug/arun/adaptor';
+} from '../api/index.js';
+import type {Adaptor} from '../adaptor/index.js';
 import {
   createLoopbackAdaptor,
   LOOPBACK_TRACE,
   type LoopbackAgent,
   type LoopbackRun,
-} from '@sleepymug/arun/loopback';
-import type {TafAdaptor, TafJob} from '../adaptor/adaptor.js';
+} from '../loopback/index.js';
+import type {TafAdaptor, TafJob} from '../taf/adaptor/adaptor.js';
 import {
   createDummyAdaptor,
   DUMMY_TRACE,
   type DummyAgent,
   type DummyRun,
-} from '../adaptors/dummy.js';
+} from '../taf/dummy/dummy.js';
 import {createClient} from './client.js';
 
 const tmp = mkdtempSync(path.join(os.tmpdir(), 'tau-client-'));
@@ -1166,7 +1166,7 @@ test('a TAF registered with a backend is its agent, by its name, until it is unr
   );
 });
 
-test("a client's adaptors may be arun's, which run its agents by name, beside TAF adaptors, which run TAFs too", async () => {
+test("a client's adaptors may be tau's own, which run its agents by name, beside TAF adaptors, which run TAFs too", async () => {
   const caller = home('home-mixed');
   const taf = editTaf('taf-mixed');
   const client = createClient({

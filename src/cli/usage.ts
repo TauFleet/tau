@@ -1,4 +1,4 @@
-import type {Agent, FileDeclaration, Json} from '@sleepymug/arun';
+import type {Agent, FileDeclaration, Json} from '../api/index.js';
 
 /**
  * How to run an agent, as `tau usage` prints it

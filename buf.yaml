@@ -5,5 +5,5 @@ lint:
   use:
     - STANDARD
   except:
-    # A service is named for what it is: Tafs, Registry.
+    # A service is named for what it is: Agents, Runs, Tafs, Registry.
     - SERVICE_SUFFIX

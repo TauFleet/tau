@@ -7,7 +7,7 @@
  */
 export * from './client/index.js';
 export * from './setup/index.js';
-export type {TafAdaptor, TafJob} from './adaptor/index.js';
+export type {TafAdaptor, TafJob} from './taf/adaptor/index.js';
 export {
   type Agent,
   type Call,
@@ -24,5 +24,5 @@ export {
   type ResolvedCall,
   type Status,
   type Trace,
-} from '@sleepymug/arun';
-export type {Adaptor} from '@sleepymug/arun/adaptor';
+} from './api/index.js';
+export type {Adaptor} from './adaptor/index.js';

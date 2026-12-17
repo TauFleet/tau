@@ -16,17 +16,17 @@ import {after, test} from 'node:test';
 import {fileURLToPath} from 'node:url';
 import {Code, ConnectError} from '@connectrpc/connect';
 import {connectNodeAdapter} from '@connectrpc/connect-node';
-import type {Agent, ListedRun, Report, Status, Trace} from '@sleepymug/arun';
-import type {Adaptor} from '@sleepymug/arun/adaptor';
-import {admit, placesUnder} from '@sleepymug/arun/backend';
+import type {Agent, ListedRun, Report, Status, Trace} from '../api/index.js';
+import type {Adaptor} from '../adaptor/index.js';
+import {admit, placesUnder} from '../backend/index.js';
 import {
   createLoopbackAdaptor,
   LOOPBACK_TRACE,
   type LoopbackAgent,
-} from '@sleepymug/arun/loopback';
-import {type Backend, routes} from '@sleepymug/arun/rpc';
-import {removeAll} from '@sleepymug/arun/transfer';
-import {packResult, unpackCall} from '@sleepymug/arun/wire-tar';
+} from '../loopback/index.js';
+import {type Backend, routes} from '../rpc/index.js';
+import {removeAll} from '../transfer/index.js';
+import {packResult, unpackCall} from '../wire-tar/index.js';
 import {type CliContext, main} from './cli.js';
 
 const tmp = mkdtempSync(path.join(os.tmpdir(), 'tau-cli-'));
@@ -564,7 +564,7 @@ test('tau status, result and trace look into a run without waiting for it; --tra
   );
   assert.match(
     readFileSync(path.join(home, 'traces', 'run.jsonl'), 'utf8'),
-    /^\{"format":"arun-loopback"\}\n\{"type":"admitted",.*\n\{"type":"wrote","file":"card"\}\n\{"type":"ended",/u,
+    /^\{"format":"tau-loopback"\}\n\{"type":"admitted",.*\n\{"type":"wrote","file":"card"\}\n\{"type":"ended",/u,
   );
 });
 
@@ -1024,7 +1024,7 @@ test("tau exec runs a node program, its imports of @sleepymug/tau finding the co
     path.join(dir, 'program.mts'),
     [
       'import {readCall} from "@sleepymug/tau";',
-      'import {loadTaf} from "@sleepymug/tau/format";',
+      'import {loadTaf} from "@sleepymug/tau/taf";',
       'const call: {args: {n: number}} = {args: {n: 1}};',
       'console.log(typeof loadTaf, JSON.stringify(readCall(call)), process.argv.slice(2).join(" "));',
       'process.exit(7);',

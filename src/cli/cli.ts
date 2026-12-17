@@ -10,12 +10,12 @@ import {
   NAME,
   readCall,
   type Trace,
-} from '@sleepymug/arun';
-import type {Adaptor} from '@sleepymug/arun/adaptor';
-import type {TafAdaptor} from '../adaptor/adaptor.js';
+} from '../api/index.js';
+import type {Adaptor} from '../adaptor/index.js';
+import type {TafAdaptor} from '../taf/adaptor/adaptor.js';
 import type {AgentRef, Result, TauClient} from '../client/client.js';
 import {traceLines} from '../client/trace.js';
-import {messageOf} from '../format/util.js';
+import {messageOf} from '../api/util.js';
 import {defaultClient} from '../setup/index.js';
 import {config, ConfigUsageError} from './config.js';
 import {usageOf} from './usage.js';
@@ -74,8 +74,8 @@ const USAGE = [
   '',
   "A verb goes through --adaptor, or $TAU_ADAPTOR, or the config's adaptor, or dummy: dummy, a dry run",
   'in this process, echoing the prompt, its TAFs and runs kept in $TAU_STATE_DIR; fleet, the agents',
-  "and runs of fleet's arun service, and TAFs at its taf service, as fleet finds them; or rpc, a",
-  'backend that serves arun.v1 and taf.v1 on a Unix socket, at $TAU_RPC_SOCKET, its calls below',
+  "and runs of fleet's tau service, and TAFs at its taf service, as fleet finds them; or rpc, a",
+  'backend that serves tau.v1 and taf.v1 on a Unix socket, at $TAU_RPC_SOCKET, its calls below',
   "$TAU_RPC_PATH, or at the config's. A run's id names its adaptor. An interrupt releases the run of",
   'run, and stops the waiting of finish; a second ends the command at once.',
   '',
