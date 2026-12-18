@@ -28,6 +28,38 @@ export const FLEET_TAU_SERVICE = 'tau';
  */
 export const FLEET_TAF_SERVICE = 'taf';
 
+/**
+ * What fleet's gateway gives a box made with its service
+ * {@link FLEET_TAU_SERVICE}, whose client tau's package is: the box's
+ * environment, which makes the default client's adaptor `fleet`; what the
+ * package's command does; and how a program uses the package, for the box's
+ * README.
+ */
+export interface FleetBoxClient {
+  readonly env: Readonly<Record<string, string>>;
+  readonly commands: Readonly<Record<string, string>>;
+  readonly client: string;
+}
+
+/** tau, as the client of fleet's service {@link FLEET_TAU_SERVICE} in a box. */
+export const FLEET_BOX_CLIENT: FleetBoxClient = {
+  env: {TAU_ADAPTOR: 'fleet'},
+  commands: {
+    tau:
+      'Calls an agent and waits for it, `tau run <agent> name=value name:=json …`, the agent by its name, as `tau agents` ' +
+      'lists them, or a TAF by its directory, such as `./plan-trip`, run by the service `taf`, a pair for each file and ' +
+      'arg, as `tau usage <agent>` shows them, printing its result as JSON; or starts it, `tau start`, so that several ' +
+      'run at once, for `tau finish <id> name=path …`, given where the outputs go; `tau register <dir>` keeps a TAF as ' +
+      'an agent of `taf`, by its name; `tau exec <script>` runs a script on its SDK; `tau --help` says the rest.',
+  },
+  client:
+    '`defaultClient()` calls agents, as the `tau` command does, in a script written for the task at hand that ' +
+    '`tau exec <script>` runs: `const tau = await defaultClient(); await tau.run(agent, call)` runs one and waits, ' +
+    'giving its result, `{ result, ok, text, failure }`, the agent by its name, or `{ taf: dir }`; `start` gives a ' +
+    "run, whose `finish` and `release` let several run at once. What a TAF's call is, and what a run promises: " +
+    "TAF.md, at the package's root.",
+};
+
 /** The fleet package that gives the transports. */
 const FLEET_CLIENT = '@sleepymug/fleet-service-client';
 

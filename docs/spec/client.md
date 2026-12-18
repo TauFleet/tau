@@ -166,12 +166,18 @@ transport? })`, of `@sleepymug/tau/fleet`, which the default client has as `flee
   `tau`, as any run's do.
 
 tau names no socket nor path of fleet's: fleet's `@sleepymug/fleet-service-client` gives each
-transport, `serviceTransport(name)`, which finds the service itself, in a box of fleet's through
-the box's services socket, elsewhere at fleet's gateway's address, and which the services learn the
-caller from. It is an optional dependency of tau's, loaded as the adaptor is first used: without
+transport, `serviceTransport(name)`, which finds the service itself, at fleet's gateway's address,
+in a box of fleet's the box's own socket, and which the services learn the caller from. It is an optional dependency of tau's, loaded as the adaptor is first used: without
 it, tau runs on its other adaptors, and the fleet adaptor's verbs fail, saying so. A program that
 reaches a gateway of its own gives the adaptor `transport`, the transport to each service by its
 name, in place of fleet's.
+
+tau is the client of fleet's service `tau`: a box of fleet's made with it has tau's package, the
+`tau` command on its PATH and `@sleepymug/tau` to import, as the gateway has it installed, with
+`$TAU_ADAPTOR` `fleet`, so that the default client in the box calls agents through the fleet
+adaptor, as one outside does once configured so. `FLEET_BOX_CLIENT`, of `@sleepymug/tau/fleet`,
+is what the gateway gives the box of it: that environment, `env`; what the command does,
+`commands`; and how a program uses the package, `client`, for the box's README.
 
 ## The default client
 

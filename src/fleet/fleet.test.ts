@@ -65,13 +65,13 @@ test("the fleet adaptor goes to fleet's service tau for agents and runs, and to 
   const caller = home('home-fleet');
   const runner = writer(tmp);
   const {socket, calls} = await gateway(runner);
-  const before = process.env.FLEET_SERVICES_SOCKET;
-  process.env.FLEET_SERVICES_SOCKET = socket;
+  const before = process.env.FLEET_ADDRESS;
+  process.env.FLEET_ADDRESS = socket;
   after(() => {
     if (before === undefined) {
-      delete process.env.FLEET_SERVICES_SOCKET;
+      delete process.env.FLEET_ADDRESS;
     } else {
-      process.env.FLEET_SERVICES_SOCKET = before;
+      process.env.FLEET_ADDRESS = before;
     }
   });
   const client = createClient({
