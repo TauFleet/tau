@@ -1,8 +1,11 @@
 import assert from 'node:assert/strict';
-import {spawnSync} from 'node:child_process';
+import {execFileSync, spawnSync} from 'node:child_process';
 import {
+  closeSync,
+  constants,
   mkdirSync,
   mkdtempSync,
+  openSync,
   readdirSync,
   readFileSync,
   rmSync,
@@ -906,6 +909,23 @@ test('an interrupted command exits with 130, tau run releasing its run, and tau 
     stderr: '',
   });
   assert.equal((await tau(['release', held], {adaptor})).code, 0);
+});
+
+test('a command whose reader is gone ends at once, saying nothing, 141, as SIGPIPE ends a program', t => {
+  // A named pipe opened at both ends, its reading end closed, as `| head`
+  // leaves it once it read its lines.
+  const fifo = path.join(mkdtempSync(path.join(tmp, 'epipe-')), 'pipe');
+  execFileSync('mkfifo', [fifo]);
+  const reader = openSync(fifo, constants.O_RDONLY | constants.O_NONBLOCK);
+  const writer = openSync(fifo, constants.O_WRONLY);
+  closeSync(reader);
+  t.after(() => closeSync(writer));
+  const main = fileURLToPath(new URL('./main.js', import.meta.url));
+  const ran = spawnSync(process.execPath, [main, '--help'], {
+    stdio: ['ignore', writer, 'pipe'],
+  });
+  assert.equal(ran.stderr.toString(), '');
+  assert.equal(ran.status, 141);
 });
 
 test("tau exec runs a node program, its imports of @sleepymug/tau finding the command's, wherever it is, with its args, and exits as it exits", () => {

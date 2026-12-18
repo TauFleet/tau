@@ -319,6 +319,7 @@ It exits with:
 | 2 | the command line is not one: a verb, an option, or a pair it does not take |
 | 3 | it could not do what it was asked: the backend runs no such agent, the TAF breaks the spec, the call does not fit the agent, the backend refuses or cannot be reached, or does not know the run, or the targets do not fit |
 | 130 | it was interrupted |
+| 141 | the reader of its output was gone, as `tau … \| head` leaves it once it read its lines: it ended at once, saying nothing, as a program that SIGPIPE ends |
 
 `exec` exits as its program does, or, for a program a signal ended, with 128 and the signal's
 number.
