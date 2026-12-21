@@ -172,7 +172,8 @@ it, tau runs on its other adaptors, and the fleet adaptor's verbs fail, saying s
 reaches a gateway of its own gives the adaptor `transport`, the transport to each service by its
 name, in place of fleet's.
 
-tau is the client of fleet's service `tau`: a box of fleet's made with it has tau's package, the
+tau is the client of fleet's service `tau`: a box of fleet's holding its `call`
+(https://github.com/TauFleet/fleet/blob/dev/docs/fleet-gateway/caps.md) has tau's package, the
 `tau` command on its PATH and `@sleepymug/tau` to import, as the gateway has it installed, with
 `$TAU_ADAPTOR` `fleet`, so that the default client in the box calls agents through the fleet
 adaptor, as one outside does once configured so. `FLEET_BOX_CLIENT`, of `@sleepymug/tau/fleet`,

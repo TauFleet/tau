@@ -148,9 +148,16 @@ given the targets (see [Later results](calls.md#later-results)). Runs nest: an a
 agent is the caller of that run, if its backend gives it a client; the backend can make it as a
 client does.
 
-Which agents and runs a caller reaches, and so which a backend lists, is the backend's, as it
-learns who calls from what carries the call, never from the call itself (see
-[The rpc adaptor](rpc.md#the-service)).
+A run is its **submitter's**, the caller that submitted it: the submitter reaches it, to ask its
+status, its result and its trace, and to release it, and so does each caller the submitter **acts
+for**, and no other caller. Whom a caller acts for is the adaptor's to say, as its platform has
+it, such as a person, for the programs it runs, or a box, for the boxes made for it; acting for is
+transitive, so a run is reached by whomever its submitter acts for, directly or through another. A
+run's agent, and what it starts, acts for its submitter: a run it submits is reached by the
+submitter as well, and the run reaches no run its submitter does not. So a backend lists a caller
+only the runs it reaches, and treats any other as one it does not know. Which agents a caller
+reaches is the backend's. A backend learns who calls, and whom it acts for, from what carries the
+call, never from the call itself (see [The rpc adaptor](rpc.md#the-service)).
 
 ## Traces
 
