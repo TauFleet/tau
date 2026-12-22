@@ -3,7 +3,7 @@ import {mkdirSync, readFileSync, writeFileSync} from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {test} from 'node:test';
-import type {Agent} from '../api/index.js';
+import type {AgentList} from '../api/index.js';
 import {createLoopbackAdaptor} from '../loopback/index.js';
 import {FakeBackend} from '../rpc/fake-backend.test.util.js';
 import {routes} from '../rpc/index.js';
@@ -221,8 +221,8 @@ test("the rpc adaptor reaches the backend at $TAU_RPC_SOCKET, below $TAU_RPC_PAT
     TAU_RPC_SOCKET: path.join(root, 'n.sock'),
     TAU_RPC_PATH: '/services/taf',
   };
-  const names = async (client: {agents(): Promise<readonly Agent[]>}) =>
-    (await client.agents()).map(({name}) => name);
+  const names = async (client: {agents(): Promise<AgentList>}) =>
+    (await client.agents()).agents.map(({name}) => name);
   const {TAU_RPC_SOCKET: _socket, TAU_RPC_PATH: _path, ...unnamed} = env;
   assert.deepEqual(
     await names(await defaultClient({env: unnamed, cwd: root})),
@@ -288,7 +288,7 @@ test('the default client runs TAFs on the dummy adaptor, which keeps them in the
   // A TAF registered by one default client is an agent to another.
   await client.register(path.join(root, 'greet'));
   assert.deepEqual(
-    (await (await defaultClient({cwd: root, env})).agents()).map(
+    (await (await defaultClient({cwd: root, env})).agents()).agents.map(
       ({name}) => name,
     ),
     ['greet'],

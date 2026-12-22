@@ -14,17 +14,19 @@ import {performance} from 'node:perf_hooks';
 import {after, test} from 'node:test';
 import type {
   Agent,
+  AgentList,
   Call,
   Job,
   ListedRun,
   Numbered,
   Outcome,
   Report,
+  RunList,
   Status,
   Targets,
   Trace,
 } from '../api/index.js';
-import type {Adaptor} from '../adaptor/index.js';
+import {type Adaptor, BackendUnreachable} from '../adaptor/index.js';
 import {
   createLoopbackAdaptor,
   LOOPBACK_TRACE,
@@ -225,11 +227,17 @@ test("the client lists the backend's agents, and describes each by its name", as
       other: loopback(waiter().agent),
     },
   });
-  assert.deepEqual(await client.agents(), [EDIT, FAIL, SHOUT]);
+  assert.deepEqual(await client.agents(), {
+    agents: [EDIT, FAIL, SHOUT],
+    missing: [],
+  });
   assert.deepEqual(await client.describe('shout'), SHOUT);
   await assert.rejects(client.describe('nope'), /^Error: no agent nope$/u);
   // A verb asks the adaptor it names.
-  assert.deepEqual(await client.agents({adaptor: 'other'}), [WAIT]);
+  assert.deepEqual(await client.agents({adaptor: 'other'}), {
+    agents: [WAIT],
+    missing: [],
+  });
   assert.deepEqual(await client.describe('wait', {adaptor: 'other'}), WAIT);
   await assert.rejects(
     client.agents({adaptor: 'third'}),
@@ -247,10 +255,14 @@ test('a client is made of its adaptors, its verbs going through the first unless
     () => createClient({adaptors, adaptor: 'third'}),
     /^Error: no adaptor "third"; there are first, second$/u,
   );
-  assert.deepEqual(await createClient({adaptors}).agents(), [SHOUT]);
-  assert.deepEqual(await createClient({adaptors, adaptor: 'second'}).agents(), [
-    FAIL,
-  ]);
+  assert.deepEqual(await createClient({adaptors}).agents(), {
+    agents: [SHOUT],
+    missing: [],
+  });
+  assert.deepEqual(await createClient({adaptors, adaptor: 'second'}).agents(), {
+    agents: [FAIL],
+    missing: [],
+  });
 });
 
 test("a run goes from the caller's paths, through the adaptor, to the backend, and its outputs back to the paths", async () => {
@@ -443,7 +455,7 @@ test('check resolves a call that fits the agent, its paths against cwd, and star
     },
     args: {tone: 'dry, as ${rules} says,'},
   });
-  assert.deepEqual(await adaptor.runs(), []);
+  assert.deepEqual(await adaptor.runs(), {runs: [], missing: []});
 });
 
 test("the call and the caller's paths are checked before the run goes anywhere", async () => {
@@ -654,7 +666,7 @@ test("a run's id names its adaptor; the runs the backend knows are listed by suc
     },
     {id: waiting.id, agent: 'wait', status: {state: 'running'}},
   ];
-  assert.deepEqual(await client.runs(), listed);
+  assert.deepEqual(await client.runs(), {runs: listed, missing: []});
   for (const {id} of listed) {
     assert.match(id, /^loopback:./u);
   }
@@ -662,9 +674,9 @@ test("a run's id names its adaptor; the runs the backend knows are listed by suc
     state: 'running',
   });
   await client.hydrate(shouted.id).release();
-  assert.deepEqual(await client.runs(), listed.slice(1));
+  assert.deepEqual(await client.runs(), {runs: listed.slice(1), missing: []});
   await waiting.release();
-  assert.deepEqual(await client.runs(), []);
+  assert.deepEqual(await client.runs(), {runs: [], missing: []});
 });
 
 test('a run is made from an id that names an adaptor of the client', () => {
@@ -703,7 +715,7 @@ test("a run's trace holds the backend's events and the agent's, in order, and ru
       ],
     },
   ]);
-  assert.deepEqual(await client.runs(), []);
+  assert.deepEqual(await client.runs(), {runs: [], missing: []});
 });
 
 test('a run whose trace cannot be taken is released, and the run throws why', async () => {
@@ -717,7 +729,7 @@ test('a run whose trace cannot be taken is released, and the run throws why', as
     }),
     /^Error: disk full$/u,
   );
-  assert.deepEqual(await adaptor.runs(), []);
+  assert.deepEqual(await adaptor.runs(), {runs: [], missing: []});
 });
 
 test('releasing a running run stops its agent, and waits for it', async () => {
@@ -734,7 +746,7 @@ test('releasing a running run stops its agent, and waits for it', async () => {
   await run.release();
   assert.equal(stopped, true);
   assert.equal(signal.aborted, true);
-  assert.deepEqual(await client.runs(), []);
+  assert.deepEqual(await client.runs(), {runs: [], missing: []});
   await assert.rejects(run.status(), /^Error: no run /u);
 });
 
@@ -751,7 +763,7 @@ test('aborting a run releases it, stopping its agent, and the run throws the rea
   controller.abort(new Error('stop'));
   await assert.rejects(running, /^Error: stop$/u);
   assert.equal(signal.aborted, true);
-  assert.deepEqual(await adaptor.runs(), []);
+  assert.deepEqual(await adaptor.runs(), {runs: [], missing: []});
 });
 
 test('aborting finish stops the waiting, not the run', async () => {
@@ -783,7 +795,7 @@ test('a verb given an aborted signal throws its reason, and starts nothing', asy
     /^Error: stop$/u,
   );
   await assert.rejects(client.runs({signal}), /^Error: stop$/u);
-  assert.deepEqual(await adaptor.runs(), []);
+  assert.deepEqual(await adaptor.runs(), {runs: [], missing: []});
   assert.equal(existsSync(path.join(caller, 'out', 'loud.txt')), false);
 });
 
@@ -816,8 +828,8 @@ class FakeAdaptor implements Adaptor {
     return this.asked.length > this.running;
   }
 
-  async agents(): Promise<readonly Agent[]> {
-    return [SHOUT];
+  async agents(): Promise<AgentList> {
+    return {agents: [SHOUT], missing: []};
   }
 
   async describe(name: string): Promise<Agent> {
@@ -864,8 +876,8 @@ class FakeAdaptor implements Adaptor {
     this.released.push(id);
   }
 
-  async runs(): Promise<readonly ListedRun[]> {
-    return [];
+  async runs(): Promise<RunList> {
+    return {runs: [], missing: []};
   }
 }
 
@@ -980,6 +992,19 @@ test('a run whose waiting fails is released, and the run throws why, and why it 
   );
 });
 
+test('a run that ended gives its result when its backend cannot be reached to release it', async () => {
+  const adaptor = new FakeAdaptor();
+  adaptor.release = async () => {
+    throw new BackendUnreachable('no backend');
+  };
+  assert.deepEqual(
+    await createClient({adaptors: {fake: adaptor}}).run('shout', SHOUT_CALL, {
+      cwd: home('home-unreleased'),
+    }),
+    {result: 1, ok: true, text: 'result 1'},
+  );
+});
+
 test('a report from an adaptor that does not give back what its targets ask is a run that failed', async () => {
   const adaptor = new FakeAdaptor(() => ({
     ok: true,
@@ -1070,18 +1095,21 @@ test('a TAF is run by its directory: described and checked where the caller is, 
     (await client.check({taf}, CALL, {cwd: caller})).paths.site,
     path.join(caller, 'site'),
   );
-  assert.deepEqual(await client.agents(), []);
-  assert.deepEqual(await client.runs(), []);
+  assert.deepEqual(await client.agents(), {agents: [], missing: []});
+  assert.deepEqual(await client.runs(), {runs: [], missing: []});
 
   const run = await client.start({taf}, CALL, {cwd: caller});
   assert.match(run.id, /^dummy:/u);
-  assert.deepEqual(await client.runs(), [
-    {
-      id: run.id,
-      agent: 'taf-anonymous',
-      status: {state: 'ended', result: 1, ok: true},
-    },
-  ]);
+  assert.deepEqual(await client.runs(), {
+    runs: [
+      {
+        id: run.id,
+        agent: 'taf-anonymous',
+        status: {state: 'ended', result: 1, ok: true},
+      },
+    ],
+    missing: [],
+  });
   assert.deepEqual(await run.finish(), {
     result: 1,
     ok: true,
@@ -1123,7 +1151,7 @@ test('a TAF is run by its directory: described and checked where the caller is, 
   );
   assert.deepEqual((await run.trace()).format, DUMMY_TRACE);
   await run.release();
-  assert.deepEqual(await client.runs(), []);
+  assert.deepEqual(await client.runs(), {runs: [], missing: []});
 });
 
 test('a TAF registered with a backend is its agent, by its name, until it is unregistered', async () => {
@@ -1137,7 +1165,10 @@ test('a TAF registered with a backend is its agent, by its name, until it is unr
   const renamed: Agent = {...EDIT, name: 'editor'};
   assert.deepEqual(await client.register(taf), named);
   assert.deepEqual(await client.register(taf, {name: 'editor'}), renamed);
-  assert.deepEqual(await client.agents(), [named, renamed]);
+  assert.deepEqual(await client.agents(), {
+    agents: [named, renamed],
+    missing: [],
+  });
   assert.deepEqual(await client.describe('editor'), renamed);
 
   // The backend keeps its own copy: what changes in the directory since does
@@ -1159,7 +1190,7 @@ test('a TAF registered with a backend is its agent, by its name, until it is unr
   assert.equal(seen[1]?.notes, 'Be thorough.\n');
 
   await client.unregister('edit-site');
-  assert.deepEqual(await client.agents(), [renamed]);
+  assert.deepEqual(await client.agents(), {agents: [renamed], missing: []});
   await assert.rejects(
     client.describe('edit-site'),
     /^Error: no agent edit-site$/u,

@@ -92,14 +92,16 @@ so that they can do it as well as they know how.
 
 ```ts
 interface Adaptor {
-  agents(signal?: AbortSignal): Promise<readonly Agent[]>;
+  agents(signal?: AbortSignal): Promise<{ agents: readonly Agent[]; missing: readonly string[] }>;
   describe(name: string, signal?: AbortSignal): Promise<Agent>;
   // … and a run's life, below
 }
 ```
 
 - **Agents.** The adaptor gives every agent its backend runs, described, in the order of their
-  names.
+  names, and what the list is **missing**: a sentence for each thing it is without, saying what and
+  why, for a person, such as a backend behind a router that is not there now (see [The
+  router](router.md#agents)). A list that is whole is missing nothing.
 - **Describe.** The adaptor gives the agent of a name, described, or refuses a name its backend runs
   no agent of.
 
@@ -115,7 +117,7 @@ interface Adaptor {
   result(id: string, targets: Targets, signal?: AbortSignal): Promise<{ result: number; report: Report }>;
   trace(id: string, signal?: AbortSignal): Promise<Trace>;
   release(id: string): Promise<void>;
-  runs(signal?: AbortSignal): Promise<readonly ListedRun[]>;
+  runs(signal?: AbortSignal): Promise<{ runs: readonly ListedRun[]; missing: readonly string[] }>;
 }
 ```
 
@@ -135,7 +137,13 @@ interface Adaptor {
   ended or not (see [Traces](#traces)).
 - **Release.** The backend drops the run, stopping it if it has not ended; then nothing else
   knows it. There is no other way to stop a run.
-- **Runs.** The adaptor gives every run its backend knows, until it is released, each listed.
+- **Runs.** The adaptor gives every run its backend knows, until it is released, each listed, and
+  what the list is missing, as for agents. A run absent from a list that is missing something may
+  still be there.
+
+A verb whose backend cannot be reached, as while it restarts, throws `BackendUnreachable`, of
+`@sleepymug/tau/adaptor`: it says nothing of the run, and may be asked again, but for submit, which
+the backend may have taken. Any other failure is an answer.
 
 These are the whole contract of a run, of an adaptor and of the backend behind it: none of them
 waits for the run. **Finish** is not among them: it is a client's verb, if it has one, which asks
@@ -148,9 +156,16 @@ given the targets (see [Later results](calls.md#later-results)). Runs nest: an a
 agent is the caller of that run, if its backend gives it a client; the backend can make it as a
 client does.
 
-Which agents and runs a caller reaches, and so which a backend lists, is the backend's, as it
-learns who calls from what carries the call, never from the call itself (see
-[The rpc adaptor](rpc.md#the-service)).
+A run is its **submitter's**, the caller that submitted it: the submitter reaches it, to ask its
+status, its result and its trace, and to release it, and so does each caller the submitter **acts
+for**, and no other caller. Whom a caller acts for is the adaptor's to say, as its platform has
+it, such as a person, for the programs it runs, or a box, for the boxes made for it; acting for is
+transitive, so a run is reached by whomever its submitter acts for, directly or through another. A
+run's agent, and what it starts, acts for its submitter: a run it submits is reached by the
+submitter as well, and the run reaches no run its submitter does not. So a backend lists a caller
+only the runs it reaches, and treats any other as one it does not know. Which agents a caller
+reaches is the backend's. A backend learns who calls, and whom it acts for, from what carries the
+call, never from the call itself (see [The rpc adaptor](rpc.md#the-service)).
 
 ## Traces
 

@@ -29,7 +29,7 @@ export const FLEET_TAU_SERVICE = 'tau';
 export const FLEET_TAF_SERVICE = 'taf';
 
 /**
- * What fleet's gateway gives a box made with its service
+ * What fleet's gateway gives a box holding the call of its service
  * {@link FLEET_TAU_SERVICE}, whose client tau's package is: the box's
  * environment, which makes the default client's adaptor `fleet`; what the
  * package's command does; and how a program uses the package, for the box's

@@ -112,6 +112,10 @@ message RunsListRequest {}
 
 message RunsListResponse {
   repeated Run runs = 1;
+  // What the list is without, and why, each for a person to read, such as the
+  // runs of a backend behind this one that is not there now; none for a list
+  // that is whole.
+  repeated string missing = 2;
 }
 
 // A run, as the backend lists it.

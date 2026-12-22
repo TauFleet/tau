@@ -10,11 +10,13 @@ export {
   type CheckOptions,
   type ClientOptions,
   createClient,
+  type FinishOptions,
   type RegisterOptions,
   type Result,
   type ResultOptions,
   type RunOptions,
   type TauClient,
   type TauRun,
+  type WaitOptions,
 } from './client.js';
 export {traceLines} from './trace.js';

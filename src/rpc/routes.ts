@@ -22,8 +22,11 @@ import {agentName, invalid, submitStart} from './requests.js';
  * `failed_precondition`; any other error is the backend's own, `internal`.
  */
 export interface Backend {
-  /** Every agent it runs, described. */
-  agents(signal: AbortSignal): Promise<readonly Agent[]>;
+  /** Every agent it runs, described, and what the list is missing, if any. */
+  agents(signal: AbortSignal): Promise<{
+    readonly agents: readonly Agent[];
+    readonly missing?: readonly string[];
+  }>;
   /** The agent `name`, described. */
   describe(name: string, signal: AbortSignal): Promise<Agent>;
   /**
@@ -51,8 +54,14 @@ export interface Backend {
   trace(id: string, signal: AbortSignal): Promise<Trace>;
   /** Drop the run `id`, stopping it if it has not ended. */
   release(id: string): Promise<void>;
-  /** Every run it knows, until it is released. */
-  runs(signal: AbortSignal): Promise<readonly ListedRun[]>;
+  /**
+   * Every run it knows, until it is released, and what the list is missing, if
+   * any.
+   */
+  runs(signal: AbortSignal): Promise<{
+    readonly runs: readonly ListedRun[];
+    readonly missing?: readonly string[];
+  }>;
 }
 
 /**
@@ -79,8 +88,10 @@ export function routes(
   return router => {
     router.service(Agents, {
       async list(_, context) {
-        const agents = await (await backendOf(context)).agents(context.signal);
-        return {agents: agents.map(agentMessage)};
+        const {agents, missing = []} = await (
+          await backendOf(context)
+        ).agents(context.signal);
+        return {agents: agents.map(agentMessage), missing: [...missing]};
       },
       async describe({name}, context) {
         const agent = await (
@@ -131,13 +142,16 @@ export function routes(
         return {};
       },
       async list(_, context) {
-        const runs = await (await backendOf(context)).runs(context.signal);
+        const {runs, missing = []} = await (
+          await backendOf(context)
+        ).runs(context.signal);
         return {
           runs: runs.map(({id, agent, status}) => ({
             id,
             agent,
             state: stateOf(status),
           })),
+          missing: [...missing],
         };
       },
     });

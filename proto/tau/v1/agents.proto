@@ -19,6 +19,10 @@ message AgentsListRequest {}
 message AgentsListResponse {
   // In the order of their names.
   repeated Agent agents = 1;
+  // What the list is without, and why, each for a person to read, such as the
+  // agents of a backend behind this one that is not there now; none for a list
+  // that is whole.
+  repeated string missing = 2;
 }
 
 message DescribeRequest {

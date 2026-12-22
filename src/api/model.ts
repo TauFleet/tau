@@ -190,6 +190,26 @@ export interface ListedRun {
 }
 
 /**
+ * The agents a backend runs, described, in the order of their names, and what
+ * the list is `missing`: what it is without, and why, each for a person to
+ * read, as the agents of a backend behind a router that is not there now; none
+ * for a list that is whole (docs/spec/protocol.md#a-backends-agents).
+ */
+export interface AgentList {
+  readonly agents: readonly Agent[];
+  readonly missing: readonly string[];
+}
+
+/**
+ * The runs a backend knows, until each is released, and what the list is
+ * `missing`, as {@link AgentList} has it.
+ */
+export interface RunList {
+  readonly runs: readonly ListedRun[];
+  readonly missing: readonly string[];
+}
+
+/**
  * A run, as the client hands it to its adaptor, checked against the agent and
  * the caller's paths.
  */

@@ -27,6 +27,7 @@ export {rootedLinkProblems} from './links.js';
 export {
   AGENT_NAME,
   type Agent,
+  type AgentList,
   type Call,
   type CallFile,
   type CallPaths,
@@ -46,6 +47,7 @@ export {
   type Output,
   type Report,
   type ResolvedCall,
+  type RunList,
   type Status,
   type Targets,
   type Trace,

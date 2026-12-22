@@ -132,17 +132,20 @@ for (const [name, transport] of [
       ],
     });
     // A run of a TAF the call brought is a run as any other of the backend's.
-    assert.deepEqual(await client.runs(), [
-      {
-        id: run.id,
-        agent: 'greet',
-        status: {state: 'ended', result: 1, ok: true},
-      },
-    ]);
-    assert.deepEqual(await client.agents(), []);
+    assert.deepEqual(await client.runs(), {
+      runs: [
+        {
+          id: run.id,
+          agent: 'greet',
+          status: {state: 'ended', result: 1, ok: true},
+        },
+      ],
+      missing: [],
+    });
+    assert.deepEqual(await client.agents(), {agents: [], missing: []});
     await run.release();
     assert.deepEqual(backend.released, [id]);
-    assert.deepEqual(await client.runs(), []);
+    assert.deepEqual(await client.runs(), {runs: [], missing: []});
   });
 }
 
@@ -152,7 +155,10 @@ test('a TAF registered with the backend is its agent of a name, listed, describe
   const client = clientOf(await listening(backend, '/services/taf'), caller);
   assert.deepEqual(await client.register(TAF), greet('greet'));
   assert.deepEqual(await client.register(TAF, {name: 'hello'}), greet('hello'));
-  assert.deepEqual(await client.agents(), [greet('greet'), greet('hello')]);
+  assert.deepEqual(await client.agents(), {
+    agents: [greet('greet'), greet('hello')],
+    missing: [],
+  });
   assert.deepEqual(await client.describe('hello'), greet('hello'));
   assert.deepEqual(await client.run('hello', CALL, {cwd: caller}), {
     result: 1,
@@ -184,7 +190,10 @@ test('a TAF registered with the backend is its agent of a name, listed, describe
   );
 
   await client.unregister('hello');
-  assert.deepEqual(await client.agents(), [greet('greet')]);
+  assert.deepEqual(await client.agents(), {
+    agents: [greet('greet')],
+    missing: [],
+  });
   await assert.rejects(
     client.describe('hello'),
     refused('no agent hello', Code.NotFound),
@@ -307,7 +316,9 @@ test('the backend serving a TAF is the one its context gives, as by who calls', 
   await client.run({taf: TAF}, CALL, {cwd: caller});
   await client.register(TAF);
   assert.deepEqual(backends.get('ana')?.submitted, []);
-  assert.deepEqual(await backends.get('ana')?.agents(), []);
+  assert.deepEqual(await backends.get('ana')?.agents(), {agents: []});
   assert.equal(backends.get('bo')?.submitted.length, 1);
-  assert.deepEqual(await backends.get('bo')?.agents(), [greet('greet')]);
+  assert.deepEqual(await backends.get('bo')?.agents(), {
+    agents: [greet('greet')],
+  });
 });

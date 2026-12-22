@@ -170,9 +170,12 @@ export function createLoopbackAdaptor(options: LoopbackOptions): Adaptor {
   return {
     async agents(signal) {
       signal?.throwIfAborted();
-      return [...agents.values()]
-        .map(({agent}) => agent)
-        .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+      return {
+        agents: [...agents.values()]
+          .map(({agent}) => agent)
+          .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0)),
+        missing: [],
+      };
     },
     async describe(name, signal) {
       signal?.throwIfAborted();
@@ -246,11 +249,14 @@ export function createLoopbackAdaptor(options: LoopbackOptions): Adaptor {
     },
     async runs(signal) {
       signal?.throwIfAborted();
-      return [...runs].map(([id, {agent, status}]): ListedRun => ({
-        id,
-        agent,
-        status,
-      }));
+      return {
+        runs: [...runs].map(([id, {agent, status}]): ListedRun => ({
+          id,
+          agent,
+          status,
+        })),
+        missing: [],
+      };
     },
   };
 }

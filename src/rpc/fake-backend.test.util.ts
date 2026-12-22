@@ -87,10 +87,12 @@ export class FakeBackend implements Backend {
   }
 
   /** In the order of their names. */
-  async agents(): Promise<readonly Agent[]> {
-    return [...this.named.values()]
-      .map(({agent}) => agent)
-      .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+  async agents(): Promise<{agents: readonly Agent[]}> {
+    return {
+      agents: [...this.named.values()]
+        .map(({agent}) => agent)
+        .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0)),
+    };
   }
 
   async describe(name: string): Promise<Agent> {
@@ -156,12 +158,14 @@ export class FakeBackend implements Backend {
     await removeAll(kept.work);
   }
 
-  async runs(): Promise<readonly ListedRun[]> {
-    return [...this.kept].map(([id, kept]) => ({
-      id,
-      agent: kept.agent,
-      status: statusOf(kept),
-    }));
+  async runs(): Promise<{runs: readonly ListedRun[]}> {
+    return {
+      runs: [...this.kept].map(([id, kept]) => ({
+        id,
+        agent: kept.agent,
+        status: statusOf(kept),
+      })),
+    };
   }
 
   /** Where a run's files are placed. */

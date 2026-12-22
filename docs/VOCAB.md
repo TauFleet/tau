@@ -26,6 +26,9 @@ use these, and no others.
 | **runtime** | What runs an agent for a caller: a client, with its adaptor, and a backend, together. |
 | **caller** | Who calls an agent: a person, a program, or another agent. |
 | **run** | One run of an agent, for one call. |
+| **submitter** | The caller that submitted a run, whose run it is: it, and whomever it acts for, reach the run. |
+| **acts for** | What a caller does on another's behalf, as the adaptor says: whom it acts for reaches what it starts, such as a box, for the boxes made for it, or a person, for its programs; a run's agent acts for the run's submitter. |
+| **registrant** | The caller that first registered a TAF as an agent, whose agent it is: it, and whomever it acts for, register it again and unregister it. |
 | **call** | What a caller gives a run: a path for each file, extra files, and the args. |
 | **extra file** | A file a call gives the agent that its description does not declare, with its mode, and its kind if any, which the args name. |
 | **path** | Where the caller has a file, relative to its working directory or absolute. |
@@ -55,7 +58,8 @@ use these, and no others.
 | **transport** | What carries the rpc adaptor's calls to the backend, and their answers back: Connect's over a socket, a backend's routes in its process, or another, such as a gateway's. |
 | **backend** | What runs agents, wherever it is, and serves tau's API for them: its own, or, as a router, those of the backends behind it. |
 | **router** | A backend in front of others, its upstreams, by name: their agents as one catalog, by name, and each run carried to its upstream, its id `<upstream>/<id>`. |
-| **upstream** | A backend a router is in front of, by its name, which prefixes the ids of its runs. |
+| **upstream** | A backend a router is in front of, by its name, which prefixes the ids of its runs; **away** while the caller reaches it but it is not there, as while it restarts. |
+| **missing** | What a list of agents or runs is without, and why, a sentence each, such as an upstream that is away. |
 | **runner** | A backend that runs TAFs, with `@sleepymug/tau/taf/runner`: it **admits** a call of a TAF, checks its files once **placed**, **renders** what the agent is given, and **collects** the run's report. |
 | **registry** | The TAFs a backend keeps, each as its agent of a name: **register**, keep one; **unregister**, drop one. |
 | **job** | A run as the client hands it to its adaptor: its agent's name, its envelope, and the paths of its inputs. |
@@ -67,7 +71,7 @@ use these, and no others.
 | **agents**, **describe** | A backend's agents, the whole contract of them: every agent it runs, described; the agent of a name, described. |
 | **submit**, **status**, **result**, **trace**, **release**, **runs** | A run's life, the whole contract of a run, of an adaptor and its backend, none of which waits: hand it over; where it is; have its latest result put at the targets, as often as asked, refused till it has one; what its agent did so far; drop it, stopping it if it has not ended; every run the backend knows. |
 | **admit**, **place**, **collect** | What every backend does alike, with `@sleepymug/tau/backend`: check a call against its agent's description; check its files once placed, and expand its args; and give back the run's report, and where each output is. |
-| **finish** | The client's verb, a run's in the SDK, and the `tau` command's: its status, asked again, a longer pause each time, until it has ended, then its result; no adaptor or backend sees it. |
+| **finish** | The client's verb, a run's in the SDK, and the `tau` command's: its status, asked again, a longer pause each time, until it has ended, a backend that cannot be reached asked again too, then its result; no adaptor or backend sees it. |
 | **hydrate** | The client's verb: a run made again from its id alone, in any process, holding no targets. |
 | **pair** | How the `tau` command takes a call's declared files and top-level args: `name=value`, a path or a string, and `name:=json`, any JSON; the rest of a call it takes as JSON. |
 | **exec** | The `tau` command's verb: run a program, such as a script written for the task at hand, with `node`, its imports of `@sleepymug/tau` finding the command's own. |

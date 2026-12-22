@@ -4,3 +4,4 @@
  * implements.
  */
 export type {Adaptor} from './adaptor.js';
+export {BackendUnreachable} from './unreachable.js';
