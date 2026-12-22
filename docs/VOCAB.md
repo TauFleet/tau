@@ -70,7 +70,7 @@ use these, and no others.
 | **agents**, **describe** | A backend's agents, the whole contract of them: every agent it runs, described; the agent of a name, described. |
 | **submit**, **status**, **result**, **trace**, **release**, **runs** | A run's life, the whole contract of a run, of an adaptor and its backend, none of which waits: hand it over; where it is; have its latest result put at the targets, as often as asked, refused till it has one; what its agent did so far; drop it, stopping it if it has not ended; every run the backend knows. |
 | **admit**, **place**, **collect** | What every backend does alike, with `@sleepymug/tau/backend`: check a call against its agent's description; check its files once placed, and expand its args; and give back the run's report, and where each output is. |
-| **finish** | The client's verb, a run's in the SDK, and the `tau` command's: its status, asked again, a longer pause each time, until it has ended, then its result; no adaptor or backend sees it. |
+| **finish** | The client's verb, a run's in the SDK, and the `tau` command's: its status, asked again, a longer pause each time, until it has ended, a backend that cannot be reached asked again too, then its result; no adaptor or backend sees it. |
 | **hydrate** | The client's verb: a run made again from its id alone, in any process, holding no targets. |
 | **pair** | How the `tau` command takes a call's declared files and top-level args: `name=value`, a path or a string, and `name:=json`, any JSON; the rest of a call it takes as JSON. |
 | **exec** | The `tau` command's verb: run a program, such as a script written for the task at hand, with `node`, its imports of `@sleepymug/tau` finding the command's own. |

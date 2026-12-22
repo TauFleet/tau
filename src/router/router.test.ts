@@ -132,7 +132,15 @@ test("a router's agents are its upstreams', and each run goes to the upstream of
   assert.deepEqual(beta.released, []);
   // What the upstream says of a run it does not know is the call's.
   await assert.rejects(run.status(), failed(`no run ${there}`, Code.NotFound));
-  for (const id of ['gamma/session-1', 'session-1', '/session-1']) {
+  // An upstream that is not there may be again, and it knows its runs.
+  await assert.rejects(
+    adaptor.status('gamma/session-1'),
+    failed(
+      'the upstream gamma, whose run gamma/session-1 is, is not there now',
+      Code.Unavailable,
+    ),
+  );
+  for (const id of ['session-1', '/session-1']) {
     await assert.rejects(
       adaptor.status(id),
       failed(`no run ${id}`, Code.NotFound),

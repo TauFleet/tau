@@ -25,4 +25,4 @@ export {
   type Status,
   type Trace,
 } from './api/index.js';
-export type {Adaptor} from './adaptor/index.js';
+export {type Adaptor, BackendUnreachable} from './adaptor/index.js';

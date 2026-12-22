@@ -17,7 +17,7 @@ import path from 'node:path';
 import {after, test} from 'node:test';
 import {fileURLToPath} from 'node:url';
 import type {Agent} from '../api/index.js';
-import type {Adaptor} from '../adaptor/index.js';
+import {type Adaptor, BackendUnreachable} from '../adaptor/index.js';
 import {
   createLoopbackAdaptor,
   LOOPBACK_TRACE,
@@ -909,6 +909,29 @@ test('an interrupted command exits with 130, tau run releasing its run, and tau 
     stderr: '',
   });
   assert.equal((await tau(['release', held], {adaptor})).code, 0);
+});
+
+test('tau run and tau finish wait for a backend that cannot be reached, saying so once', async () => {
+  const lost = (): Adaptor => {
+    const adaptor = loopback();
+    let failures = 2;
+    return {
+      ...adaptor,
+      status: async (id, signal) => {
+        if (failures-- > 0) throw new BackendUnreachable('no backend');
+        return adaptor.status(id, signal);
+      },
+    };
+  };
+  const waited = {
+    code: 1,
+    stdout: '{"result":1,"ok":false,"text":"Tried.","failure":"no luck"}\n',
+    stderr: 'tau: no backend; waiting until the backend can be reached\n',
+  };
+  assert.deepEqual(await tau(['run', 'fail'], {adaptor: lost()}), waited);
+  const adaptor = lost();
+  const id = (await tau(['start', 'fail'], {adaptor})).stdout.trim();
+  assert.deepEqual(await tau(['finish', id], {adaptor}), waited);
 });
 
 test('a command whose reader is gone ends at once, saying nothing, 141, as SIGPIPE ends a program', t => {

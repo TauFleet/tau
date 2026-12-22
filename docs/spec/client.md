@@ -73,10 +73,12 @@ The client's verbs each go through `adaptor`, an adaptor's name, by default the 
 - `hydrate(id)` makes the run of `id` again, from its id alone: a run started by this client or
   another, in this process or another, which holds no targets. It throws for an id that names no
   adaptor of the client's, at once: whether its backend knows the run, its verbs find out.
-- `run(agent, call, { cwd, adaptor, signal, trace })` starts a run, finishes it, gives its trace to
-  `trace`, if given, then releases it, and gives its result. Once it started, whatever stops it,
-  aborting `signal`, the finishing failing, or `trace` throwing, releases it, and `run` throws why.
-  Its call gives every path, as `check` asks.
+- `run(agent, call, { cwd, adaptor, signal, trace, unreachable })` starts a run, finishes it,
+  gives its trace to `trace`, if given, then releases it, and gives its result. Once it started,
+  whatever stops it, aborting `signal`, the finishing failing, or `trace` throwing, releases it, and `run` throws why.
+  A backend that cannot be reached stops none of it: it is asked again, for the trace too, as
+  `finish` does; but once the result and the trace are had, a run whose backend cannot be reached to
+  release it is left to the backend. Its call gives every path, as `check` asks.
 - `runs({ adaptor, signal })` gives every run the backend knows, until it is released: its `id`, as
   `hydrate` takes it, its `agent`'s name, and its `status`.
 - `register(dir, { name, adaptor, signal })` reads the TAF at `dir`, and has the backend keep it as
@@ -100,9 +102,12 @@ A run, as `start` and `hydrate` give it:
   that failed.
 - `trace({ signal })` gives the run's trace, what its agent did so far, `{ format, events }`, as its
   backend records it.
-- `finish({ targets, cwd, signal })` asks the run's status until it has ended, pausing between, at
-  first for a tenth of a second, each pause twice the last, up to two seconds; then gives its
-  result, as `result` does: the client's own verb, which the adaptor never sees.
+- `finish({ targets, cwd, signal, unreachable })` asks the run's status until it has ended, pausing
+  between, at first for a tenth of a second, each pause twice the last, up to two seconds; then gives its
+  result, as `result` does: the client's own verb, which the adaptor never sees. A backend that
+  cannot be reached (see [Protocol](protocol.md#a-runs-life)) says nothing of the run, so `finish`
+  asks again, pausing the same, until it answers, as once it restarted; `unreachable`, if given, is
+  told why, once each time the backend is lost. Any other failure `finish` throws.
 - `release()` drops the run on its backend, stopping it if it has not ended; then the run's every
   verb throws, as its backend knows it no more.
 
@@ -321,6 +326,9 @@ It exits with:
 | 3 | it could not do what it was asked: the backend runs no such agent, the TAF breaks the spec, the call does not fit the agent, the backend refuses or cannot be reached, or does not know the run, or the targets do not fit |
 | 130 | it was interrupted |
 | 141 | the reader of its output was gone, as `tau … \| head` leaves it once it read its lines: it ended at once, saying nothing, as a program that SIGPIPE ends |
+
+`run`, once its run started, and `finish` wait for a backend that cannot be reached, saying so on
+stderr, once each time it is lost, until it answers or they are interrupted.
 
 `exec` exits as its program does, or, for a program a signal ended, with 128 and the signal's
 number.

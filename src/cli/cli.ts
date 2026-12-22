@@ -78,7 +78,8 @@ const USAGE = [
   "and runs of fleet's tau service, and TAFs at its taf service, as fleet finds them; or rpc, a",
   'backend that serves tau.v1 and taf.v1 on a Unix socket, at $TAU_RPC_SOCKET, its calls below',
   "$TAU_RPC_PATH, or at the config's. A run's id names its adaptor. An interrupt releases the run of",
-  'run, and stops the waiting of finish; a second ends the command at once.',
+  'run, and stops the waiting of finish; a second ends the command at once. Both wait for a backend that',
+  'cannot be reached, saying so on stderr, until it answers.',
   '',
   'The config is YAML, at $TAU_CONFIG, or tau/config.yaml in $XDG_CONFIG_HOME, or in ~/.config:',
   '  adaptor: fleet',
@@ -324,6 +325,11 @@ async function execute(
           await mkdir(path.dirname(file), {recursive: true});
           await writeFile(file, traceLines(trace));
         };
+  const unreachable = (error: Error): void => {
+    context.stderr(
+      `tau: ${messageOf(error)}; waiting until the backend can be reached\n`,
+    );
+  };
   const described = (): Promise<Agent> => client.describe(agent, signal);
   switch (verb) {
     case 'agents':
@@ -355,6 +361,7 @@ async function execute(
           cwd: context.cwd,
           ...signal,
           ...(writeTrace === undefined ? {} : {trace: writeTrace}),
+          unreachable,
         }),
       );
     }
@@ -390,6 +397,7 @@ async function execute(
         ...targetsOf(command),
         cwd: context.cwd,
         ...signal,
+        unreachable,
       });
       try {
         if (writeTrace !== undefined) await writeTrace(await run.trace(signal));

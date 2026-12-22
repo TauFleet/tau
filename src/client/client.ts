@@ -16,7 +16,7 @@ import {
   type Targets,
   type Trace,
 } from '../api/index.js';
-import type {Adaptor} from '../adaptor/index.js';
+import {type Adaptor, BackendUnreachable} from '../adaptor/index.js';
 import type {TafAdaptor} from '../taf/adaptor/adaptor.js';
 import {
   checkTafCall,
@@ -85,8 +85,20 @@ export interface ResultOptions extends AbortOptions {
   readonly cwd?: string;
 }
 
+/** What is told while a verb waits for a backend that cannot be reached. */
+export interface WaitOptions {
+  /**
+   * Told why the backend cannot be reached, once each time it is lost, while
+   * the verb asks it again until it answers.
+   */
+  readonly unreachable?: (error: BackendUnreachable) => void;
+}
+
+/** How a run is waited for, and where its result is put. */
+export interface FinishOptions extends ResultOptions, WaitOptions {}
+
 /** How a run is started, finished and released, at once. */
-export interface RunOptions extends CheckOptions {
+export interface RunOptions extends CheckOptions, WaitOptions {
   /**
    * Given the run's trace once it finished, before it is released; what it
    * throws, the run throws, released.
@@ -144,9 +156,10 @@ export interface TauRun {
   /**
    * Wait for it to have a result, asking its status until it has ended, then
    * give its result, as {@link TauRun.result} does: the client's own verb, made
-   * of the two. Aborting stops the waiting, not the run.
+   * of the two, asking again while its backend cannot be reached. Aborting
+   * stops the waiting, not the run.
    */
-  finish(options?: ResultOptions): Promise<Result>;
+  finish(options?: FinishOptions): Promise<Result>;
   /** Drop it on its backend, stopping it if it has not ended. */
   release(): Promise<void>;
 }
@@ -190,7 +203,8 @@ export interface TauClient {
   /**
    * Start a run, finish it, give its trace to `options.trace`, if asked, then
    * release it, and give its result. Once it started, whatever stops it,
-   * aborting included, releases it.
+   * aborting included, releases it; a backend that cannot be reached does not
+   * stop it, but is asked again.
    */
   run(agent: AgentRef, call: Call, options?: RunOptions): Promise<Result>;
   /**
@@ -254,6 +268,37 @@ function targetsOf(
  */
 const FIRST_PAUSE = 100;
 const MOST_PAUSE = 2000;
+
+/** What pauses, longer each time, until `signal` aborts, which throws. */
+function pauses(signal: AbortSignal | undefined): () => Promise<void> {
+  let pause = FIRST_PAUSE;
+  return async () => {
+    const ms = pause;
+    pause = Math.min(pause * 2, MOST_PAUSE);
+    await sleep(ms, signal);
+  };
+}
+
+/**
+ * What `verb` gives, asked again, after `pause`, while its backend cannot be
+ * reached, which `unreachable` is told once.
+ */
+async function answered<T>(
+  verb: () => Promise<T>,
+  {signal, unreachable}: AbortOptions & WaitOptions,
+  pause: () => Promise<void>,
+): Promise<T> {
+  for (let told = false; ; told = true) {
+    try {
+      return await verb();
+    } catch (error) {
+      if (!(error instanceof BackendUnreachable)) throw error;
+      signal?.throwIfAborted();
+      if (!told) unreachable?.(error);
+    }
+    await pause();
+  }
+}
 
 /** What `agent` is, once it is read: its description, and the TAF, if any. */
 interface Described {
@@ -329,14 +374,12 @@ export function createClient(options: ClientOptions): TauClient {
         return adaptor.trace(their, signal);
       },
       async finish(options = {}) {
-        for (
-          let pause = FIRST_PAUSE;
-          (await run.status(options)).state !== 'ended';
-          pause = Math.min(pause * 2, MOST_PAUSE)
-        ) {
-          await sleep(pause, options.signal);
+        const pause = pauses(options.signal);
+        const status = () => run.status(options);
+        while ((await answered(status, options, pause)).state !== 'ended') {
+          await pause();
         }
-        return run.result(options);
+        return answered(() => run.result(options), options, pause);
       },
       release: () => adaptor.release(their),
     };
@@ -444,7 +487,15 @@ export function createClient(options: ClientOptions): TauClient {
       let result: Result;
       try {
         result = await run.finish(options);
-        if (trace !== undefined) await trace(await run.trace(options));
+        if (trace !== undefined) {
+          await trace(
+            await answered(
+              () => run.trace(options),
+              options,
+              pauses(options.signal),
+            ),
+          );
+        }
       } catch (error) {
         try {
           await run.release();
@@ -456,7 +507,12 @@ export function createClient(options: ClientOptions): TauClient {
         }
         throw error;
       }
-      await run.release();
+      try {
+        await run.release();
+      } catch (error) {
+        // Its result is had: the run is left to its backend.
+        if (!(error instanceof BackendUnreachable)) throw error;
+      }
       return result;
     },
     async runs({adaptor = fallback, signal} = {}) {

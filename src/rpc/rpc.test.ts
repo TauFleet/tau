@@ -10,7 +10,7 @@ import {
   type Transport,
 } from '@connectrpc/connect';
 import type {Agent, ListedRun, Status, Trace} from '../api/model.js';
-import type {Adaptor} from '../adaptor/adaptor.js';
+import {type Adaptor, BackendUnreachable} from '../adaptor/index.js';
 import {createClient} from '../client/index.js';
 import {type Kind, Mode} from '../gen/tau/v1/agents_pb.js';
 import {packResult} from '../wire-tar/archive.js';
@@ -30,7 +30,12 @@ import {
   Runs,
   rpcTransport,
 } from './index.js';
-import {refused, serveRoutes, testDir} from './serve.test.util.js';
+import {
+  refused,
+  serveRoutes,
+  serveUntilCut,
+  testDir,
+} from './serve.test.util.js';
 
 const tmp = testDir('tau-rpc-');
 
@@ -658,4 +663,82 @@ test('the backend serving a call is the one its context gives, as by who calls',
   await clientOf(transport).run('greet', CALL, {cwd: caller});
   assert.equal(backends.get('ana')?.submitted.length, 0);
   assert.equal(backends.get('bo')?.submitted.length, 1);
+});
+
+test('a run whose backend goes away and comes back, cutting a call of each verb, gives its result and its trace, and is released once', async () => {
+  const caller = home('home-lost');
+  const backend = writer();
+  let open = (): void => {};
+  backend.gate = new Promise(resolve => (open = resolve));
+  const socket = path.join(tmp, 'lost.sock');
+  /** The verbs whose next call the server is lost during. */
+  const cutting = new Set(['status', 'result', 'trace']);
+  let lose = (): Promise<void> => Promise.resolve();
+  let back = Promise.resolve();
+  const serve = async (): Promise<void> => {
+    lose = await serveUntilCut(
+      socket,
+      routes(() => losing),
+    );
+  };
+  /** Lose the server during `verb`'s first call, to be back in a while. */
+  const during = async (verb: string): Promise<void> => {
+    if (!cutting.delete(verb)) return;
+    back = lose()
+      .then(() => new Promise(resolve => setTimeout(resolve, 250)))
+      .then(serve);
+    if (verb === 'status') open();
+    await back;
+  };
+  const losing: Backend = {
+    agents: () => backend.agents(),
+    describe: name => backend.describe(name),
+    submit: (call, start) => backend.submit(call, start),
+    status: async id => {
+      await during('status');
+      return backend.status(id);
+    },
+    result: async id => {
+      const {result, archive} = await backend.result(id);
+      return {
+        result,
+        archive: (async function* () {
+          for await (const chunk of archive) {
+            yield chunk;
+            await during('result');
+          }
+        })(),
+      };
+    },
+    trace: async id => {
+      await during('trace');
+      return backend.trace(id);
+    },
+    release: id => backend.release(id),
+    runs: () => backend.runs(),
+  };
+  await serve();
+  const told: Error[] = [];
+  const traces: Trace[] = [];
+  const result = await clientOf(rpcTransport({socket})).run('greet', CALL, {
+    cwd: caller,
+    trace: trace => void traces.push(trace),
+    unreachable: error => told.push(error),
+  });
+  assert.deepEqual(result, {result: 1, ok: true, text: 'Wrote 1.'});
+  assert.equal(
+    readFileSync(path.join(caller, 'card.txt'), 'utf8'),
+    'Hello, Ana, warmly. (1)\n',
+  );
+  assert.deepEqual(
+    traces.map(({format}) => format),
+    [FAKE_TRACE],
+  );
+  assert.deepEqual([...cutting], []);
+  // Once for each time it was lost.
+  assert.equal(told.length, 3);
+  assert.ok(told.every(error => error instanceof BackendUnreachable));
+  assert.equal(backend.released.length, 1);
+  await back;
+  await lose();
 });

@@ -16,6 +16,7 @@ import {
   agentJson,
   Agents,
   type Backend,
+  isLost,
   Runs,
   statusJson,
 } from '../rpc/index.js';
@@ -79,9 +80,9 @@ export function router(
       (await reached(signal)).map(async upstream => {
         let message;
         try {
-          ({agent: message} = await upstream.agents.describe(
-            {name},
-            options(signal),
+          ({agent: message} = await answer(
+            upstream,
+            upstream.agents.describe({name}, options(signal)),
           ));
         } catch (error) {
           if (error instanceof ConnectError && error.code === Code.NotFound) {
@@ -130,12 +131,15 @@ export function router(
     signal: AbortSignal,
   ): Promise<{upstream: Reached; id: string}> => {
     const at = id.indexOf('/');
-    const upstream =
-      at > 0
-        ? (await reached(signal)).find(({name}) => name === id.slice(0, at))
-        : undefined;
+    if (at <= 0) throw new ConnectError(`no run ${id}`, Code.NotFound);
+    const name = id.slice(0, at);
+    const upstream = (await reached(signal)).find(one => one.name === name);
     if (upstream === undefined) {
-      throw new ConnectError(`no run ${id}`, Code.NotFound);
+      // It may be there again, as once it restarted, and knows its runs.
+      throw new ConnectError(
+        `the upstream ${name}, whose run ${id} is, is not there now`,
+        Code.Unavailable,
+      );
     }
     return {upstream, id: id.slice(at + 1)};
   };
@@ -144,7 +148,10 @@ export function router(
     async agents(signal) {
       const listed = await Promise.all(
         (await reached(signal)).map(async upstream => {
-          const {agents} = await upstream.agents.list({}, options(signal));
+          const {agents} = await answer(
+            upstream,
+            upstream.agents.list({}, options(signal)),
+          );
           const all = agents.map(message =>
             checked(upstream, () => readAgent(agentJson(message))),
           );
@@ -178,16 +185,19 @@ export function router(
           yield {request: {case: 'chunk' as const, value: chunk}};
         }
       }
-      const {id} = await upstream.runs.submit(requests(), options(signal));
+      const {id} = await answer(
+        upstream,
+        upstream.runs.submit(requests(), options(signal)),
+      );
       if (id === '') throw broke(upstream, 'submit gave no id');
       return `${upstream.name}/${id}`;
     },
 
     async status(id, signal) {
       const run = await runOf(id, signal);
-      const {state} = await run.upstream.runs.status(
-        {id: run.id},
-        options(signal),
+      const {state} = await answer(
+        run.upstream,
+        run.upstream.runs.status({id: run.id}, options(signal)),
       );
       return checked(run.upstream, () => readStatus(statusJson(state)), {
         what: `the status of ${id}`,
@@ -199,7 +209,7 @@ export function router(
       const responses = upstream.runs
         .result({id: there}, options(signal))
         [Symbol.asyncIterator]();
-      const first = await responses.next();
+      const first = await answer(upstream, responses.next());
       const result = first.done === true ? undefined : first.value.response;
       if (result?.case !== 'result' || result.value < 1) {
         throw broke(
@@ -209,9 +219,9 @@ export function router(
       }
       async function* archive(): AsyncGenerator<Uint8Array> {
         for (
-          let next = await responses.next();
+          let next = await answer(upstream, responses.next());
           next.done !== true;
-          next = await responses.next()
+          next = await answer(upstream, responses.next())
         ) {
           if (next.value.response.case !== 'chunk') {
             throw broke(upstream, `the result of ${id} gave its number twice`);
@@ -224,9 +234,9 @@ export function router(
 
     async trace(id, signal) {
       const run = await runOf(id, signal);
-      const {format, events} = await run.upstream.runs.trace(
-        {id: run.id},
-        options(signal),
+      const {format, events} = await answer(
+        run.upstream,
+        run.upstream.runs.trace({id: run.id}, options(signal)),
       );
       return checked(
         run.upstream,
@@ -241,13 +251,16 @@ export function router(
 
     async release(id) {
       const run = await runOf(id, new AbortController().signal);
-      await run.upstream.runs.release({id: run.id});
+      await answer(run.upstream, run.upstream.runs.release({id: run.id}));
     },
 
     async runs(signal) {
       const listed = await Promise.all(
         (await reached(signal)).map(async upstream => {
-          const {runs} = await upstream.runs.list({}, options(signal));
+          const {runs} = await answer(
+            upstream,
+            upstream.runs.list({}, options(signal)),
+          );
           return runs.map((run): ListedRun => {
             if (run.id === '' || run.agent === '') {
               throw broke(
@@ -276,6 +289,25 @@ export function router(
 
 function options(signal: AbortSignal): CallOptions {
   return {signal};
+}
+
+/**
+ * What `upstream` answers `call`; a call it could not be reached for, or that
+ * was lost before it answered, fails `unavailable`, not as its answer.
+ */
+async function answer<T>(upstream: Reached, call: Promise<T>): Promise<T> {
+  try {
+    return await call;
+  } catch (error) {
+    if (!isLost(error)) throw error;
+    throw new ConnectError(
+      `the upstream ${upstream.name} could not be reached: ${ConnectError.from(error).rawMessage}`,
+      Code.Unavailable,
+      undefined,
+      undefined,
+      error,
+    );
+  }
 }
 
 /**

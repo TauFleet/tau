@@ -92,6 +92,28 @@ export async function serveRoutes(
 }
 
 /**
+ * `routes` served on the Unix socket `socket` until the function given back,
+ * which ends it as a server killed ends, its connections and the calls on them
+ * cut, its socket gone.
+ */
+export async function serveUntilCut(
+  socket: string,
+  routes: (router: ConnectRouter) => void,
+): Promise<() => Promise<void>> {
+  const server = createServer(connectNodeAdapter({routes}));
+  const sessions = new Set<ServerHttp2Session>();
+  server.on('session', session => sessions.add(session));
+  await new Promise<void>(resolve => server.listen(socket, resolve));
+  return () =>
+    new Promise<void>(resolve => {
+      server.close(() => resolve());
+      for (const session of sessions) {
+        session.destroy();
+      }
+    });
+}
+
+/**
  * Whether an error is the call's failure, `message`, or what matches it, as
  * the backend gave it, with its `code`.
  */

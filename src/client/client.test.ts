@@ -24,7 +24,7 @@ import type {
   Targets,
   Trace,
 } from '../api/index.js';
-import type {Adaptor} from '../adaptor/index.js';
+import {type Adaptor, BackendUnreachable} from '../adaptor/index.js';
 import {
   createLoopbackAdaptor,
   LOOPBACK_TRACE,
@@ -977,6 +977,19 @@ test('a run whose waiting fails is released, and the run throws why, and why it 
       );
       return true;
     },
+  );
+});
+
+test('a run that ended gives its result when its backend cannot be reached to release it', async () => {
+  const adaptor = new FakeAdaptor();
+  adaptor.release = async () => {
+    throw new BackendUnreachable('no backend');
+  };
+  assert.deepEqual(
+    await createClient({adaptors: {fake: adaptor}}).run('shout', SHOUT_CALL, {
+      cwd: home('home-unreleased'),
+    }),
+    {result: 1, ok: true, text: 'result 1'},
   );
 });
 

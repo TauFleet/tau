@@ -137,6 +137,10 @@ interface Adaptor {
   knows it. There is no other way to stop a run.
 - **Runs.** The adaptor gives every run its backend knows, until it is released, each listed.
 
+A verb whose backend cannot be reached, as while it restarts, throws `BackendUnreachable`, of
+`@sleepymug/tau/adaptor`: it says nothing of the run, and may be asked again, but for submit, which
+the backend may have taken. Any other failure is an answer.
+
 These are the whole contract of a run, of an adaptor and of the backend behind it: none of them
 waits for the run. **Finish** is not among them: it is a client's verb, if it has one, which asks
 the run's status until it has ended, pausing between, each pause longer than the last, then asks

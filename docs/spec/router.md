@@ -37,12 +37,15 @@ The agents are one catalog, by name, of every upstream's:
   carries the call, as it comes, to the one upstream that has it, and gives the run's id there,
   prefixed with the upstream's name: `<upstream>/<id>`.
 - **Status**, **result**, **trace** and **release** go to the upstream whose name a run's id starts
-  with, before its first `/`, each with its id there, what follows; an id whose prefix names no
-  upstream the caller reaches is `not_found`, as a run the router does not know. A result's archive
+  with, before its first `/`, each with its id there, what follows; an id without such a prefix is
+  `not_found`, as a run the router does not know, and one whose prefix names no upstream the caller
+  reaches now is `unavailable`, since the upstream may be there again, as once it restarted, and
+  only it knows its runs. A result's archive
   comes through as the upstream gives it, part by part.
 - **List** gives the runs of every upstream, each id prefixed as submit prefixes it.
 
-An upstream's failure, a refusal or another, is the call's, as the upstream gave it. A run's id is
+An upstream's failure, a refusal or another, is the call's, as the upstream gave it; a call whose
+connection to its upstream is lost before it answers is `unavailable`, naming the upstream. A run's id is
 the router's for as long as its upstream is the caller's by that name, so a caller that keeps it
 reaches the run again; a client that knows the router is in front of the upstreams may make a run's
 id from an upstream's own the same way.

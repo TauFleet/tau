@@ -49,7 +49,9 @@ A run the backend does not know is `not_found`. The adaptor checks each descript
 description, and as the agent asked for, a status, a result's number, a trace and a listed run as
 forms, and a result as [Protocol](protocol.md#trust) asks of every adaptor, with `unpackResult`,
 before it puts anything at the caller's paths: what breaks the protocol is a run that failed. A
-failed call is an error, its message the backend's.
+failed call is an error, its message the backend's; one that is
+`unavailable`, or whose connection was not made, or was lost before the backend answered, is
+`BackendUnreachable`.
 
 Who the caller is, the backend learns from the transport, not from the request: it is no field of
 the services. `routes(backendOf)` serves both services for a backend, `backendOf` giving the
