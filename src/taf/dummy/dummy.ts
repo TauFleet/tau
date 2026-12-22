@@ -242,10 +242,13 @@ export function createDummyAdaptor(options: DummyOptions = {}): TafAdaptor {
     async agents(signal) {
       signal?.throwIfAborted();
       const names = await readdir(agents).catch(() => []);
-      return names
-        .filter(name => AGENT_NAME.test(name))
-        .sort()
-        .map(name => describeTaf(tafNamed(name), name));
+      return {
+        agents: names
+          .filter(name => AGENT_NAME.test(name))
+          .sort()
+          .map(name => describeTaf(tafNamed(name), name)),
+        missing: [],
+      };
     },
     async describe(name, signal): Promise<Agent> {
       signal?.throwIfAborted();
@@ -292,7 +295,7 @@ export function createDummyAdaptor(options: DummyOptions = {}): TafAdaptor {
       await rm(kept(id, 'json'), {force: true});
       await rm(kept(id, 'tar'), {force: true});
     },
-    async runs(signal): Promise<readonly ListedRun[]> {
+    async runs(signal) {
       signal?.throwIfAborted();
       const files = await readdir(spool).catch(() => []);
       const listed: ListedRun[] = [];
@@ -305,7 +308,7 @@ export function createDummyAdaptor(options: DummyOptions = {}): TafAdaptor {
         // A run released as it was listed is no longer known.
         if (status !== undefined) listed.push({id, agent, status});
       }
-      return listed;
+      return {runs: listed, missing: []};
     },
     async register(name, taf, signal) {
       signal?.throwIfAborted();

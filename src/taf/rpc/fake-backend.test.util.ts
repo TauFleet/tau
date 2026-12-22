@@ -46,10 +46,12 @@ export class FakeTafBackend extends FakeBackend implements TafBackend {
   }
 
   /** In the order of their names. */
-  override async agents(): Promise<readonly Agent[]> {
-    return [...this.registered.keys()]
-      .sort()
-      .map(name => describeTaf(this.tafNamed(name), name));
+  override async agents(): Promise<{agents: readonly Agent[]}> {
+    return {
+      agents: [...this.registered.keys()]
+        .sort()
+        .map(name => describeTaf(this.tafNamed(name), name)),
+    };
   }
 
   override async describe(name: string): Promise<Agent> {

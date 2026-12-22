@@ -3,8 +3,8 @@ import {readFileSync, writeFileSync} from 'node:fs';
 import path from 'node:path';
 import {test} from 'node:test';
 import {Code, createRouterTransport, type Transport} from '@connectrpc/connect';
-import type {Agent, Status, Trace} from '../api/model.js';
-import type {Adaptor} from '../adaptor/adaptor.js';
+import type {Agent, ListedRun, Status, Trace} from '../api/model.js';
+import {type Adaptor, BackendUnreachable} from '../adaptor/index.js';
 import {createClient, type TauClient} from '../client/index.js';
 import {
   FAKE_TRACE,
@@ -87,7 +87,7 @@ test("a router's agents are its upstreams', and each run goes to the upstream of
     caller,
   );
   assert.deepEqual(
-    (await adaptor.agents()).map(({name}) => name),
+    (await adaptor.agents()).agents.map(({name}) => name),
     ['greet', 'nap'],
   );
   assert.equal(
@@ -120,7 +120,7 @@ test("a router's agents are its upstreams', and each run goes to the upstream of
   assert.match(napping.id, /^rpc:beta\/session-/u);
   await napping.finish();
   assert.deepEqual(
-    (await adaptor.runs()).map(({id, agent}) => [id, agent]),
+    (await adaptor.runs()).runs.map(({id, agent}) => [id, agent]),
     [
       [here, 'greet'],
       [napping.id.slice('rpc:'.length), 'nap'],
@@ -132,15 +132,7 @@ test("a router's agents are its upstreams', and each run goes to the upstream of
   assert.deepEqual(beta.released, []);
   // What the upstream says of a run it does not know is the call's.
   await assert.rejects(run.status(), failed(`no run ${there}`, Code.NotFound));
-  // An upstream that is not there may be again, and it knows its runs.
-  await assert.rejects(
-    adaptor.status('gamma/session-1'),
-    failed(
-      'the upstream gamma, whose run gamma/session-1 is, is not there now',
-      Code.Unavailable,
-    ),
-  );
-  for (const id of ['session-1', '/session-1']) {
+  for (const id of ['session-1', '/session-1', 'gamma/session-1']) {
     await assert.rejects(
       adaptor.status(id),
       failed(`no run ${id}`, Code.NotFound),
@@ -149,15 +141,54 @@ test("a router's agents are its upstreams', and each run goes to the upstream of
   await napping.release();
 });
 
-test('a name more than one upstream gives calls none of them, and is left out of the list', async () => {
+test('an upstream that is away is waited for, by describe and by its runs, and is missing from the lists', async () => {
+  const caller = home('home-away');
+  const alpha = new FakeBackend([idle('nap')]);
+  const beta = new FakeBackend([greet('beta')]);
+  let there = true;
+  const adaptor = createRpcAdaptor({
+    transport: loopback(
+      router(async () => [
+        upstream('alpha', alpha),
+        there ? upstream('beta', beta) : {name: 'beta'},
+      ]),
+    ),
+  });
+  const client = clientOf(adaptor);
+  const run = await client.start('greet', CALL, {cwd: caller});
+  const here = run.id.slice('rpc:'.length);
+
+  there = false;
+  assert.deepEqual(await adaptor.agents(), {
+    agents: [idle('nap').agent],
+    missing: ['the agents of the upstream beta: it is not there now'],
+  });
+  assert.deepEqual(await adaptor.runs(), {
+    runs: [],
+    missing: ['the runs of the upstream beta: it is not there now'],
+  });
+  assert.equal((await adaptor.describe('nap')).name, 'nap');
+  await assert.rejects(adaptor.describe('greet'), BackendUnreachable);
+  await assert.rejects(adaptor.status(here), BackendUnreachable);
+
+  const finished = run.finish();
+  there = true;
+  assert.equal((await finished).text, 'beta wrote it.');
+  assert.deepEqual((await adaptor.agents()).missing, []);
+  await run.release();
+});
+
+test('a name more than one upstream gives calls none of them, and is missing from the list', async () => {
   const caller = home('home-twice');
   const alpha = new FakeBackend([greet('alpha')]);
   const beta = new FakeBackend([greet('beta'), idle('nap')]);
   const adaptor = routed([upstream('alpha', alpha), upstream('beta', beta)]);
-  assert.deepEqual(
-    (await adaptor.agents()).map(({name}) => name),
-    ['nap'],
-  );
+  assert.deepEqual(await adaptor.agents(), {
+    agents: [idle('nap').agent],
+    missing: [
+      'the agent greet: it names one of the upstream alpha and of the upstream beta, so it calls none of them',
+    ],
+  });
   const twice = failed(
     'greet names an agent of the upstream alpha and of the upstream beta, so it calls none of them',
     Code.FailedPrecondition,
@@ -245,7 +276,7 @@ function answering(answers: Partial<Backend>): Backend {
   const nap = idle('nap').agent;
   const ended: Status = {state: 'ended', result: 1, ok: true};
   return {
-    agents: async () => [nap],
+    agents: async () => ({agents: [nap]}),
     describe: async () => nap,
     submit: async call => {
       for await (const _ of call) {
@@ -257,12 +288,14 @@ function answering(answers: Partial<Backend>): Backend {
     result: async () => ({result: 1, archive: (async function* () {})()}),
     trace: async () => ({format: 'raw', events: []}),
     release: async () => {},
-    runs: async () => [{id: 'session-1', agent: 'nap', status: ended}],
+    runs: async () => ({
+      runs: [{id: 'session-1', agent: 'nap', status: ended}],
+    }),
     ...answers,
   };
 }
 
-test('what an upstream sends that breaks the protocol fails the call, naming the upstream', async () => {
+test('what an upstream sends that breaks the protocol fails the call, naming the upstream, or is missing from a list', async () => {
   const via = (answers: Partial<Backend>) =>
     routed([
       upstream('good', answering({})),
@@ -270,20 +303,27 @@ test('what an upstream sends that breaks the protocol fails the call, naming the
     ]);
   const broke = (problem: string) =>
     failed(`the upstream bad broke tau's protocol: ${problem}`, Code.Internal);
+  const without = (what: string, problem: string) => [
+    `${what} of the upstream bad: the upstream bad broke tau's protocol: ${problem}`,
+  ];
   const blank: Agent = {
     name: 'blank',
     files: {card: {mode: 'out', description: ' '}},
   };
-  await assert.rejects(
-    via({agents: async () => [blank]}).agents(),
-    broke(
+  assert.deepEqual(
+    (await via({agents: async () => ({agents: [blank]})}).agents()).missing,
+    without(
+      'the agents',
       'the description of the agent blank breaks the spec: `files`: card: needs a `description`, saying what it is',
     ),
   );
   const nap = idle('nap').agent;
-  await assert.rejects(
-    via({agents: async () => [nap, nap]}).agents(),
-    broke('it lists the agent nap twice'),
+  assert.deepEqual(
+    await via({agents: async () => ({agents: [nap, nap]})}).agents(),
+    {
+      agents: [nap],
+      missing: without('the agents', 'it lists the agent nap twice'),
+    },
   );
   const other = idle('other').agent;
   await assert.rejects(
@@ -323,23 +363,20 @@ test('what an upstream sends that breaks the protocol fails the call, naming the
     ),
     broke('the trace of bad/session-1: `format` is a string, not empty'),
   );
-  await assert.rejects(
-    via({
-      runs: async () => [{id: '', agent: 'nap', status: {state: 'running'}}],
-    }).runs(),
-    broke('it listed a run without its id or its agent'),
+  const runs = async (run: ListedRun) =>
+    (await via({runs: async () => ({runs: [run]})}).runs()).missing;
+  assert.deepEqual(
+    await runs({id: '', agent: 'nap', status: {state: 'running'}}),
+    without('the runs', 'it listed a run without its id or its agent'),
   );
-  await assert.rejects(
-    via({
-      runs: async () => [
-        {
-          id: 'session-2',
-          agent: 'nap',
-          status: {state: 'ended', result: 1, ok: true, failure: 'no'},
-        },
-      ],
-    }).runs(),
-    broke(
+  assert.deepEqual(
+    await runs({
+      id: 'session-2',
+      agent: 'nap',
+      status: {state: 'ended', result: 1, ok: true, failure: 'no'},
+    }),
+    without(
+      'the runs',
       'the status of its run session-2: `failure` is a string, only when the result failed',
     ),
   );

@@ -110,7 +110,10 @@ test('the loopback backend lists its agents by name, and describes each as it wa
   const adaptor = createLoopbackAdaptor({
     agents: [shouter(), {agent: ECHO, run: async () => ({ok: true, text: ''})}],
   });
-  assert.deepEqual(await adaptor.agents(), [ECHO, SHOUT]);
+  assert.deepEqual(await adaptor.agents(), {
+    agents: [ECHO, SHOUT],
+    missing: [],
+  });
   assert.deepEqual(await adaptor.describe('shout'), SHOUT);
   await assert.rejects(adaptor.describe('nope'), /^Error: no agent nope$/u);
   const signal = AbortSignal.abort(new Error('stop'));
@@ -148,9 +151,10 @@ test('a run runs in the background: it is submitted while it runs, and its resul
   });
   const id = await adaptor.submit(shoutJob(root));
   assert.deepEqual(await adaptor.status(id), {state: 'running'});
-  assert.deepEqual(await adaptor.runs(), [
-    {id, agent: 'shout', status: {state: 'running'}},
-  ]);
+  assert.deepEqual(await adaptor.runs(), {
+    runs: [{id, agent: 'shout', status: {state: 'running'}}],
+    missing: [],
+  });
   await assert.rejects(
     adaptor.result(id, {}),
     new Error(`the run ${id} has no result yet`),
@@ -175,12 +179,13 @@ test('a run runs in the background: it is submitted while it runs, and its resul
   rmSync(loud);
   assert.equal((await adaptor.result(id, {})).report.ok, true);
   assert.equal(existsSync(loud), false);
-  assert.deepEqual(await adaptor.runs(), [
-    {id, agent: 'shout', status: {state: 'ended', result: 1, ok: true}},
-  ]);
+  assert.deepEqual(await adaptor.runs(), {
+    runs: [{id, agent: 'shout', status: {state: 'ended', result: 1, ok: true}}],
+    missing: [],
+  });
 
   await adaptor.release(id);
-  assert.deepEqual(await adaptor.runs(), []);
+  assert.deepEqual(await adaptor.runs(), {runs: [], missing: []});
   for (const verb of [
     () => adaptor.status(id),
     () => adaptor.result(id, {}),
@@ -357,7 +362,7 @@ test('releasing a running run aborts its signal, waits for its agent, and remove
   assert.equal(signal.aborted, true);
   assert.equal((signal.reason as Error).message, 'the run was released');
   assert.equal(existsSync(work), false);
-  assert.deepEqual(await adaptor.runs(), []);
+  assert.deepEqual(await adaptor.runs(), {runs: [], missing: []});
 });
 
 test('a job the backend cannot run is refused, and nothing runs', async () => {
@@ -392,5 +397,5 @@ test('a job the backend cannot run is refused, and nothing runs', async () => {
     /^Error: stop$/u,
   );
   assert.deepEqual(seen, []);
-  assert.deepEqual(await adaptor.runs(), []);
+  assert.deepEqual(await adaptor.runs(), {runs: [], missing: []});
 });

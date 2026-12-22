@@ -96,7 +96,7 @@ for (const [name, transport] of [
     const caller = home(`home-${name.replaceAll(/\W+/gu, '-')}`);
     const backend = writer();
     const adaptor = rpc(await transport(backend), caller);
-    assert.deepEqual(await adaptor.agents(), [GREET]);
+    assert.deepEqual(await adaptor.agents(), {agents: [GREET], missing: []});
     assert.deepEqual(await adaptor.describe('greet'), GREET);
     const client = createClient({adaptors: {rpc: adaptor}});
     const run = await client.start('greet', CALL, {cwd: caller});
@@ -126,12 +126,15 @@ for (const [name, transport] of [
         {type: 'ended', ok: true, text: 'Wrote 1.'},
       ],
     });
-    assert.deepEqual(await adaptor.runs(), [
-      {id, agent: 'greet', status: {state: 'ended', result: 1, ok: true}},
-    ]);
+    assert.deepEqual(await adaptor.runs(), {
+      runs: [
+        {id, agent: 'greet', status: {state: 'ended', result: 1, ok: true}},
+      ],
+      missing: [],
+    });
     await run.release();
     assert.deepEqual(backend.released, [id]);
-    assert.deepEqual(await adaptor.runs(), []);
+    assert.deepEqual(await adaptor.runs(), {runs: [], missing: []});
     await assert.rejects(run.finish(), refused(`no run ${id}`, Code.NotFound));
   });
 }
@@ -166,7 +169,10 @@ test("agents' descriptions cross the wire as the backend gives them, each file i
       ),
     ),
   );
-  assert.deepEqual(await adaptor.agents(), [bare, every, GREET]);
+  assert.deepEqual(await adaptor.agents(), {
+    agents: [bare, every, GREET],
+    missing: [],
+  });
   const described = await adaptor.describe('every.kind_1');
   assert.deepEqual(described, every);
   assert.deepEqual(Object.keys(described.files), ['d', 'a', 'b', 'c']);
@@ -186,7 +192,7 @@ function answering(answers: Partial<Backend>): Backend {
     throw new ConnectError('not here', Code.Unimplemented);
   };
   return {
-    agents: async () => [GREET],
+    agents: async () => ({agents: [GREET]}),
     describe: async () => GREET,
     submit: no,
     status: no,
@@ -206,13 +212,17 @@ test('what a backend gives of its agents that breaks the protocol is refused', a
     files: {card: {mode: 'out', description: ' '}},
   };
   await assert.rejects(
-    rpc(loopback(answering({agents: async () => [blank]}))).agents(),
+    rpc(
+      loopback(answering({agents: async () => ({agents: [blank]})})),
+    ).agents(),
     broke(
       'the description of the agent greet breaks the spec: `files`: card: needs a `description`, saying what it is$',
     ),
   );
   await assert.rejects(
-    rpc(loopback(answering({agents: async () => [GREET, GREET]}))).agents(),
+    rpc(
+      loopback(answering({agents: async () => ({agents: [GREET, GREET]})})),
+    ).agents(),
     broke('it lists the agent greet twice$'),
   );
   const notObject: Agent = {name: 'greet', files: {}, args: {type: 'string'}};
@@ -519,8 +529,8 @@ test("a run's status, trace and listing are checked as from a backend the adapto
     /^Error: the backend broke the protocol: status gave no status: /u,
   );
 
-  const listing = (runs: readonly ListedRun[]) =>
-    rpc(loopback(answering({runs: async () => runs}))).runs();
+  const listing = async (runs: readonly ListedRun[]) =>
+    (await rpc(loopback(answering({runs: async () => ({runs})}))).runs()).runs;
   const running: Status = {state: 'running'};
   await assert.rejects(
     listing([{id: '', agent: 'greet', status: running}]),
@@ -585,9 +595,10 @@ test('a run is running until it ended, with no result, and its trace is what its
   const run = await client.start('greet', CALL, {cwd: caller});
   const id = run.id.slice('rpc:'.length);
   assert.deepEqual(await run.status(), {state: 'running'});
-  assert.deepEqual(await adaptor.runs(), [
-    {id, agent: 'greet', status: {state: 'running'}},
-  ]);
+  assert.deepEqual(await adaptor.runs(), {
+    runs: [{id, agent: 'greet', status: {state: 'running'}}],
+    missing: [],
+  });
   await assert.rejects(
     run.result(),
     refused(`${id} has no result yet`, Code.FailedPrecondition),

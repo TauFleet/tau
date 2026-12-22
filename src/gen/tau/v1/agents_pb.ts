@@ -11,7 +11,7 @@ import type { JsonObject, Message } from "@bufbuild/protobuf";
  * Describes the file tau/v1/agents.proto.
  */
 export const file_tau_v1_agents: GenFile = /*@__PURE__*/
-  fileDesc("ChN0YXUvdjEvYWdlbnRzLnByb3RvEgZ0YXUudjEiEwoRQWdlbnRzTGlzdFJlcXVlc3QiMwoSQWdlbnRzTGlzdFJlc3BvbnNlEh0KBmFnZW50cxgBIAMoCzINLnRhdS52MS5BZ2VudCIfCg9EZXNjcmliZVJlcXVlc3QSDAoEbmFtZRgBIAEoCSIwChBEZXNjcmliZVJlc3BvbnNlEhwKBWFnZW50GAEgASgLMg0udGF1LnYxLkFnZW50IpEBCgVBZ2VudBIMCgRuYW1lGAEgASgJEhgKC2Rlc2NyaXB0aW9uGAIgASgJSACIAQESGwoFZmlsZXMYAyADKAsyDC50YXUudjEuRmlsZRIqCgRhcmdzGAQgASgLMhcuZ29vZ2xlLnByb3RvYnVmLlN0cnVjdEgBiAEBQg4KDF9kZXNjcmlwdGlvbkIHCgVfYXJncyJhCgRGaWxlEgwKBG5hbWUYASABKAkSGgoEbW9kZRgCIAEoDjIMLnRhdS52MS5Nb2RlEhoKBGtpbmQYAyABKA4yDC50YXUudjEuS2luZBITCgtkZXNjcmlwdGlvbhgEIAEoCSpJCgRNb2RlEhQKEE1PREVfVU5TUEVDSUZJRUQQABILCgdNT0RFX0lOEAESDAoITU9ERV9PVVQQAhIQCgxNT0RFX1JFUExBQ0UQAyo5CgRLaW5kEhQKEEtJTkRfVU5TUEVDSUZJRUQQABINCglLSU5EX0ZJTEUQARIMCghLSU5EX0RJUhACMoYBCgZBZ2VudHMSPQoETGlzdBIZLnRhdS52MS5BZ2VudHNMaXN0UmVxdWVzdBoaLnRhdS52MS5BZ2VudHNMaXN0UmVzcG9uc2USPQoIRGVzY3JpYmUSFy50YXUudjEuRGVzY3JpYmVSZXF1ZXN0GhgudGF1LnYxLkRlc2NyaWJlUmVzcG9uc2ViBnByb3RvMw", [file_google_protobuf_struct]);
+  fileDesc("ChN0YXUvdjEvYWdlbnRzLnByb3RvEgZ0YXUudjEiEwoRQWdlbnRzTGlzdFJlcXVlc3QiRAoSQWdlbnRzTGlzdFJlc3BvbnNlEh0KBmFnZW50cxgBIAMoCzINLnRhdS52MS5BZ2VudBIPCgdtaXNzaW5nGAIgAygJIh8KD0Rlc2NyaWJlUmVxdWVzdBIMCgRuYW1lGAEgASgJIjAKEERlc2NyaWJlUmVzcG9uc2USHAoFYWdlbnQYASABKAsyDS50YXUudjEuQWdlbnQikQEKBUFnZW50EgwKBG5hbWUYASABKAkSGAoLZGVzY3JpcHRpb24YAiABKAlIAIgBARIbCgVmaWxlcxgDIAMoCzIMLnRhdS52MS5GaWxlEioKBGFyZ3MYBCABKAsyFy5nb29nbGUucHJvdG9idWYuU3RydWN0SAGIAQFCDgoMX2Rlc2NyaXB0aW9uQgcKBV9hcmdzImEKBEZpbGUSDAoEbmFtZRgBIAEoCRIaCgRtb2RlGAIgASgOMgwudGF1LnYxLk1vZGUSGgoEa2luZBgDIAEoDjIMLnRhdS52MS5LaW5kEhMKC2Rlc2NyaXB0aW9uGAQgASgJKkkKBE1vZGUSFAoQTU9ERV9VTlNQRUNJRklFRBAAEgsKB01PREVfSU4QARIMCghNT0RFX09VVBACEhAKDE1PREVfUkVQTEFDRRADKjkKBEtpbmQSFAoQS0lORF9VTlNQRUNJRklFRBAAEg0KCUtJTkRfRklMRRABEgwKCEtJTkRfRElSEAIyhgEKBkFnZW50cxI9CgRMaXN0EhkudGF1LnYxLkFnZW50c0xpc3RSZXF1ZXN0GhoudGF1LnYxLkFnZW50c0xpc3RSZXNwb25zZRI9CghEZXNjcmliZRIXLnRhdS52MS5EZXNjcmliZVJlcXVlc3QaGC50YXUudjEuRGVzY3JpYmVSZXNwb25zZWIGcHJvdG8z", [file_google_protobuf_struct]);
 
 /**
  * @generated from message tau.v1.AgentsListRequest
@@ -36,6 +36,15 @@ export type AgentsListResponse = Message<"tau.v1.AgentsListResponse"> & {
    * @generated from field: repeated tau.v1.Agent agents = 1;
    */
   agents: Agent[];
+
+  /**
+   * What the list is without, and why, each for a person to read, such as the
+   * agents of a backend behind this one that is not there now; none for a list
+   * that is whole.
+   *
+   * @generated from field: repeated string missing = 2;
+   */
+  missing: string[];
 };
 
 /**

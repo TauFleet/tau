@@ -48,9 +48,12 @@ export function createRpcAdaptor({transport, project}: RpcOptions): Adaptor {
       const names = all.map(({name}) => name);
       const twice = names.find((name, index) => names.indexOf(name) !== index);
       if (twice !== undefined) throw broke(`it lists the agent ${twice} twice`);
-      return all.sort((a, b) =>
-        a.name < b.name ? -1 : a.name > b.name ? 1 : 0,
-      );
+      return {
+        agents: all.sort((a, b) =>
+          a.name < b.name ? -1 : a.name > b.name ? 1 : 0,
+        ),
+        missing: listed.missing,
+      };
     },
     async describe(name, signal) {
       const {agent} = await backend(agents.describe({name}, options(signal)));
@@ -136,7 +139,7 @@ export function createRpcAdaptor({transport, project}: RpcOptions): Adaptor {
     },
     async runs(signal) {
       const listed = await backend(runs.list({}, options(signal)));
-      return listed.runs.map((run): ListedRun => {
+      const all = listed.runs.map((run): ListedRun => {
         if (run.id === '' || run.agent === '') {
           throw broke('it listed a run without its id or its agent');
         }
@@ -152,6 +155,7 @@ export function createRpcAdaptor({transport, project}: RpcOptions): Adaptor {
           );
         }
       });
+      return {runs: all, missing: listed.missing};
     },
   };
 }

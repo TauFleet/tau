@@ -58,7 +58,8 @@ use these, and no others.
 | **transport** | What carries the rpc adaptor's calls to the backend, and their answers back: Connect's over a socket, a backend's routes in its process, or another, such as a gateway's. |
 | **backend** | What runs agents, wherever it is, and serves tau's API for them: its own, or, as a router, those of the backends behind it. |
 | **router** | A backend in front of others, its upstreams, by name: their agents as one catalog, by name, and each run carried to its upstream, its id `<upstream>/<id>`. |
-| **upstream** | A backend a router is in front of, by its name, which prefixes the ids of its runs. |
+| **upstream** | A backend a router is in front of, by its name, which prefixes the ids of its runs; **away** while the caller reaches it but it is not there, as while it restarts. |
+| **missing** | What a list of agents or runs is without, and why, a sentence each, such as an upstream that is away. |
 | **runner** | A backend that runs TAFs, with `@sleepymug/tau/taf/runner`: it **admits** a call of a TAF, checks its files once **placed**, **renders** what the agent is given, and **collects** the run's report. |
 | **registry** | The TAFs a backend keeps, each as its agent of a name: **register**, keep one; **unregister**, drop one. |
 | **job** | A run as the client hands it to its adaptor: its agent's name, its envelope, and the paths of its inputs. |

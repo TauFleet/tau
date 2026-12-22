@@ -1,6 +1,7 @@
 import path from 'node:path';
 import {
   type Agent,
+  type AgentList,
   type Call,
   type CallFile,
   type CallPaths,
@@ -8,7 +9,7 @@ import {
   checkReportTargets,
   checkTargets,
   kindAt,
-  type ListedRun,
+  type RunList,
   type Outcome,
   type ResolvedCall,
   resolveCall,
@@ -166,8 +167,8 @@ export interface TauRun {
 
 /** The client, as {@link createClient} gives it. */
 export interface TauClient {
-  /** Every agent the backend runs, described. */
-  agents(options?: AdaptorOptions): Promise<readonly Agent[]>;
+  /** Every agent the backend runs, described, and what the list is missing. */
+  agents(options?: AdaptorOptions): Promise<AgentList>;
   /**
    * `agent` described: what a call of it takes; a TAF's read where the caller
    * is, its backend not asked.
@@ -209,9 +210,9 @@ export interface TauClient {
   run(agent: AgentRef, call: Call, options?: RunOptions): Promise<Result>;
   /**
    * Every run the backend knows, until it is released, each by its id, as
-   * {@link TauClient.hydrate} takes it.
+   * {@link TauClient.hydrate} takes it, and what the list is missing.
    */
-  runs(options?: AdaptorOptions): Promise<readonly ListedRun[]>;
+  runs(options?: AdaptorOptions): Promise<RunList>;
   /**
    * Have the backend keep the TAF at `dir` as its agent `options.name`, by
    * default the base name of its directory, replacing a TAF it kept by that
@@ -517,10 +518,11 @@ export function createClient(options: ClientOptions): TauClient {
     },
     async runs({adaptor = fallback, signal} = {}) {
       signal?.throwIfAborted();
-      return (await adaptorNamed(adaptor).runs(signal)).map(run => ({
-        ...run,
-        id: `${adaptor}:${run.id}`,
-      }));
+      const {runs, missing} = await adaptorNamed(adaptor).runs(signal);
+      return {
+        runs: runs.map(run => ({...run, id: `${adaptor}:${run.id}`})),
+        missing,
+      };
     },
     async register(dir, {name, adaptor = fallback, signal} = {}) {
       signal?.throwIfAborted();

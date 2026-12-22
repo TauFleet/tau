@@ -332,9 +332,12 @@ async function execute(
   };
   const described = (): Promise<Agent> => client.describe(agent, signal);
   switch (verb) {
-    case 'agents':
-      context.stdout(agentLines(await client.agents(signal)));
+    case 'agents': {
+      const {agents, missing} = await client.agents(signal);
+      context.stdout(agentLines(agents));
+      context.stderr(missingLines(missing));
       return 0;
+    }
     case 'describe':
       context.stdout(`${JSON.stringify(await described(), undefined, 2)}\n`);
       return 0;
@@ -406,11 +409,14 @@ async function execute(
       }
       return print(result);
     }
-    case 'runs':
-      for (const run of await client.runs(signal)) {
+    case 'runs': {
+      const {runs, missing} = await client.runs(signal);
+      for (const run of runs) {
         context.stdout(`${JSON.stringify(run)}\n`);
       }
+      context.stderr(missingLines(missing));
       return 0;
+    }
     case 'register': {
       const {name} = await client.register(path.resolve(context.cwd, target), {
         ...signal,
@@ -438,6 +444,11 @@ function agentLines(agents: readonly Agent[]): string {
         : `${name.padEnd(width)}  ${description}\n`,
     )
     .join('');
+}
+
+/** What a list is missing, a line each. */
+function missingLines(missing: readonly string[]): string {
+  return missing.map(what => `tau: missing ${what}\n`).join('');
 }
 
 function parse(argv: readonly string[]) {

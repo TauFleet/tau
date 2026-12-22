@@ -14,7 +14,7 @@ TAFs](../taf/rpc.md)).
 
 | Method | Takes | Gives |
 |---|---|---|
-| `List` | nothing | `{agents}`, each an `Agent`, in the order of their names |
+| `List` | nothing | `{agents, missing}`, each agent an `Agent`, in the order of their names, and what the list is missing, a sentence each |
 | `Describe` | `{name}` | `{agent}` |
 
 An `Agent` is a description: `name`; `description`, if any; `files`, in their order, each with its
@@ -32,7 +32,7 @@ has it:
 | `Result` | `{id}` | first `{result}`, the latest result's number, then the result, as a tar archive, in chunks |
 | `Trace` | `{id}` | `{format, events}`, the events as JSON values |
 | `Release` | `{id}` | nothing |
-| `List` | nothing | `{runs}`, each `{id, agent, state}` |
+| `List` | nothing | `{runs, missing}`, each run `{id, agent, state}`, and what the list is missing, a sentence each |
 
 - **Submit** starts a run of the agent `agent` for the call, and gives its id. `project`, absolute,
   is the caller's folder, such as its working directory, which the backend may use, as for where it
@@ -43,7 +43,7 @@ has it:
   has none yet, as `failed_precondition`.
 - **Trace** gives what the run's agent did so far, its format the backend's.
 - **Release** drops the run, stopping it if it has not ended.
-- **List** gives every run the backend knows, until it is released.
+- **List** gives every run the backend knows, until it is released, and what the list is missing.
 
 A run the backend does not know is `not_found`. The adaptor checks each description as a
 description, and as the agent asked for, a status, a result's number, a trace and a listed run as

@@ -78,9 +78,12 @@ test("the fleet adaptor goes to fleet's service tau for agents and runs, and to 
     adaptors: {fleet: createFleetAdaptor({project: caller})},
   });
   assert.deepEqual(await client.register(TAF), greet('greet'));
-  assert.deepEqual(await client.agents(), [greet('greet')]);
+  assert.deepEqual(await client.agents(), {
+    agents: [greet('greet')],
+    missing: [],
+  });
   const run = await client.start({taf: TAF}, CALL, {cwd: caller});
-  const [listed] = await runner.runs();
+  const [listed] = (await runner.runs()).runs;
   assert.ok(listed !== undefined);
   const {id} = listed;
   assert.equal(run.id, `fleet:taf/${id}`);
@@ -98,9 +101,16 @@ test("the fleet adaptor goes to fleet's service tau for agents and runs, and to 
     readFileSync(path.join(caller, 'card.txt'), 'utf8'),
     'Hello, Ana, warmly. (1)\n',
   );
-  assert.deepEqual(await other.runs(), [
-    {id: run.id, agent: 'greet', status: {state: 'ended', result: 1, ok: true}},
-  ]);
+  assert.deepEqual(await other.runs(), {
+    runs: [
+      {
+        id: run.id,
+        agent: 'greet',
+        status: {state: 'ended', result: 1, ok: true},
+      },
+    ],
+    missing: [],
+  });
   assert.equal((await same.trace()).format, FAKE_TRACE);
   await same.release();
   assert.deepEqual(runner.released, [id]);

@@ -10,6 +10,7 @@ export * from './setup/index.js';
 export type {TafAdaptor, TafJob} from './taf/adaptor/index.js';
 export {
   type Agent,
+  type AgentList,
   type Call,
   type CallFile,
   type CallPaths,
@@ -22,6 +23,7 @@ export {
   type Outcome,
   readCall,
   type ResolvedCall,
+  type RunList,
   type Status,
   type Trace,
 } from './api/index.js';

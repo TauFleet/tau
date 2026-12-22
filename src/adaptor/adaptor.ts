@@ -1,8 +1,9 @@
 import type {
   Agent,
+  AgentList,
   Job,
-  ListedRun,
   Numbered,
+  RunList,
   Status,
   Targets,
   Trace,
@@ -19,9 +20,10 @@ import type {
 export interface Adaptor {
   /**
    * Every agent the backend runs, described, each description checked as from
-   * a backend the adaptor does not trust. Aborting `signal` gives up asking.
+   * a backend the adaptor does not trust, and what the list is missing.
+   * Aborting `signal` gives up asking.
    */
-  agents(signal?: AbortSignal): Promise<readonly Agent[]>;
+  agents(signal?: AbortSignal): Promise<AgentList>;
   /**
    * The agent `name`, described, its description checked as from a backend the
    * adaptor does not trust.
@@ -64,9 +66,9 @@ export interface Adaptor {
   release(id: string): Promise<void>;
   /**
    * Every run the backend knows, until it is released, each by this adaptor's
-   * id of it.
+   * id of it, and what the list is missing.
    */
-  runs(signal?: AbortSignal): Promise<readonly ListedRun[]>;
+  runs(signal?: AbortSignal): Promise<RunList>;
   // No `finish` or `wait`: the client's are its status until it ended, then its
   // result, and then its release.
 }

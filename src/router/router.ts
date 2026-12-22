@@ -33,27 +33,35 @@ export interface Upstream {
   readonly name: string;
   /**
    * A Connect transport to a backend that serves `tau.v1`, which adds what
-   * the upstream must be told, such as headers saying who calls.
+   * the upstream must be told, such as headers saying who calls; none while the
+   * upstream is away, not there now, as while it restarts, though its caller
+   * reaches it.
    */
-  readonly transport: Transport;
+  readonly transport?: Transport;
 }
 
-/** An upstream, with its clients. */
+/** An upstream that is there, with its clients. */
 interface Reached {
   readonly name: string;
   readonly agents: Client<typeof Agents>;
   readonly runs: Client<typeof Runs>;
 }
 
+/** The upstreams a call reaches: those there now, and the others' names. */
+interface Upstreams {
+  readonly there: readonly Reached[];
+  readonly away: readonly string[];
+}
+
 /**
  * A `Backend`, as `routes` of `@sleepymug/tau/rpc` serves it, in front of the
  * upstreams `upstreams` gives, asked again for each call, as those the call's
- * caller reaches.
+ * caller reaches, those away among them.
  */
 export function router(
   upstreams: (signal: AbortSignal) => Promise<readonly Upstream[]>,
 ): Backend {
-  const reached = async (signal: AbortSignal): Promise<Reached[]> => {
+  const reached = async (signal: AbortSignal): Promise<Upstreams> => {
     const all = await upstreams(signal);
     const names = new Set<string>();
     for (const {name} of all) {
@@ -64,20 +72,76 @@ export function router(
       }
       names.add(name);
     }
-    return all.map(({name, transport}) => ({
-      name,
-      agents: createClient(Agents, transport),
-      runs: createClient(Runs, transport),
-    }));
+    return {
+      there: all.flatMap(({name, transport}) =>
+        transport === undefined
+          ? []
+          : [
+              {
+                name,
+                agents: createClient(Agents, transport),
+                runs: createClient(Runs, transport),
+              },
+            ],
+      ),
+      away: all
+        .filter(({transport}) => transport === undefined)
+        .map(({name}) => name),
+    };
   };
 
-  /** Each upstream that describes the agent `name`, and its description. */
+  /**
+   * What each upstream lists, as `list` asks one there now, and what is
+   * missing: `what`, of each that is away, or whose list fails.
+   */
+  const listed = async <T>(
+    what: string,
+    list: (
+      upstream: Reached,
+    ) => Promise<{all: readonly T[]; missing: readonly string[]}>,
+    signal: AbortSignal,
+  ): Promise<{
+    lists: Array<{name: string; all: readonly T[]}>;
+    missing: string[];
+  }> => {
+    const {there, away} = await reached(signal);
+    const missing = away.map(
+      name => `${what} of the upstream ${name}: it is not there now`,
+    );
+    const lists = await Promise.all(
+      there.map(async upstream => {
+        const {name} = upstream;
+        try {
+          const {all, missing: its} = await list(upstream);
+          missing.push(...its.map(each => `${each}, of the upstream ${name}`));
+          return {name, all};
+        } catch (error) {
+          signal.throwIfAborted();
+          missing.push(
+            `${what} of the upstream ${name}: ${ConnectError.from(error).rawMessage}`,
+          );
+          return {name, all: []};
+        }
+      }),
+    );
+    return {lists, missing: missing.sort()};
+  };
+
+  /**
+   * Each upstream that describes the agent `name`, and its description; and the
+   * names of those away, which may too.
+   */
   const sourcesOf = async (
     name: string,
     signal: AbortSignal,
-  ): Promise<Array<{upstream: Reached; agent: Agent}>> => {
+  ): Promise<{
+    sources: Array<{upstream: Reached; agent: Agent}>;
+    away: string[];
+  }> => {
+    const {there, away} = await reached(signal);
+    const lost: string[] = [];
     const found = await Promise.all(
-      (await reached(signal)).map(async upstream => {
+      there.map(async upstream => {
         let message;
         try {
           ({agent: message} = await answer(
@@ -85,10 +149,11 @@ export function router(
             upstream.agents.describe({name}, options(signal)),
           ));
         } catch (error) {
-          if (error instanceof ConnectError && error.code === Code.NotFound) {
-            return [];
-          }
-          throw error;
+          if (!(error instanceof ConnectError)) throw error;
+          if (error.code === Code.NotFound) return [];
+          if (error.code !== Code.Unavailable) throw error;
+          lost.push(upstream.name);
+          return [];
         }
         if (message === undefined) {
           throw broke(upstream, `it described ${name} as nothing`);
@@ -103,7 +168,7 @@ export function router(
         return [{upstream, agent}];
       }),
     );
-    return found.flat();
+    return {sources: found.flat(), away: [...away, ...lost].sort()};
   };
 
   /** The one upstream that describes the agent `name`. */
@@ -111,14 +176,19 @@ export function router(
     name: string,
     signal: AbortSignal,
   ): Promise<{upstream: Reached; agent: Agent}> => {
-    const sources = await sourcesOf(name, signal);
+    const {sources, away} = await sourcesOf(name, signal);
     const [source] = sources;
     if (source === undefined) {
-      throw new ConnectError(`no agent ${name}`, Code.NotFound);
+      throw away.length === 0
+        ? new ConnectError(`no agent ${name}`, Code.NotFound)
+        : new ConnectError(
+            `no agent ${name}, unless it is of ${upstreamsNamed(away)}, not there now`,
+            Code.Unavailable,
+          );
     }
     if (sources.length > 1) {
       throw new ConnectError(
-        `${name} names an agent of ${sources.map(({upstream}) => `the upstream ${upstream.name}`).join(' and of ')}, so it calls none of them`,
+        `${name} names an agent of ${upstreamsNamed(sources.map(({upstream}) => upstream.name))}, so it calls none of them`,
         Code.FailedPrecondition,
       );
     }
@@ -133,8 +203,12 @@ export function router(
     const at = id.indexOf('/');
     if (at <= 0) throw new ConnectError(`no run ${id}`, Code.NotFound);
     const name = id.slice(0, at);
-    const upstream = (await reached(signal)).find(one => one.name === name);
+    const {there, away} = await reached(signal);
+    const upstream = there.find(one => one.name === name);
     if (upstream === undefined) {
+      if (!away.includes(name)) {
+        throw new ConnectError(`no run ${id}`, Code.NotFound);
+      }
       // It may be there again, as once it restarted, and knows its runs.
       throw new ConnectError(
         `the upstream ${name}, whose run ${id} is, is not there now`,
@@ -146,9 +220,10 @@ export function router(
 
   return {
     async agents(signal) {
-      const listed = await Promise.all(
-        (await reached(signal)).map(async upstream => {
-          const {agents} = await answer(
+      const {lists, missing} = await listed(
+        'the agents',
+        async upstream => {
+          const {agents, missing} = await answer(
             upstream,
             upstream.agents.list({}, options(signal)),
           );
@@ -160,17 +235,32 @@ export function router(
           if (twice !== undefined) {
             throw broke(upstream, `it lists the agent ${twice} twice`);
           }
-          return all;
-        }),
+          return {all, missing};
+        },
+        signal,
       );
-      const all = listed.flat();
-      const count = new Map<string, number>();
-      for (const {name} of all) {
-        count.set(name, (count.get(name) ?? 0) + 1);
+      const givers = new Map<string, string[]>();
+      for (const {name: upstream, all} of lists) {
+        for (const {name} of all) {
+          givers.set(name, [...(givers.get(name) ?? []), upstream]);
+        }
       }
-      return all
-        .filter(({name}) => count.get(name) === 1)
-        .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+      return {
+        agents: lists
+          .flatMap(({all}) => all)
+          .filter(({name}) => givers.get(name)?.length === 1)
+          .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0)),
+        missing: [
+          ...missing,
+          ...[...givers]
+            .filter(([, upstreams]) => upstreams.length > 1)
+            .map(
+              ([name, upstreams]) =>
+                `the agent ${name}: it names one of ${upstreamsNamed(upstreams)}, so it calls none of them`,
+            )
+            .sort(),
+        ],
+      };
     },
 
     async describe(name, signal) {
@@ -255,13 +345,14 @@ export function router(
     },
 
     async runs(signal) {
-      const listed = await Promise.all(
-        (await reached(signal)).map(async upstream => {
-          const {runs} = await answer(
+      const {lists, missing} = await listed(
+        'the runs',
+        async upstream => {
+          const {runs, missing} = await answer(
             upstream,
             upstream.runs.list({}, options(signal)),
           );
-          return runs.map((run): ListedRun => {
+          const all = runs.map((run): ListedRun => {
             if (run.id === '' || run.agent === '') {
               throw broke(
                 upstream,
@@ -280,11 +371,18 @@ export function router(
               ),
             };
           });
-        }),
+          return {all, missing};
+        },
+        signal,
       );
-      return listed.flat();
+      return {runs: lists.flatMap(({all}) => all), missing};
     },
   };
+}
+
+/** The upstreams `names`, as a message names them. */
+function upstreamsNamed(names: readonly string[]): string {
+  return names.map(name => `the upstream ${name}`).join(' and of ');
 }
 
 function options(signal: AbortSignal): CallOptions {

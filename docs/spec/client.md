@@ -21,7 +21,7 @@ const client = createClient({
   adaptor: "rpc",                                      // the one a verb goes through when it names none
 });
 
-const agents = await client.agents();                                  // what the backend runs
+const { agents, missing } = await client.agents();                     // what the backend runs
 const planTrip = await client.describe("plan-trip");                   // what a call of one takes
 
 const result = await client.run("plan-trip", call, { cwd, signal });    // start, finish, release
@@ -35,7 +35,7 @@ await run.release();                                                    // … a
 
 const same = client.hydrate(run.id);                // the run again, from its id, in any process …
 await same.finish({ targets: { itinerary: "itinerary.md" } });  // … given where its outputs go
-const all = await client.runs();                    // every run the backend knows
+const { runs } = await client.runs();                // every run the backend knows
 
 await client.register("./plan-trip", { name: "plan-trip" });    // the backend keeps it as its agent
 await client.unregister("plan-trip");                           // … until it drops it
@@ -55,8 +55,9 @@ its agent, whatever its type says, so a call parsed from JSON may be passed as i
 
 The client's verbs each go through `adaptor`, an adaptor's name, by default the client's:
 
-- `agents({ adaptor, signal })` gives every agent the backend runs, described, in the order of their
-  names, the TAFs it keeps among them.
+- `agents({ adaptor, signal })` gives `{ agents, missing }`: every agent the backend runs, described,
+  in the order of their names, the TAFs it keeps among them; and what the list is missing, a
+  sentence each, none for a list that is whole (see [Protocol](protocol.md#a-backends-agents)).
 - `describe(agent, { adaptor, signal })` gives the agent described, and throws for a name the
   backend runs no agent of, or a TAF that breaks the spec.
 - `check(agent, call, { cwd, adaptor, signal })` describes the agent, resolves `call` against it,
@@ -79,8 +80,9 @@ The client's verbs each go through `adaptor`, an adaptor's name, by default the 
   A backend that cannot be reached stops none of it: it is asked again, for the trace too, as
   `finish` does; but once the result and the trace are had, a run whose backend cannot be reached to
   release it is left to the backend. Its call gives every path, as `check` asks.
-- `runs({ adaptor, signal })` gives every run the backend knows, until it is released: its `id`, as
-  `hydrate` takes it, its `agent`'s name, and its `status`.
+- `runs({ adaptor, signal })` gives `{ runs, missing }`: every run the backend knows, until it is
+  released, its `id`, as `hydrate` takes it, its `agent`'s name, and its `status`; and what the list
+  is missing, as for `agents`.
 - `register(dir, { name, adaptor, signal })` reads the TAF at `dir`, and has the backend keep it as
   its agent `name`, by default the base name of its directory, replacing a TAF it kept by that name;
   it gives the agent, described. `unregister(name, { adaptor, signal })` has the backend drop the
@@ -309,7 +311,8 @@ tau exec trips.mts
 - `run`, `result` and `finish` print the result as JSON, `{result, ok, text, failure}`; with
   `--text`, the agent's final text alone, and why the run failed, if it did, on stderr.
 - `status` prints the status as JSON; `runs`, each run the backend knows, a line of JSON each,
-  `{id, agent, status}`.
+  `{id, agent, status}`. `agents` and `runs` print what the list is missing on stderr, a line each,
+  and exit with 0.
 - `trace` prints the trace as JSON Lines: a line `{"format": …}`, then each event, a line each.
   `--trace <file>` has `run` and `finish` write it so to the file, relative to the working
   directory, once the run finished.

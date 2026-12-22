@@ -223,7 +223,7 @@ test('tau describe gives what an agent takes, and tau check checks a call of it,
   // Checking runs nothing.
   const adaptor = loopback();
   await tau(['check', 'greet', '--call', 'call.json'], {adaptor});
-  assert.deepEqual(await adaptor.runs(), []);
+  assert.deepEqual(await adaptor.runs(), {runs: [], missing: []});
 });
 
 test('tau usage shows how to run an agent, its files and its top-level args as pairs', async () => {
@@ -297,7 +297,7 @@ test("tau run runs an agent, puts its outputs at the call's paths, releases the 
     readFileSync(path.join(caller, 'card.txt'), 'utf8'),
     'Hello, Ana.\n',
   );
-  assert.deepEqual(await adaptor.runs(), []);
+  assert.deepEqual(await adaptor.runs(), {runs: [], missing: []});
   assert.deepEqual(
     await tau(['run', 'greet', 'card=other.txt', 'name=Bo', '--text'], {
       cwd: caller,
@@ -383,7 +383,7 @@ test("tau start gives a run's id, which later commands finish, as often as asked
     'Hello, Ana.\n',
   );
   assert.equal((await tau(['status', second], {adaptor})).code, 3);
-  assert.deepEqual(await adaptor.runs(), []);
+  assert.deepEqual(await adaptor.runs(), {runs: [], missing: []});
 });
 
 test('a call is given as pairs, a declared file its path, or its paths, an arg a string or JSON, over the JSON of a call', async () => {
@@ -889,7 +889,7 @@ test('an interrupted command exits with 130, tau run releasing its run, and tau 
     stdout: '',
     stderr: 'tau: interrupted by SIGINT\n',
   });
-  assert.deepEqual(await adaptor.runs(), []);
+  assert.deepEqual(await adaptor.runs(), {runs: [], missing: []});
 
   const held = (await tau(['start', 'hold'], {adaptor})).stdout.trim();
   const waiting = new AbortController();
@@ -1148,11 +1148,37 @@ test("tau register has the backend keep a TAF as its agent, by its directory's n
   );
 });
 
+test('agents and runs print what a list is missing on stderr, a line each', async () => {
+  const partial: Adaptor = {
+    ...createLoopbackAdaptor({agents: []}),
+    agents: async () => ({
+      agents: [{name: 'hi', files: {}}],
+      missing: ['the agents of the upstream there: it is not there now'],
+    }),
+    runs: async () => ({
+      runs: [],
+      missing: ['the runs of the upstream there: it is not there now'],
+    }),
+  };
+  assert.deepEqual(await tau(['agents'], {adaptor: partial}), {
+    code: 0,
+    stdout: 'hi\n',
+    stderr:
+      'tau: missing the agents of the upstream there: it is not there now\n',
+  });
+  assert.deepEqual(await tau(['runs'], {adaptor: partial}), {
+    code: 0,
+    stdout: '',
+    stderr:
+      'tau: missing the runs of the upstream there: it is not there now\n',
+  });
+});
+
 test('the command keeps no record of a run, so it runs, starts and finishes where the state directory cannot be written', async () => {
   const plain = write('plain', {state: ''});
   const released: string[] = [];
   const done: Adaptor = {
-    agents: async () => [{name: 'hi', files: {}}],
+    agents: async () => ({agents: [{name: 'hi', files: {}}], missing: []}),
     describe: async name => ({name, files: {}}),
     submit: async () => 'done-1',
     status: async () => ({state: 'ended', result: 1, ok: true}),
@@ -1162,7 +1188,7 @@ test('the command keeps no record of a run, so it runs, starts and finishes wher
     }),
     trace: async () => ({format: 'done', events: []}),
     release: async id => void released.push(id),
-    runs: async () => [],
+    runs: async () => ({runs: [], missing: []}),
   };
   const at = async (argv: readonly string[]) => {
     let stdout = '';
