@@ -1,6 +1,6 @@
 {
   "name": "@sleepymug/tau",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "license": "MIT",
   "description": "tau: agents called with files and JSON. Its API, as JSON and paths; the protocol, the adaptors a client talks to a backend through, the rpc adaptor, over Connect, the loopback adaptor and the fleet adaptor; the router, a backend in front of others; what a backend needs to check what it is sent, and to move files; the client SDK and the tau command; and TAF, the Transportable Agent Format, for the runners that run TAFs",
   "type": "module",
@@ -114,7 +114,7 @@
     "yaml": "^2.9.1"
   },
   "optionalDependencies": {
-    "@sleepymug/fleet-service-client": "^0.0.3"
+    "@sleepymug/fleet-service-client": "^0.0.6"
   },
   "devDependencies": {
     "@bufbuild/buf": "1.75.0",
