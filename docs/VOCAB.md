@@ -28,7 +28,6 @@ use these, and no others.
 | **run** | One run of an agent, for one call. |
 | **submitter** | The caller that submitted a run, whose run it is: it, and whomever it acts for, reach the run. |
 | **acts for** | What a caller does on another's behalf, as the adaptor says: whom it acts for reaches what it starts, such as a box, for the boxes made for it, or a person, for its programs; a run's agent acts for the run's submitter. |
-| **registrant** | The caller that first registered a TAF as an agent, whose agent it is: it, and whomever it acts for, register it again and unregister it. |
 | **call** | What a caller gives a run: a path for each file, extra files, and the args. |
 | **extra file** | A file a call gives the agent that its description does not declare, with its mode, and its kind if any, which the args name. |
 | **path** | Where the caller has a file, relative to its working directory or absolute. |

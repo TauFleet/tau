@@ -33,6 +33,7 @@ that does not fit it, as `invalid_argument`.
   `invalid_argument`.
 - **Unregister** drops the TAF kept as the agent `name`; runs of it already started go on. A name
   the backend keeps no TAF of is `not_found`.
+- A caller the backend does not let register or unregister is refused as `permission_denied`.
 
 A backend without a registry, or that runs no TAFs, answers what it does not do as `unimplemented`.
 A failed call is an error, its message the backend's.

@@ -75,4 +75,4 @@ rely on nothing TAF.md leaves to the runtime but what the prompt says the TAF ne
 `tau check ./plan-trip` checks a TAF, and `tau run ./plan-trip --adaptor dummy …` runs it dry, its
 agent giving back the prompt, expanded. `tau register ./plan-trip` has a backend keep it as its
 agent `plan-trip`, or `--name`'s, which `tau run plan-trip …` then runs; registering again replaces
-it, and `tau unregister plan-trip` drops it.
+it, and `tau unregister plan-trip` drops it. Who may do either is the backend's to say.

@@ -63,11 +63,9 @@ interface TafAdaptor extends Adaptor {  // tau's Adaptor
 - **Unregister.** The backend drops the TAF it keeps as its agent `name`; runs of it already started
   go on.
 
-An agent a TAF registered is its **registrant's**, the caller that first registered it, as a run is
-its submitter's (see [A run's life](../spec/protocol.md#a-runs-life)): the registrant registers it
-again and unregisters it, and so does each caller the registrant acts for, and no other caller; one
-that registers a name another's agent has is refused. Whoever reaches the backend's agents may call
-it, as any other of its agents.
+Who may register and unregister, and which names, is the backend's to decide: it refuses a caller
+that may not. Whoever reaches the backend's agents may call an agent a TAF registered, as any other
+of its agents.
 
 An adaptor whose backend runs no TAFs is a plain adaptor, tau's core's: the client runs no TAF
 through it.
