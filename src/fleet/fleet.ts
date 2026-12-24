@@ -111,13 +111,18 @@ function lazily<T>(
   {project, transport}: FleetOptions,
   make: (options: RpcOptions) => T,
 ): <R>(verb: (adaptor: T) => Promise<R>) => Promise<R> {
-  const transportTo = async (): Promise<Transport> =>
-    transport === undefined ? fleetTransport(service) : transport(service);
-  const makeOver = (to: Transport): T =>
-    make(project === undefined ? {transport: to} : {transport: to, project});
+  const makeNow = async (): Promise<T> => {
+    const to =
+      transport === undefined
+        ? await fleetTransport(service)
+        : transport(service);
+    return make(
+      project === undefined ? {transport: to} : {transport: to, project},
+    );
+  };
   let made: Promise<T> | undefined;
   return async verb => {
-    made ??= transportTo().then(makeOver, (error: unknown) => {
+    made ??= makeNow().catch((error: unknown) => {
       made = undefined;
       throw error;
     });
