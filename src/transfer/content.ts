@@ -11,6 +11,7 @@ import path from 'node:path';
 import {pipeline} from 'node:stream/promises';
 import type {CallPaths, Job, Kind} from '../api/model.js';
 import {kindAt} from '../api/paths.js';
+import {article, compareText} from '../api/util.js';
 
 /**
  * Contents, for an adaptor and a backend to use as they will
@@ -82,9 +83,11 @@ const NOTHING: AsyncIterable<Uint8Array> = {
 export async function* readContents(
   sources: readonly ContentSource[],
 ): AsyncGenerator<Content> {
-  for (const {file, from, leave = () => false} of sources) {
+  for (const {file, from, leave} of sources) {
     const entries =
-      typeof from === 'string' ? walkSource(from, leave) : walkSources(from);
+      typeof from === 'string'
+        ? walkSource(from, '', leave)
+        : walkSources(from);
     yield {
       file,
       kind: typeof from === 'string' ? kindAt(from) : 'dir',
@@ -93,15 +96,17 @@ export async function* readContents(
   }
 }
 
-/** The entries of `source`, which is not a symlink. */
+/** The entries of `source`, not a symlink, at `at` in its content. */
 async function* walkSource(
   source: string,
-  leave: (path: string) => boolean,
+  at: string,
+  leave?: (path: string) => boolean,
 ): AsyncGenerator<ContentEntry> {
-  if ((await lstat(source)).isSymbolicLink()) {
+  const stats = await lstat(source);
+  if (stats.isSymbolicLink()) {
     throw new Error(`${source} is a symlink, which a content is not`);
   }
-  yield* walk(source, '', leave);
+  yield* walk(source, at, leave);
 }
 
 /** Several paths: a directory holding each under its base name. */
@@ -110,13 +115,10 @@ async function* walkSources(
 ): AsyncGenerator<ContentEntry> {
   yield {path: '', type: 'dir', mode: 0o755, size: 0, body: NOTHING};
   const sorted = [...sources].sort((a, b) =>
-    path.basename(a) < path.basename(b) ? -1 : 1,
+    compareText(path.basename(a), path.basename(b)),
   );
   for (const source of sorted) {
-    if ((await lstat(source)).isSymbolicLink()) {
-      throw new Error(`${source} is a symlink, which a content is not`);
-    }
-    yield* walk(source, path.basename(source));
+    yield* walkSource(source, path.basename(source));
   }
 }
 
@@ -153,7 +155,8 @@ async function* walk(
     };
   } else if (stats.isDirectory()) {
     yield {path: at, type: 'dir', mode, size: 0, body: NOTHING};
-    for (const entry of (await readdir(file)).sort()) {
+    const entries = await readdir(file);
+    for (const entry of entries.sort()) {
       const inner = at === '' ? entry : `${at}/${entry}`;
       if (!leave(inner)) yield* walk(path.join(file, entry), inner, leave);
     }
@@ -231,25 +234,9 @@ export class ContentTree {
    * comes first.
    */
   add(at: string, type: EntryType, target?: string): string | undefined {
-    const name = at === '' ? this.label : `${this.label}/${at}`;
-    if (this.tree.size === 0) {
-      if (at !== '') return `${name} does not follow its content`;
-      if (type === 'symlink') {
-        return `${name} is a symlink, which a content is not`;
-      }
-    } else {
-      if (
-        at === '' ||
-        at.split('/').some(step => step === '' || step === '.' || step === '..')
-      ) {
-        return `${name}: an entry's name has no empty, \`.\` or \`..\` component`;
-      }
-      if (this.tree.has(at)) return `${name} appears twice`;
-      const parent = at.includes('/') ? at.slice(0, at.lastIndexOf('/')) : '';
-      if (this.tree.get(parent)?.type !== 'dir') {
-        return `${name} does not follow its directory`;
-      }
-    }
+    const problem =
+      this.tree.size === 0 ? this.rootProblem(at, type) : this.innerProblem(at);
+    if (problem !== undefined) return problem;
     this.tree.set(at, target === undefined ? {type} : {type, target});
     return undefined;
   }
@@ -257,65 +244,97 @@ export class ContentTree {
   /** The symlinks that break the spec, once every entry is added. */
   linkProblems(): string[] {
     const problems: string[] = [];
-    const label = this.label;
     for (const [at, {type, target}] of this.tree) {
       if (type !== 'symlink') continue;
-      const problem = (text: string): void => {
-        problems.push(`${label}/${at}: ${text}`);
-      };
-      let hops = 1;
-      let directory = at.split('/').slice(0, -1);
-      let steps = (target as string).split('/');
-      if ((target as string).startsWith('/')) {
-        problem(
-          `leads to the absolute path ${target}; a symlink in a content is relative`,
-        );
-        continue;
-      }
-      for (;;) {
-        const step = steps.shift();
-        if (step === undefined) break;
-        if (step === '' || step === '.') continue;
-        if (step === '..') {
-          if (directory.length === 0) {
-            problem('leads outside its content');
-            break;
-          }
-          directory.pop();
-          continue;
-        }
-        const next = [...directory, step].join('/');
-        const found = this.tree.get(next);
-        if (found === undefined) {
-          problem(`leads to ${label}/${next}, which does not exist`);
-          break;
-        }
-        if (found.type === 'symlink') {
-          if (++hops > MAX_HOPS) {
-            problem('is a loop of symlinks');
-            break;
-          }
-          if ((found.target as string).startsWith('/')) {
-            problem(
-              `leads through ${label}/${next} to the absolute path ${found.target}; a symlink in a content is relative`,
-            );
-            break;
-          }
-          steps = [...(found.target as string).split('/'), ...steps];
-          continue;
-        }
-        if (
-          found.type === 'file' &&
-          steps.some(rest => rest !== '' && rest !== '.')
-        ) {
-          problem(`leads into ${label}/${next}, which is a file`);
-          break;
-        }
-        directory = [...directory, step];
+      const problem = this.linkProblem(at, target as string);
+      if (problem !== undefined) {
+        problems.push(`${this.label}/${at}: ${problem}`);
       }
     }
     return problems;
   }
+
+  /** Why the first entry is not the content's own. */
+  private rootProblem(at: string, type: EntryType): string | undefined {
+    if (at !== '') return `${this.label}/${at} does not follow its content`;
+    if (type === 'symlink') {
+      return `${this.label} is a symlink, which a content is not`;
+    }
+    return undefined;
+  }
+
+  /** Why an entry after the first does not fit those before it. */
+  private innerProblem(at: string): string | undefined {
+    const name = at === '' ? this.label : `${this.label}/${at}`;
+    const steps = at.split('/');
+    if (steps.some(step => ['', '.', '..'].includes(step))) {
+      return `${name}: an entry's name has no empty, \`.\` or \`..\` component`;
+    }
+    if (this.tree.has(at)) return `${name} appears twice`;
+    const parent = steps.slice(0, -1).join('/');
+    if (this.tree.get(parent)?.type !== 'dir') {
+      return `${name} does not follow its directory`;
+    }
+    return undefined;
+  }
+
+  /** Why the symlink at `at`, to `target`, breaks the spec, if it does. */
+  private linkProblem(at: string, target: string): string | undefined {
+    if (target.startsWith('/')) {
+      return `leads to the absolute path ${target}; a symlink in a content is relative`;
+    }
+    let hops = 1;
+    // The directory it has led to so far, and the steps left from there.
+    const directory = at.split('/').slice(0, -1);
+    let steps = stepsOf(target);
+    for (let step = steps.shift(); step !== undefined; step = steps.shift()) {
+      if (step === '..') {
+        if (directory.length === 0) return 'leads outside its content';
+        directory.pop();
+        continue;
+      }
+      const next = [...directory, step].join('/');
+      const problem = this.stepProblem(next, hops, steps.length === 0);
+      if (problem !== undefined) return problem;
+      const found = this.tree.get(next);
+      if (found?.type === 'symlink') {
+        hops++;
+        steps = [...stepsOf(found.target as string), ...steps];
+      } else {
+        directory.push(step);
+      }
+    }
+    return undefined;
+  }
+
+  /**
+   * Why a symlink cannot lead to what is at `at`, `hops` symlinks followed
+   * before, or, when that is not the `last` step, through it.
+   */
+  private stepProblem(
+    at: string,
+    hops: number,
+    last: boolean,
+  ): string | undefined {
+    const name = `${this.label}/${at}`;
+    const found = this.tree.get(at);
+    if (found === undefined) return `leads to ${name}, which does not exist`;
+    if (found.type === 'file' && !last) {
+      return `leads into ${name}, which is a file`;
+    }
+    if (found.type !== 'symlink') return undefined;
+    if (hops === MAX_HOPS) return 'is a loop of symlinks';
+    const target = found.target as string;
+    if (target.startsWith('/')) {
+      return `leads through ${name} to the absolute path ${target}; a symlink in a content is relative`;
+    }
+    return undefined;
+  }
+}
+
+/** The steps of a symlink's target, but those that stay where they are. */
+function stepsOf(target: string): string[] {
+  return target.split('/').filter(step => step !== '' && step !== '.');
 }
 
 /**
@@ -344,35 +363,8 @@ export async function* checkContents(
         `${label} is ${article(content.kind)}, where ${article(kind)} goes`,
       );
     }
-    const tree = new ContentTree(label);
-    const entries = async function* (): AsyncGenerator<ContentEntry> {
-      let empty = true;
-      for await (const entry of content.entries) {
-        empty = false;
-        const problem = tree.add(entry.path, entry.type, entry.target);
-        if (problem !== undefined) refuse(problem);
-        if (
-          entry.path === '' &&
-          entry.type !== (kind === 'dir' ? 'dir' : 'file')
-        ) {
-          refuse(
-            `${label} is ${article(kind === 'dir' ? 'file' : 'dir')}, where ${article(kind)} goes`,
-          );
-        }
-        if (kind === 'file' && entry.path !== '') {
-          refuse(`${label} is a file, which holds no ${entry.path}`);
-        }
-        yield entry;
-      }
-      if (empty) refuse(`the content of ${label} has no entries`);
-      const problems = tree.linkProblems();
-      if (problems.length > 0) refuse(problems.join('; '));
-    };
-    const reading = entries();
-    yield {
-      ...content,
-      entries: {[Symbol.asyncIterator]: () => ({next: () => reading.next()})},
-    };
+    const reading = checkedEntries(content, kind, refuse);
+    yield {...content, entries: keptOpen(reading)};
     for await (const _ of reading) {
       // What was not read of it, so that it is checked whole before the next.
     }
@@ -383,6 +375,48 @@ export async function* checkContents(
   }
 }
 
-function article(kind: Kind): string {
-  return kind === 'dir' ? 'a directory' : 'a file';
+/** The entries of `content`, of `kind`, as they come, each checked. */
+async function* checkedEntries(
+  content: Content,
+  kind: Kind,
+  refuse: (problem: string) => never,
+): AsyncGenerator<ContentEntry> {
+  const label = content.file;
+  const tree = new ContentTree(label);
+  let empty = true;
+  for await (const entry of content.entries) {
+    empty = false;
+    const problem =
+      tree.add(entry.path, entry.type, entry.target) ??
+      kindProblem(label, kind, entry);
+    if (problem !== undefined) refuse(problem);
+    yield entry;
+  }
+  if (empty) refuse(`the content of ${label} has no entries`);
+  const problems = tree.linkProblems();
+  if (problems.length > 0) refuse(problems.join('; '));
+}
+
+/** Why `entry` is not one of the content `label`, which is of `kind`. */
+function kindProblem(
+  label: string,
+  kind: Kind,
+  {path: at, type}: ContentEntry,
+): string | undefined {
+  if (at === '' && type !== kind) {
+    const other = kind === 'dir' ? 'file' : 'dir';
+    return `${label} is ${article(other)}, where ${article(kind)} goes`;
+  }
+  if (at !== '' && kind === 'file') {
+    return `${label} is a file, which holds no ${at}`;
+  }
+  return undefined;
+}
+
+/**
+ * `reading` for a reader that may stop early: without its `return`, so that
+ * what is left of it can still be read.
+ */
+export function keptOpen<T>(reading: AsyncGenerator<T>): AsyncIterable<T> {
+  return {[Symbol.asyncIterator]: () => ({next: () => reading.next()})};
 }

@@ -187,12 +187,11 @@ export function describeTaf(
   name: string = tafName(taf.dir),
 ): Agent {
   if (!AGENT_NAME.test(name)) throw new TypeError(notAgentName(name));
-  return readAgent({
-    name,
-    ...(taf.description === undefined ? {} : {description: taf.description}),
-    files: taf.files,
-    ...(taf.args === undefined ? {} : {args: taf.args}),
-  });
+  const {description, files, args} = taf;
+  const agent: {-readonly [key in keyof Agent]: Agent[key]} = {name, files};
+  if (description !== undefined) agent.description = description;
+  if (args !== undefined) agent.args = args;
+  return readAgent(agent);
 }
 
 /**

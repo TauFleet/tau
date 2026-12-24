@@ -12,7 +12,7 @@ import type {
   Status,
   Trace,
 } from '../api/model.js';
-import {messageOf} from '../api/util.js';
+import {compareText, messageOf} from '../api/util.js';
 import {
   type Admitted,
   admit,
@@ -91,7 +91,7 @@ export class FakeBackend implements Backend {
     return {
       agents: [...this.named.values()]
         .map(({agent}) => agent)
-        .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0)),
+        .sort((a, b) => compareText(a.name, b.name)),
     };
   }
 

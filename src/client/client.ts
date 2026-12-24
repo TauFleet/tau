@@ -12,6 +12,7 @@ import {
   kindAt,
   type RunList,
   type Outcome,
+  type Report,
   type ResolvedCall,
   resolveCall,
   type Status,
@@ -293,213 +294,255 @@ async function answered<T>(
 
 /** A client of `options.adaptors`. */
 export function createClient(options: ClientOptions): TauClient {
-  const {adaptors} = options;
-  const fallback = options.adaptor ?? Object.keys(adaptors)[0];
-  if (fallback === undefined) throw new Error('a client needs an adaptor');
-  const adaptorNamed = (name: string): Adaptor => {
-    const adaptor = adaptors[name];
-    if (adaptor === undefined) {
-      throw new Error(
-        `no adaptor ${JSON.stringify(name)}; there are ${Object.keys(adaptors).join(', ')}`,
-      );
-    }
-    return adaptor;
-  };
-  adaptorNamed(fallback);
-  /**
-   * The run `their` of the adaptor `name`, by its id, `id`, holding `held`, the
-   * targets its call gave.
-   */
-  const runOf = (
-    id: string,
-    name: string,
-    their: string,
-    held: Targets,
-  ): TauRun => {
-    const adaptor = adaptorNamed(name);
-    const run: TauRun = {
-      id,
-      async status({signal} = {}) {
-        signal?.throwIfAborted();
-        return adaptor.status(their, signal);
-      },
-      async result({targets, cwd = process.cwd(), signal} = {}) {
-        signal?.throwIfAborted();
-        const at = targets === undefined ? held : targetsOf(targets, cwd);
-        checkTargets(at);
-        const {result, report} = await adaptor.result(their, at, signal);
-        // The adaptor checked what the backend gave back; this checks the
-        // adaptor.
-        try {
-          checkReportTargets(report, at);
-        } catch (error) {
-          return {
-            result,
-            ok: false,
-            text: report.text,
-            failure: `the adaptor ${name} broke the protocol: ${messageOf(error)}`,
-          };
-        }
-        const {ok, text, failure} = report;
-        return failure === undefined
-          ? {result, ok, text}
-          : {result, ok, text, failure};
-      },
-      async trace({signal} = {}) {
-        signal?.throwIfAborted();
-        return adaptor.trace(their, signal);
-      },
-      async finish(options = {}) {
-        const pause = pauses(options.signal);
-        const status = () => run.status(options);
-        while ((await answered(status, options, pause)).state !== 'ended') {
-          await pause();
-        }
-        return answered(() => run.result(options), options, pause);
-      },
-      release: () => adaptor.release(their),
-    };
-    return run;
-  };
-
-  /** The agent `agent` of the adaptor `name`'s backend, described. */
-  const describe = async (
-    agent: string,
-    name: string,
-    signal: AbortSignal | undefined,
-  ): Promise<Agent> => {
-    signal?.throwIfAborted();
-    return adaptorNamed(name).describe(agent, signal);
-  };
-
-  /** `call` of `agent` resolved against its description, as a run checks it. */
-  const resolve = async (
-    agent: string | Omit<Brought, 'submit'>,
-    call: Call,
-    {cwd = process.cwd(), adaptor: name = fallback, signal}: CheckOptions,
-    later: boolean,
-  ): Promise<{agent: Agent; resolved: ResolvedCall}> => {
-    signal?.throwIfAborted();
-    const described =
-      typeof agent === 'string'
-        ? await describe(agent, name, signal)
-        : agent.agent;
-    const resolved = resolveCall(described, call, cwd, {later});
-    if (typeof agent !== 'string') agent.check?.(resolved);
-    checkInputs(resolved);
-    return {agent: described, resolved};
-  };
-
-  /**
-   * Start a run of `agent` for `call`, which, `later`, may leave out the paths
-   * of `out` files.
-   */
-  const begin = async (
-    agent: string | Brought,
-    call: Call,
-    options: CheckOptions,
-    later: boolean,
-  ): Promise<TauRun> => {
-    const {adaptor: name = fallback, signal} = options;
-    // An agent the caller brings is handed over its own way, its run then the
-    // adaptor's.
-    const adaptor = adaptorNamed(name);
-    const {agent: described, resolved} = await resolve(
-      agent,
-      call,
-      options,
-      later,
-    );
-    const files: Record<string, CallFile> = {};
-    const inputs: Record<string, CallPaths> = {};
-    const targets: Record<string, string> = {};
-    for (const [file, given] of Object.entries(resolved.files)) {
-      const from = resolved.paths[file];
-      if (given.mode !== 'in' && from !== undefined) {
-        targets[file] = from as string;
-      }
-      if (given.mode === 'out') {
-        files[file] = given;
-        continue;
-      }
-      files[file] = {
-        ...given,
-        kind: typeof from === 'string' ? kindAt(from) : 'dir',
-      };
-      inputs[file] = from as CallPaths;
-    }
-    const job: Job = {
-      agent: described.name,
-      envelope: {files, args: resolved.args},
-      inputs,
-    };
-    const their = await (typeof agent === 'string' ? adaptor : agent).submit(
-      job,
-      signal,
-    );
-    return runOf(`${name}:${their}`, name, their, targets);
-  };
-
-  const client: TauClient = {
+  const adaptors = new Adaptors(options);
+  const {fallback} = adaptors;
+  return {
     async agents({adaptor = fallback, signal} = {}) {
       signal?.throwIfAborted();
-      return adaptorNamed(adaptor).agents(signal);
+      return adaptors.named(adaptor).agents(signal);
     },
-    async describe(agent, {adaptor = fallback, signal} = {}) {
-      return describe(agent, adaptor, signal);
-    },
+    describe: (agent, {adaptor = fallback, signal} = {}) =>
+      describe(adaptors, agent, adaptor, signal),
     async check(agent, call, options = {}) {
-      return (await resolve(agent, call, options, false)).resolved;
+      const {resolved} = await resolve(adaptors, agent, call, options, false);
+      return resolved;
     },
-    start: (agent, call, options = {}) => begin(agent, call, options, true),
+    start: (agent, call, options = {}) =>
+      begin(adaptors, agent, call, options, true),
     hydrate(id) {
       const at = id.indexOf(':');
       if (at <= 0) {
         throw new Error(`no run ${id}: a run's id is <adaptor>:<its id>`);
       }
-      return runOf(id, id.slice(0, at), id.slice(at + 1), {});
+      return runOf(adaptors, id.slice(0, at), id.slice(at + 1), {});
     },
     async run(agent, call, {trace, ...options} = {}) {
-      const run = await begin(agent, call, options, false);
-      let result: Result;
-      try {
-        result = await run.finish(options);
-        if (trace !== undefined) {
-          await trace(
-            await answered(
-              () => run.trace(options),
-              options,
-              pauses(options.signal),
-            ),
-          );
-        }
-      } catch (error) {
-        try {
-          await run.release();
-        } catch (releasing) {
-          throw new AggregateError(
-            [error, releasing],
-            `the run ${run.id} failed, and could not be released: ${messageOf(releasing)}`,
-          );
-        }
-        throw error;
-      }
-      try {
-        await run.release();
-      } catch (error) {
-        // Its result is had: the run is left to its backend.
-        if (!(error instanceof BackendUnreachable)) throw error;
-      }
+      const run = await begin(adaptors, agent, call, options, false);
+      const result = await finishOrRelease(run, options, trace);
+      await releaseFinished(run);
       return result;
     },
     async runs({adaptor = fallback, signal} = {}) {
       signal?.throwIfAborted();
-      const {runs, missing} = await adaptorNamed(adaptor).runs(signal);
-      return {
-        runs: runs.map(run => ({...run, id: `${adaptor}:${run.id}`})),
-        missing,
-      };
+      const {runs, missing} = await adaptors.named(adaptor).runs(signal);
+      const listed = runs.map(run => ({...run, id: `${adaptor}:${run.id}`}));
+      return {runs: listed, missing};
     },
   };
-  return client;
+}
+
+/** A client's adaptors, by name, and the one a verb goes through by default. */
+class Adaptors {
+  readonly fallback: string;
+  private readonly byName: {readonly [name: string]: Adaptor};
+
+  constructor({adaptors, adaptor}: ClientOptions) {
+    const fallback = adaptor ?? Object.keys(adaptors)[0];
+    if (fallback === undefined) throw new Error('a client needs an adaptor');
+    this.fallback = fallback;
+    this.byName = adaptors;
+    this.named(fallback);
+  }
+
+  /** The adaptor `name`; throws, naming those there are, without one. */
+  named(name: string): Adaptor {
+    const adaptor = this.byName[name];
+    if (adaptor === undefined) {
+      const names = Object.keys(this.byName).join(', ');
+      throw new Error(`no adaptor ${JSON.stringify(name)}; there are ${names}`);
+    }
+    return adaptor;
+  }
+}
+
+/** The agent `agent` of the adaptor `name`'s backend, described. */
+async function describe(
+  adaptors: Adaptors,
+  agent: string,
+  name: string,
+  signal: AbortSignal | undefined,
+): Promise<Agent> {
+  signal?.throwIfAborted();
+  return adaptors.named(name).describe(agent, signal);
+}
+
+/**
+ * `call` of `agent` resolved against its description, as a run checks it;
+ * `later`, it may leave out the paths of `out` files.
+ */
+async function resolve(
+  adaptors: Adaptors,
+  agent: string | Omit<Brought, 'submit'>,
+  call: Call,
+  {
+    cwd = process.cwd(),
+    adaptor: name = adaptors.fallback,
+    signal,
+  }: CheckOptions,
+  later: boolean,
+): Promise<{agent: Agent; resolved: ResolvedCall}> {
+  signal?.throwIfAborted();
+  const described =
+    typeof agent === 'string'
+      ? await describe(adaptors, agent, name, signal)
+      : agent.agent;
+  const resolved = resolveCall(described, call, cwd, {later});
+  if (typeof agent !== 'string') agent.check?.(resolved);
+  checkInputs(resolved);
+  return {agent: described, resolved};
+}
+
+/**
+ * Start a run of `agent` for `call`, which, `later`, may leave out the paths
+ * of `out` files.
+ */
+async function begin(
+  adaptors: Adaptors,
+  agent: string | Brought,
+  call: Call,
+  options: CheckOptions,
+  later: boolean,
+): Promise<TauRun> {
+  const {adaptor: name = adaptors.fallback, signal} = options;
+  const adaptor = adaptors.named(name);
+  const {agent: described, resolved} = await resolve(
+    adaptors,
+    agent,
+    call,
+    options,
+    later,
+  );
+  const {job, targets} = jobOf(described, resolved);
+  // An agent the caller brings is handed over its own way, its run then the
+  // adaptor's.
+  const taker = typeof agent === 'string' ? adaptor : agent;
+  const their = await taker.submit(job, signal);
+  return runOf(adaptors, name, their, targets);
+}
+
+/**
+ * `call` of `agent`, resolved and checked, as a job for an adaptor, and where
+ * the call wants its outputs.
+ */
+function jobOf(agent: Agent, call: ResolvedCall): {job: Job; targets: Targets} {
+  const files: Record<string, CallFile> = {};
+  const inputs: Record<string, CallPaths> = {};
+  const targets: Record<string, string> = {};
+  for (const [name, file] of Object.entries(call.files)) {
+    const at = call.paths[name];
+    if (file.mode !== 'in' && at !== undefined) targets[name] = at as string;
+    if (file.mode === 'out') {
+      files[name] = file;
+      continue;
+    }
+    const kind = typeof at === 'string' ? kindAt(at) : 'dir';
+    files[name] = {...file, kind};
+    inputs[name] = at as CallPaths;
+  }
+  const envelope = {files, args: call.args};
+  return {job: {agent: agent.name, envelope, inputs}, targets};
+}
+
+/**
+ * The run `their` of the adaptor `name`, holding `held`, the targets its call
+ * gave.
+ */
+function runOf(
+  adaptors: Adaptors,
+  name: string,
+  their: string,
+  held: Targets,
+): TauRun {
+  const adaptor = adaptors.named(name);
+  const run: TauRun = {
+    id: `${name}:${their}`,
+    async status({signal} = {}) {
+      signal?.throwIfAborted();
+      return adaptor.status(their, signal);
+    },
+    async result({targets, cwd = process.cwd(), signal} = {}) {
+      signal?.throwIfAborted();
+      const at = targets === undefined ? held : targetsOf(targets, cwd);
+      checkTargets(at);
+      const {result, report} = await adaptor.result(their, at, signal);
+      return {result, ...outcomeOf(report, at, name)};
+    },
+    async trace({signal} = {}) {
+      signal?.throwIfAborted();
+      return adaptor.trace(their, signal);
+    },
+    async finish(options = {}) {
+      const pause = pauses(options.signal);
+      const askStatus = () => run.status(options);
+      let status = await answered(askStatus, options, pause);
+      while (status.state !== 'ended') {
+        await pause();
+        status = await answered(askStatus, options, pause);
+      }
+      return answered(() => run.result(options), options, pause);
+    },
+    release: () => adaptor.release(their),
+  };
+  return run;
+}
+
+/**
+ * How a run ended, as `report` of the adaptor `name` says, whose outputs it put
+ * at `targets`: failed, for a report that lacks one of them. The adaptor
+ * checked what the backend gave back; this checks the adaptor.
+ */
+function outcomeOf(report: Report, targets: Targets, name: string): Outcome {
+  const {ok, text, failure} = report;
+  try {
+    checkReportTargets(report, targets);
+  } catch (error) {
+    const problem = messageOf(error);
+    return {
+      ok: false,
+      text,
+      failure: `the adaptor ${name} broke the protocol: ${problem}`,
+    };
+  }
+  return failure === undefined ? {ok, text} : {ok, text, failure};
+}
+
+/**
+ * Finish `run`, and give its trace to `trace`, if any; what stops either
+ * releases the run, and is thrown on.
+ */
+async function finishOrRelease(
+  run: TauRun,
+  options: FinishOptions,
+  trace: RunOptions['trace'],
+): Promise<Result> {
+  try {
+    const result = await run.finish(options);
+    if (trace !== undefined) {
+      const pause = pauses(options.signal);
+      await trace(await answered(() => run.trace(options), options, pause));
+    }
+    return result;
+  } catch (error) {
+    try {
+      await run.release();
+    } catch (releasing) {
+      throw new AggregateError(
+        [error, releasing],
+        `the run ${run.id} failed, and could not be released: ${messageOf(releasing)}`,
+      );
+    }
+    throw error;
+  }
+}
+
+/**
+ * Release `run`, whose result is had: a backend that cannot be reached is left
+ * the run.
+ */
+async function releaseFinished(run: TauRun): Promise<void> {
+  try {
+    await run.release();
+  } catch (error) {
+    if (!(error instanceof BackendUnreachable)) throw error;
+  }
 }

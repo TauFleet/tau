@@ -108,21 +108,34 @@ function moduleOf(file: string): string {
     : folder.join('/') || '.';
 }
 
+/**
+ * What each source in `folder`, tests and their helpers aside, imports by a
+ * path relative to it.
+ */
+function importsIn(folder: string): Array<{file: string; specifier: string}> {
+  const sources = readdirSync(folder).filter(
+    name => name.endsWith('.ts') && !name.includes('.test.'),
+  );
+  return sources.flatMap(file => {
+    const text = readFileSync(path.join(folder, file), 'utf8');
+    const imports = text.matchAll(
+      /^(?:import|export)[^;]*? from '(\.\.?\/[^']+)';$/gmu,
+    );
+    return [...imports].map(([, specifier]) => ({
+      file,
+      specifier: specifier as string,
+    }));
+  });
+}
+
 test('each module imports only what it may', () => {
   const problems: string[] = [];
   for (const [module, allowed] of Object.entries(ALLOWED)) {
     const folder = path.join(src, module);
-    for (const file of readdirSync(folder).filter(
-      name => name.endsWith('.ts') && !name.includes('.test.'),
-    )) {
-      const text = readFileSync(path.join(folder, file), 'utf8');
-      for (const [, specifier] of text.matchAll(
-        /^(?:import|export)[^;]*? from '(\.\.?\/[^']+)';$/gmu,
-      )) {
-        const imported = moduleOf(path.resolve(folder, specifier as string));
-        if (imported !== module && !allowed.includes(imported)) {
-          problems.push(`${module}/${file} imports ${specifier}`);
-        }
+    for (const {file, specifier} of importsIn(folder)) {
+      const imported = moduleOf(path.resolve(folder, specifier));
+      if (imported !== module && !allowed.includes(imported)) {
+        problems.push(`${module}/${file} imports ${specifier}`);
       }
     }
   }

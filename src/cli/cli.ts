@@ -13,8 +13,14 @@ import {
 } from '../api/index.js';
 import type {Adaptor} from '../adaptor/index.js';
 import type {TafAdaptor} from '../taf/adaptor/adaptor.js';
-import type {Result, TauClient} from '../client/client.js';
-import type {TafClient} from '../taf/client/index.js';
+import type {
+  Result,
+  ResultOptions,
+  RunOptions,
+  TauClient,
+  TauRun,
+} from '../client/client.js';
+import type {RegisterOptions, TafClient} from '../taf/client/index.js';
 import {traceLines} from '../client/trace.js';
 import {messageOf} from '../api/util.js';
 import {
@@ -22,7 +28,7 @@ import {
   defaultTafClient,
   type DefaultTafClientOptions,
 } from '../setup/index.js';
-import {config, ConfigUsageError} from './config.js';
+import {config, type ConfigCommand, ConfigUsageError} from './config.js';
 import {usageOf} from './usage.js';
 
 /** The `tau` command (docs/spec/client.md#the-tau-command). */
@@ -128,17 +134,17 @@ const TARGETS = {
 } as const;
 
 /**
- * What each verb takes: its target, an agent, a run's id, a TAF's directory,
- * an agent's name, or nothing; whether pairs, a call's or targets; and which
+ * What a verb takes: its target, an agent, a run's id, a TAF's directory, an
+ * agent's name, or nothing; whether pairs, a call's or targets; and which
  * options.
  */
-const VERBS: {
-  readonly [verb: string]: {
-    readonly target: keyof typeof TARGETS | 'none';
-    readonly pairs?: 'call' | 'targets';
-    readonly options: readonly Option[];
-  };
-} = {
+interface Takes {
+  readonly target: keyof typeof TARGETS | 'none';
+  readonly pairs?: 'call' | 'targets';
+  readonly options: readonly Option[];
+}
+
+const VERBS: {readonly [verb: string]: Takes} = {
   agents: {target: 'none', options: ['adaptor']},
   describe: {target: 'agent', options: ['adaptor']},
   usage: {target: 'agent', options: ['adaptor']},
@@ -197,20 +203,10 @@ export async function main(
     return 0;
   }
   try {
-    const options: DefaultTafClientOptions = {
-      cwd: context.cwd,
-      env: context.env,
-      ...(command.values.adaptor === undefined
-        ? {}
-        : {adaptor: command.values.adaptor}),
-      ...(context.adaptors === undefined ? {} : {adaptors: context.adaptors}),
-      ...(context.tafAdaptors === undefined
-        ? {}
-        : {tafAdaptors: context.tafAdaptors}),
-    };
+    const options = clientOptions(command, context);
     const client = await defaultClient(options);
     const tafs = await defaultTafClient(options);
-    return await execute(command, client, tafs, context);
+    return await new Execution(command, client, tafs, context).perform();
   } catch (error) {
     if (context.signal?.aborted === true) {
       context.stderr(`tau: ${messageOf(error)}\n`);
@@ -224,6 +220,21 @@ export async function main(
     return 3;
   }
 }
+
+/** What the clients `command` runs on are made of, as it and `context` say. */
+function clientOptions(
+  {values}: Command,
+  {cwd, env, adaptors, tafAdaptors}: CliContext,
+): DefaultTafClientOptions {
+  const options: Writable<DefaultTafClientOptions> = {cwd, env};
+  if (values.adaptor !== undefined) options.adaptor = values.adaptor;
+  if (adaptors !== undefined) options.adaptors = adaptors;
+  if (tafAdaptors !== undefined) options.tafAdaptors = tafAdaptors;
+  return options;
+}
+
+/** A `T` whose keys can be set. */
+type Writable<T> = {-readonly [key in keyof T]: T[key]};
 
 /**
  * `tau exec <program> [arg …]`: run `program` with this `node`, its args
@@ -269,34 +280,11 @@ async function configure(
   context: CliContext,
 ): Promise<number> {
   try {
-    let parsed;
-    try {
-      parsed = parseArgs({
-        args: [...argv],
-        allowPositionals: true,
-        strict: true,
-        options: {unset: {type: 'boolean'}},
-      });
-    } catch (error) {
-      throw new ConfigUsageError(messageOf(error));
-    }
-    const [key, value, ...more] = parsed.positionals;
-    if (more.length > 0) {
-      throw new ConfigUsageError(`tau config takes no ${more.join(' ')}`);
-    }
-    context.stdout(
-      await config(
-        {
-          ...(key === undefined ? {} : {key}),
-          ...(value === undefined ? {} : {value}),
-          unset: parsed.values.unset === true,
-        },
-        context,
-        context.adaptors === undefined
-          ? undefined
-          : Object.keys(context.adaptors),
-      ),
-    );
+    const adaptors =
+      context.adaptors === undefined
+        ? undefined
+        : Object.keys(context.adaptors);
+    context.stdout(await config(configCommandOf(argv), context, adaptors));
     return 0;
   } catch (error) {
     if (error instanceof ConfigUsageError) {
@@ -308,153 +296,272 @@ async function configure(
   }
 }
 
-/**
- * Do what `command` asks of `client`, or, for a TAF, of `tafs`; gives the exit
- * code.
- */
-async function execute(
-  command: Command,
-  client: TauClient,
-  tafs: TafClient,
-  context: CliContext,
-): Promise<number> {
-  const {verb, target, values} = command;
-  // An agent by its name is the client's, a TAF by its directory the TAF
-  // client's, whose verbs are the same.
-  const dir = tafDirOf(target, context.cwd);
-  const agent = dir ?? target;
-  const agents: Pick<TafClient, 'describe' | 'check' | 'start' | 'run'> =
-    dir === undefined ? client : tafs;
-  const signal = context.signal === undefined ? {} : {signal: context.signal};
-  const print = (result: Result): number => {
-    if (values.text === true) {
-      if (result.text !== '') {
-        context.stdout(
-          result.text.endsWith('\n') ? result.text : `${result.text}\n`,
-        );
-      }
-      if (result.failure !== undefined) {
-        context.stderr(`tau: ${result.failure}\n`);
-      }
-    } else {
-      context.stdout(`${JSON.stringify(result)}\n`);
-    }
-    return result.ok ? 0 : 1;
+/** The command line `argv` of `tau config`, read. Throws what is not one. */
+function configCommandOf(argv: readonly string[]): ConfigCommand {
+  let parsed;
+  try {
+    parsed = parseArgs({
+      args: [...argv],
+      allowPositionals: true,
+      strict: true,
+      options: {unset: {type: 'boolean'}},
+    });
+  } catch (error) {
+    throw new ConfigUsageError(messageOf(error));
+  }
+  const [key, value, ...more] = parsed.positionals;
+  if (more.length > 0) {
+    throw new ConfigUsageError(`tau config takes no ${more.join(' ')}`);
+  }
+  const command: Writable<ConfigCommand> = {
+    unset: parsed.values.unset === true,
   };
-  const writeTrace =
-    values.trace === undefined
-      ? undefined
-      : async (trace: Trace): Promise<void> => {
-          const file = path.resolve(context.cwd, values.trace as string);
-          await mkdir(path.dirname(file), {recursive: true});
-          await writeFile(file, traceLines(trace));
-        };
-  const unreachable = (error: Error): void => {
-    context.stderr(
+  if (key !== undefined) command.key = key;
+  if (value !== undefined) command.value = value;
+  return command;
+}
+
+/**
+ * A command, done by `client`, or, for a TAF, by `tafs`; each verb gives the
+ * exit code.
+ */
+class Execution {
+  /** What a verb is stopped by: the command's interrupt, if it has one. */
+  private readonly abort: {readonly signal?: AbortSignal};
+  /** The directory of the TAF the command names; none for an agent's name. */
+  private readonly dir: string | undefined;
+  /** The agent, as `agents` names it. */
+  private readonly agent: string;
+  /**
+   * An agent by its name is the client's, a TAF by its directory the TAF
+   * client's, whose verbs are the same.
+   */
+  private readonly agents: Pick<
+    TafClient,
+    'describe' | 'check' | 'start' | 'run'
+  >;
+
+  constructor(
+    private readonly command: Command,
+    private readonly client: TauClient,
+    private readonly tafs: TafClient,
+    private readonly context: CliContext,
+  ) {
+    const {signal, cwd} = context;
+    this.abort = signal === undefined ? {} : {signal};
+    this.dir = tafDirOf(command.target, cwd);
+    this.agent = this.dir ?? command.target;
+    this.agents = this.dir === undefined ? client : tafs;
+  }
+
+  /** Do what the command asks. */
+  async perform(): Promise<number> {
+    switch (this.command.verb) {
+      case 'agents':
+        return this.listAgents();
+      case 'describe':
+        return this.describe();
+      case 'usage':
+        return this.usage();
+      case 'check':
+        return this.check();
+      case 'run':
+        return this.run();
+      case 'start':
+        return this.start();
+      case 'status':
+        return this.status();
+      case 'result':
+        return this.result();
+      case 'trace':
+        return this.trace();
+      case 'finish':
+        return this.finish();
+      case 'runs':
+        return this.listRuns();
+      case 'register':
+        return this.register();
+      case 'unregister':
+        return this.unregister();
+      default:
+        return this.release();
+    }
+  }
+
+  // The verbs of the backend.
+
+  private async listAgents(): Promise<number> {
+    const {agents, missing} = await this.client.agents(this.abort);
+    this.context.stdout(agentLines(agents));
+    this.context.stderr(missingLines(missing));
+    return 0;
+  }
+
+  private async listRuns(): Promise<number> {
+    const {runs, missing} = await this.client.runs(this.abort);
+    for (const run of runs) {
+      this.context.stdout(`${JSON.stringify(run)}\n`);
+    }
+    this.context.stderr(missingLines(missing));
+    return 0;
+  }
+
+  private async register(): Promise<number> {
+    const {target, values} = this.command;
+    const dir = path.resolve(this.context.cwd, target);
+    const options: Writable<RegisterOptions> = {...this.abort};
+    if (values.name !== undefined) options.name = values.name;
+    const {name} = await this.tafs.register(dir, options);
+    this.context.stdout(`${name}\n`);
+    return 0;
+  }
+
+  private async unregister(): Promise<number> {
+    await this.tafs.unregister(this.command.target, this.abort);
+    return 0;
+  }
+
+  // The verbs of an agent.
+
+  private async describe(): Promise<number> {
+    const agent = await this.described();
+    this.context.stdout(`${JSON.stringify(agent, undefined, 2)}\n`);
+    return 0;
+  }
+
+  private async usage(): Promise<number> {
+    const agent = await this.described();
+    this.context.stdout(usageOf(agent, this.command.target));
+    return 0;
+  }
+
+  private async check(): Promise<number> {
+    const {command, context, agent} = this;
+    const {target} = command;
+    const {files} = await this.described();
+    if (!givesCall(command)) {
+      const what = this.dir === undefined ? 'an agent' : 'a TAF';
+      context.stdout(`${target}: ${what}\n`);
+      return 0;
+    }
+    const call = await callOf(command, context, files);
+    await this.agents.check(agent, call, {cwd: context.cwd, ...this.abort});
+    context.stdout(`${target}: the call fits the agent\n`);
+    return 0;
+  }
+
+  private async run(): Promise<number> {
+    const {files} = await this.described();
+    const call = await callOf(this.command, this.context, files);
+    const options: Writable<RunOptions> = {
+      cwd: this.context.cwd,
+      ...this.abort,
+      unreachable: error => this.sayUnreachable(error),
+    };
+    const file = this.command.values.trace;
+    if (file !== undefined) {
+      options.trace = trace => this.writeTrace(file, trace);
+    }
+    return this.print(await this.agents.run(this.agent, call, options));
+  }
+
+  private async start(): Promise<number> {
+    const {cwd} = this.context;
+    const {files} = await this.described();
+    const call = await callOf(this.command, this.context, files);
+    const options = {cwd, ...this.abort};
+    const {id} = await this.agents.start(this.agent, call, options);
+    this.context.stdout(`${id}\n`);
+    return 0;
+  }
+
+  private described(): Promise<Agent> {
+    return this.agents.describe(this.agent, this.abort);
+  }
+
+  // The verbs of a run.
+
+  private async status(): Promise<number> {
+    const status = await this.hydrated().status(this.abort);
+    this.context.stdout(`${JSON.stringify(status)}\n`);
+    return 0;
+  }
+
+  private async result(): Promise<number> {
+    const run = this.hydrated();
+    return this.print(await run.result(this.resultOptions()));
+  }
+
+  private async trace(): Promise<number> {
+    const trace = await this.hydrated().trace(this.abort);
+    this.context.stdout(traceLines(trace));
+    return 0;
+  }
+
+  /**
+   * What stops the finishing releases nothing; once it finished, its trace, if
+   * asked, is written, and then, if asked, it is released, even when the trace
+   * could not be.
+   */
+  private async finish(): Promise<number> {
+    const {trace: file, release} = this.command.values;
+    const run = this.hydrated();
+    const result = await run.finish({
+      ...this.resultOptions(),
+      unreachable: error => this.sayUnreachable(error),
+    });
+    try {
+      if (file !== undefined) {
+        await this.writeTrace(file, await run.trace(this.abort));
+      }
+    } finally {
+      if (release === true) await run.release();
+    }
+    return this.print(result);
+  }
+
+  private async release(): Promise<number> {
+    await this.hydrated().release();
+    return 0;
+  }
+
+  private hydrated(): TauRun {
+    return this.client.hydrate(this.command.target);
+  }
+
+  /** Where the command has a result's outputs put, and what stops it. */
+  private resultOptions(): ResultOptions {
+    const {cwd} = this.context;
+    return {...targetsOf(this.command), cwd, ...this.abort};
+  }
+
+  // What they print and write.
+
+  /** Print `result`, as the command asks; gives the exit code it means. */
+  private print(result: Result): number {
+    const {text, failure, ok} = result;
+    const {context} = this;
+    if (this.command.values.text !== true) {
+      context.stdout(`${JSON.stringify(result)}\n`);
+    } else {
+      if (text !== '') {
+        context.stdout(text.endsWith('\n') ? text : `${text}\n`);
+      }
+      if (failure !== undefined) context.stderr(`tau: ${failure}\n`);
+    }
+    return ok ? 0 : 1;
+  }
+
+  private async writeTrace(name: string, trace: Trace): Promise<void> {
+    const file = path.resolve(this.context.cwd, name);
+    await mkdir(path.dirname(file), {recursive: true});
+    await writeFile(file, traceLines(trace));
+  }
+
+  private sayUnreachable(error: Error): void {
+    this.context.stderr(
       `tau: ${messageOf(error)}; waiting until the backend can be reached\n`,
     );
-  };
-  const described = (): Promise<Agent> => agents.describe(agent, signal);
-  switch (verb) {
-    case 'agents': {
-      const {agents, missing} = await client.agents(signal);
-      context.stdout(agentLines(agents));
-      context.stderr(missingLines(missing));
-      return 0;
-    }
-    case 'describe':
-      context.stdout(`${JSON.stringify(await described(), undefined, 2)}\n`);
-      return 0;
-    case 'usage':
-      context.stdout(usageOf(await described(), target));
-      return 0;
-    case 'check': {
-      const {files} = await described();
-      if (!givesCall(command)) {
-        context.stdout(
-          `${target}: ${dir === undefined ? 'an agent' : 'a TAF'}\n`,
-        );
-        return 0;
-      }
-      const call = await callOf(command, context, files);
-      await agents.check(agent, call, {cwd: context.cwd, ...signal});
-      context.stdout(`${target}: the call fits the agent\n`);
-      return 0;
-    }
-    case 'run': {
-      const call = await callOf(command, context, (await described()).files);
-      return print(
-        await agents.run(agent, call, {
-          cwd: context.cwd,
-          ...signal,
-          ...(writeTrace === undefined ? {} : {trace: writeTrace}),
-          unreachable,
-        }),
-      );
-    }
-    case 'start': {
-      const call = await callOf(command, context, (await described()).files);
-      const run = await agents.start(agent, call, {
-        cwd: context.cwd,
-        ...signal,
-      });
-      context.stdout(`${run.id}\n`);
-      return 0;
-    }
-    case 'status': {
-      const status = await client.hydrate(target).status(signal);
-      context.stdout(`${JSON.stringify(status)}\n`);
-      return 0;
-    }
-    case 'result':
-      return print(
-        await client
-          .hydrate(target)
-          .result({...targetsOf(command), cwd: context.cwd, ...signal}),
-      );
-    case 'trace':
-      context.stdout(traceLines(await client.hydrate(target).trace(signal)));
-      return 0;
-    case 'finish': {
-      // What stops the finishing releases nothing; once it finished, its
-      // trace, if asked, is written, and then, if asked, it is released, even
-      // when the trace could not be.
-      const run = client.hydrate(target);
-      const result = await run.finish({
-        ...targetsOf(command),
-        cwd: context.cwd,
-        ...signal,
-        unreachable,
-      });
-      try {
-        if (writeTrace !== undefined) await writeTrace(await run.trace(signal));
-      } finally {
-        if (values.release === true) await run.release();
-      }
-      return print(result);
-    }
-    case 'runs': {
-      const {runs, missing} = await client.runs(signal);
-      for (const run of runs) {
-        context.stdout(`${JSON.stringify(run)}\n`);
-      }
-      context.stderr(missingLines(missing));
-      return 0;
-    }
-    case 'register': {
-      const {name} = await tafs.register(path.resolve(context.cwd, target), {
-        ...signal,
-        ...(values.name === undefined ? {} : {name: values.name}),
-      });
-      context.stdout(`${name}\n`);
-      return 0;
-    }
-    case 'unregister':
-      await tafs.unregister(target, signal);
-      return 0;
-    default:
-      await client.hydrate(target).release();
-      return 0;
   }
 }
 
@@ -498,12 +605,9 @@ function commandOf(argv: readonly string[]): Command | 'help' {
   const {values, positionals} = parse(argv);
   if (values.help === true) return 'help';
   const [verb, ...rest] = positionals;
-  const takes = verb === undefined ? undefined : VERBS[verb];
-  if (verb === undefined || takes === undefined) {
-    throw new UsageError(
-      verb === undefined ? 'no command' : `no command ${verb}`,
-    );
-  }
+  if (verb === undefined) throw new UsageError('no command');
+  const takes = VERBS[verb];
+  if (takes === undefined) throw new UsageError(`no command ${verb}`);
   const [target = '', ...pairs] =
     takes.target === 'none' ? ['', ...rest] : rest;
   if (takes.target !== 'none' && target === '') {
@@ -513,11 +617,7 @@ function commandOf(argv: readonly string[]): Command | 'help' {
     throw new UsageError(`tau ${verb} takes no ${pairs.join(' ')}`);
   }
   for (const option of Object.keys(values) as Array<keyof typeof values>) {
-    if (values[option] === undefined) continue;
-    const call = option === 'call' || option === 'call-json';
-    if (
-      call ? takes.pairs !== 'call' : !takes.options.includes(option as Option)
-    ) {
+    if (values[option] !== undefined && !takesOption(takes, option)) {
       throw new UsageError(`tau ${verb} takes no --${option}`);
     }
   }
@@ -525,6 +625,14 @@ function commandOf(argv: readonly string[]): Command | 'help' {
     throw new UsageError('give a call as JSON once: --call or --call-json');
   }
   return {verb, target, pairs: pairs.map(pairOf), values};
+}
+
+/** Whether a verb, as `takes` says, takes `option`, its own or a call's. */
+function takesOption(takes: Takes, option: string): boolean {
+  if (option === 'call' || option === 'call-json') {
+    return takes.pairs === 'call';
+  }
+  return takes.options.includes(option as Option);
 }
 
 /** `arg` as a pair, `name=value` or `name:=json`. Throws what is not one. */

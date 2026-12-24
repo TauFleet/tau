@@ -81,14 +81,13 @@ export async function serveRoutes(
   routes: (router: ConnectRouter) => void,
   prefix = '',
 ): Promise<RpcPlace> {
-  await serveHttp2(
-    socket,
-    connectNodeAdapter({
-      routes,
-      ...(prefix === '' ? {} : {requestPathPrefix: prefix}),
-    }),
-  );
-  return prefix === '' ? {socket} : {socket, path: prefix};
+  if (prefix === '') {
+    await serveHttp2(socket, connectNodeAdapter({routes}));
+    return {socket};
+  }
+  const handler = connectNodeAdapter({routes, requestPathPrefix: prefix});
+  await serveHttp2(socket, handler);
+  return {socket, path: prefix};
 }
 
 /**

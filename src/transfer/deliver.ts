@@ -43,46 +43,49 @@ export async function deliver(
   try {
     report = readReport(json);
   } catch (error) {
-    return {
-      ok: false,
-      text: '',
-      failure: `the report breaks the protocol: ${messageOf(error)}`,
-      outputs: {},
-    };
+    const failure = `the report breaks the protocol: ${messageOf(error)}`;
+    return {ok: false, text: '', failure, outputs: {}};
   }
   checkReportTargets(report, targets);
   const scratch = await mkdtemp(path.join(os.tmpdir(), 'tau-result-'));
   try {
-    const refuse = (problem: string): never => {
-      throw new Unfit(`the result breaks the protocol: ${problem}`);
-    };
-    const staged: Record<string, string> = {};
-    try {
-      for await (const content of checkContents(
-        contents,
-        outputKinds(report),
-        refuse,
-      )) {
-        const file = content.file;
-        // What has no target is checked, and left.
-        if (!Object.hasOwn(targets, file)) continue;
-        staged[file] = path.join(scratch, file);
-        await extractContent(content, staged[file]);
-      }
-    } catch (error) {
-      if (!(error instanceof Unfit)) throw error;
-      return {
-        ok: false,
-        text: report.text,
-        failure: error.message,
-        outputs: {},
-      };
-    }
+    const staged = await stage(report, contents, targets, scratch);
     await putOutputs(staged, targets);
+  } catch (error) {
+    if (!(error instanceof Unfit)) throw error;
+    const failure = error.message;
+    return {ok: false, text: report.text, failure, outputs: {}};
   } finally {
     await removeAll(scratch);
   }
   return report;
+}
+
+/**
+ * Make each of `contents` that has a target in the directory `scratch`, by its
+ * file's name, all of them checked against `report`.
+ * @returns where each is, by its file's name.
+ * @throws {@link Unfit} for contents that break the protocol.
+ */
+async function stage(
+  report: Report,
+  contents: AsyncIterable<Content>,
+  targets: Targets,
+  scratch: string,
+): Promise<Record<string, string>> {
+  const refuse = (problem: string): never => {
+    throw new Unfit(`the result breaks the protocol: ${problem}`);
+  };
+  const staged: Record<string, string> = {};
+  const checked = checkContents(contents, outputKinds(report), refuse);
+  for await (const content of checked) {
+    // What has no target is checked, and left.
+    if (!Object.hasOwn(targets, content.file)) continue;
+    const at = path.join(scratch, content.file);
+    staged[content.file] = at;
+    await extractContent(content, at);
+  }
+  return staged;
 }
 
 /**

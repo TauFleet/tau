@@ -4,9 +4,11 @@ import {
   readdirSync,
   readlinkSync,
   realpathSync,
+  type Stats,
   statSync,
 } from 'node:fs';
 import path from 'node:path';
+import {compareText, messageOf} from './util.js';
 
 /** More links in a row than this is a loop; Linux gives up at 40 too. */
 const MAX_HOPS = 40;
@@ -39,97 +41,133 @@ export function rootedLinkProblems(
   label: (file: string) => string,
   left: (end: string) => boolean = () => false,
 ): string[] {
-  const problems: string[] = [];
-  const walked = new Set<string>();
+  const walk = new LinkWalk(root, scope, label, left);
+  for (const start of starts) {
+    walk.visit(start);
+  }
+  return walk.problems;
+}
 
-  /** Where `link` finally leads, or undefined once its problem is recorded. */
-  const follow = (link: string): string | undefined => {
-    const fail = (problem: string): undefined => {
-      problems.push(`${label(link)}: ${problem}`);
-      return undefined;
-    };
-    let at = link;
-    for (let hops = 0; hops < MAX_HOPS; hops++) {
-      const target = readlinkSync(at);
-      const via = at === link ? '' : ` through ${label(at)}`;
-      if (path.isAbsolute(target)) {
-        return fail(
-          `leads${via} to the absolute path ${target}; a symlink in ${scope.inside} is relative`,
-        );
-      }
-      let base: string;
-      try {
-        base = realpathSync(path.dirname(at));
-      } catch {
-        return fail(`leads${via} to ${label(at)}, which does not exist`);
-      }
-      at = path.resolve(base, target);
-      if (!inside(at, root)) {
-        return fail(`leads${via} outside ${scope.outside}, to ${at}`);
-      }
-      let isLink: boolean;
-      try {
-        isLink = lstatSync(at).isSymbolicLink();
-      } catch {
-        return fail(`leads${via} to ${label(at)}, which does not exist`);
-      }
-      if (isLink) continue;
-      const end = realpathSync(at);
-      if (!inside(end, root)) {
-        return fail(`leads${via} outside ${scope.outside}, to ${end}`);
-      }
-      return left(end)
-        ? fail(`leads${via} to ${label(end)}, which is left out`)
-        : end;
-    }
-    return fail('is a loop of symlinks');
-  };
+/**
+ * Where a symlink leads by its own target, `to`, itself a symlink or not; or
+ * why it leads nowhere it may, as `problem` says after "leads".
+ */
+type Hop =
+  {readonly to: string; readonly isLink: boolean} | {readonly problem: string};
 
-  const visit = (file: string, entry?: Dirent): void => {
-    let isLink: boolean;
-    let isDir: boolean;
-    if (entry === undefined) {
-      try {
-        const stats = lstatSync(file);
-        [isLink, isDir] = [stats.isSymbolicLink(), stats.isDirectory()];
-      } catch {
-        // A start that is not there.
-        return;
-      }
-    } else {
-      [isLink, isDir] = [entry.isSymbolicLink(), entry.isDirectory()];
+/** A walk for {@link rootedLinkProblems}, each directory walked once. */
+class LinkWalk {
+  readonly problems: string[] = [];
+  private readonly walked = new Set<string>();
+
+  constructor(
+    private readonly root: string,
+    private readonly scope: {readonly inside: string; readonly outside: string},
+    private readonly label: (file: string) => string,
+    private readonly left: (end: string) => boolean,
+  ) {}
+
+  /** Check `file`, which `entry` describes, if given, and all it leads to. */
+  visit(file: string, entry?: Dirent): void {
+    const found = entry ?? statsAt(file);
+    // A start that is not there.
+    if (found === undefined) return;
+    if (found.isSymbolicLink()) {
+      const end = this.follow(file);
+      if (end !== undefined && statSync(end).isDirectory()) this.walk(end);
+    } else if (found.isDirectory()) {
+      this.walk(file);
     }
-    if (isLink) {
-      const end = follow(file);
-      if (end !== undefined && statSync(end).isDirectory()) walk(end);
-    } else if (isDir) {
-      walk(file);
-    }
-  };
-  const walk = (directory: string): void => {
-    if (walked.has(directory)) return;
-    walked.add(directory);
+  }
+
+  private walk(directory: string): void {
+    if (this.walked.has(directory)) return;
+    this.walked.add(directory);
     let entries: Dirent[];
     try {
       entries = readdirSync(directory, {withFileTypes: true});
     } catch (error) {
-      problems.push(
-        `${label(directory)}: cannot be read: ${error instanceof Error ? error.message : String(error)}`,
+      this.problems.push(
+        `${this.label(directory)}: cannot be read: ${messageOf(error)}`,
       );
       return;
     }
     // In order of name, so that the problems are listed the same way on every
     // file system.
-    entries.sort((x, y) => (x.name < y.name ? -1 : x.name > y.name ? 1 : 0));
+    entries.sort((x, y) => compareText(x.name, y.name));
     for (const entry of entries) {
-      visit(path.join(directory, entry.name), entry);
+      this.visit(path.join(directory, entry.name), entry);
     }
-  };
-
-  for (const start of starts) {
-    visit(start);
   }
-  return problems;
+
+  /** Where `link` finally leads, or undefined once its problem is recorded. */
+  private follow(link: string): string | undefined {
+    let at = link;
+    for (let hops = 0; hops < MAX_HOPS; hops++) {
+      const hop = this.hopFrom(at);
+      if ('problem' in hop) {
+        const via = at === link ? '' : ` through ${this.label(at)}`;
+        return this.fail(link, `leads${via} ${hop.problem}`);
+      }
+      if (!hop.isLink) return hop.to;
+      at = hop.to;
+    }
+    return this.fail(link, 'is a loop of symlinks');
+  }
+
+  private fail(link: string, problem: string): undefined {
+    this.problems.push(`${this.label(link)}: ${problem}`);
+    return undefined;
+  }
+
+  /** Where the symlink at `at` leads by its own target. */
+  private hopFrom(at: string): Hop {
+    const target = readlinkSync(at);
+    if (path.isAbsolute(target)) {
+      return {
+        problem: `to the absolute path ${target}; a symlink in ${this.scope.inside} is relative`,
+      };
+    }
+    const base = realParent(at);
+    if (base === undefined) return this.missing(at);
+    const to = path.resolve(base, target);
+    if (!inside(to, this.root)) return this.outside(to);
+    const stats = statsAt(to);
+    if (stats === undefined) return this.missing(to);
+    if (stats.isSymbolicLink()) return {to, isLink: true};
+    const end = realpathSync(to);
+    if (!inside(end, this.root)) return this.outside(end);
+    if (this.left(end)) {
+      return {problem: `to ${this.label(end)}, which is left out`};
+    }
+    return {to: end, isLink: false};
+  }
+
+  private missing(file: string): Hop {
+    return {problem: `to ${this.label(file)}, which does not exist`};
+  }
+
+  private outside(file: string): Hop {
+    return {problem: `outside ${this.scope.outside}, to ${file}`};
+  }
+}
+
+/** What is at `file`, itself a symlink or not; undefined when it cannot say. */
+function statsAt(file: string): Stats | undefined {
+  try {
+    return lstatSync(file);
+  } catch {
+    return undefined;
+  }
+}
+
+/** The directory `file` is in, no symlink in its path; undefined for none. */
+function realParent(file: string): string | undefined {
+  try {
+    return realpathSync(path.dirname(file));
+  } catch {
+    return undefined;
+  }
 }
 
 /**

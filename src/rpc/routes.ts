@@ -1,6 +1,10 @@
 import {create, fromJson} from '@bufbuild/protobuf';
 import {ValueSchema} from '@bufbuild/protobuf/wkt';
-import type {ConnectRouter, HandlerContext} from '@connectrpc/connect';
+import type {
+  ConnectRouter,
+  HandlerContext,
+  ServiceImpl,
+} from '@connectrpc/connect';
 import type {Agent, ListedRun, Status, Trace} from '../api/model.js';
 import {Agents} from '../gen/tau/v1/agents_pb.js';
 import {
@@ -78,83 +82,84 @@ export function isTauBackend(services: readonly string[]): boolean {
   return TAU_API.every(name => services.includes(name));
 }
 
+/** Gives the backend that serves a call, for its context. */
+type BackendOf = (context: HandlerContext) => Backend | Promise<Backend>;
+
 /**
  * `tau.v1.Agents` and `tau.v1.Runs`, served from the backend `backendOf`
  * gives for each call's context, as by who calls.
  */
-export function routes(
-  backendOf: (context: HandlerContext) => Backend | Promise<Backend>,
-): (router: ConnectRouter) => void {
+export function routes(backendOf: BackendOf): (router: ConnectRouter) => void {
   return router => {
-    router.service(Agents, {
-      async list(_, context) {
-        const {agents, missing = []} = await (
-          await backendOf(context)
-        ).agents(context.signal);
-        return {agents: agents.map(agentMessage), missing: [...missing]};
-      },
-      async describe({name}, context) {
-        const agent = await (
-          await backendOf(context)
-        ).describe(calledName(name), context.signal);
-        return {agent: agentMessage(agent)};
-      },
-    });
-    router.service(Runs, {
-      async submit(requests, context) {
-        const iterator = requests[Symbol.asyncIterator]();
-        const start = await submitStart(iterator, calledName);
-        const backend = await backendOf(context);
-        return {
-          id: await backend.submit(call(iterator), start, context.signal),
-        };
-      },
-      async status({id}, context) {
-        const status = await (
-          await backendOf(context)
-        ).status(known(id), context.signal);
-        return {state: stateOf(status)};
-      },
-      async *result({id}, context) {
-        const {result, archive} = await (
-          await backendOf(context)
-        ).result(known(id), context.signal);
+    router.service(Agents, agentsFrom(backendOf));
+    router.service(Runs, runsFrom(backendOf));
+  };
+}
+
+function agentsFrom(backendOf: BackendOf): ServiceImpl<typeof Agents> {
+  return {
+    async list(_, context) {
+      const backend = await backendOf(context);
+      const {agents, missing = []} = await backend.agents(context.signal);
+      return {agents: agents.map(agentMessage), missing: [...missing]};
+    },
+    async describe({name}, context) {
+      const backend = await backendOf(context);
+      const agent = await backend.describe(calledName(name), context.signal);
+      return {agent: agentMessage(agent)};
+    },
+  };
+}
+
+function runsFrom(backendOf: BackendOf): ServiceImpl<typeof Runs> {
+  return {
+    async submit(requests, context) {
+      const iterator = requests[Symbol.asyncIterator]();
+      const start = await submitStart(iterator, calledName);
+      const backend = await backendOf(context);
+      const id = await backend.submit(call(iterator), start, context.signal);
+      return {id};
+    },
+    async status({id}, context) {
+      const backend = await backendOf(context);
+      const status = await backend.status(known(id), context.signal);
+      return {state: stateOf(status)};
+    },
+    async *result({id}, context) {
+      const backend = await backendOf(context);
+      const {result, archive} = await backend.result(known(id), context.signal);
+      yield create(ResultResponseSchema, {
+        response: {case: 'result', value: result},
+      });
+      for await (const chunk of archive) {
         yield create(ResultResponseSchema, {
-          response: {case: 'result', value: result},
+          response: {case: 'chunk', value: chunk},
         });
-        for await (const chunk of archive) {
-          yield create(ResultResponseSchema, {
-            response: {case: 'chunk', value: chunk},
-          });
-        }
-      },
-      async trace({id}, context) {
-        const {format, events} = await (
-          await backendOf(context)
-        ).trace(known(id), context.signal);
-        return {
-          format,
-          events: events.map(event => fromJson(ValueSchema, event as never)),
-        };
-      },
-      async release({id}, context) {
-        await (await backendOf(context)).release(known(id));
-        return {};
-      },
-      async list(_, context) {
-        const {runs, missing = []} = await (
-          await backendOf(context)
-        ).runs(context.signal);
-        return {
-          runs: runs.map(({id, agent, status}) => ({
-            id,
-            agent,
-            state: stateOf(status),
-          })),
-          missing: [...missing],
-        };
-      },
-    });
+      }
+    },
+    async trace({id}, context) {
+      const backend = await backendOf(context);
+      const {format, events} = await backend.trace(known(id), context.signal);
+      return {
+        format,
+        events: events.map(event => fromJson(ValueSchema, event as never)),
+      };
+    },
+    async release({id}, context) {
+      const backend = await backendOf(context);
+      await backend.release(known(id));
+      return {};
+    },
+    async list(_, context) {
+      const backend = await backendOf(context);
+      const {runs, missing = []} = await backend.runs(context.signal);
+      const listed = runs.map(({id, agent, status}) => ({
+        id,
+        agent,
+        state: stateOf(status),
+      }));
+      return {runs: listed, missing: [...missing]};
+    },
   };
 }
 

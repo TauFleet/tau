@@ -1,12 +1,5 @@
 import {create, type JsonObject} from '@bufbuild/protobuf';
-import type {
-  Agent,
-  FileDeclaration,
-  Json,
-  Kind,
-  Mode,
-  Status,
-} from '../api/model.js';
+import type {Agent, FileDeclaration, Kind, Mode, Status} from '../api/model.js';
 import {
   type Agent as AgentMessage,
   AgentSchema,
@@ -33,20 +26,22 @@ const KINDS: {readonly [kind in Kind]: KindEnum} = {
 
 /** `agent` as a `tau.v1.Agent`. */
 export function agentMessage(agent: Agent): AgentMessage {
-  return create(AgentSchema, {
+  const message = create(AgentSchema, {
     name: agent.name,
-    ...(agent.description === undefined
-      ? {}
-      : {description: agent.description}),
     files: Object.entries(agent.files).map(([name, file]) => ({
       name,
       mode: MODES[file.mode],
       kind: file.kind === undefined ? KindEnum.UNSPECIFIED : KINDS[file.kind],
       description: file.description,
     })),
-    ...(agent.args === undefined ? {} : {args: agent.args as JsonObject}),
   });
+  if (agent.description !== undefined) message.description = agent.description;
+  if (agent.args !== undefined) message.args = agent.args as JsonObject;
+  return message;
 }
+
+/** A `T` as it came from the other side, its keys not yet checked. */
+type Unchecked<T> = {-readonly [key in keyof T]?: unknown};
 
 /**
  * A `tau.v1.Agent` as an agent's description, JSON, not yet checked: a mode
@@ -59,62 +54,56 @@ export function agentJson(message: AgentMessage): unknown {
     if (Object.hasOwn(files, file.name)) {
       throw new TypeError(`it names the file ${file.name} twice`);
     }
-    const mode = Object.entries(MODES).find(
-      ([, value]) => value === file.mode,
-    )?.[0];
-    const kind = Object.entries(KINDS).find(
-      ([, value]) => value === file.kind,
-    )?.[0];
-    files[file.name] = {
-      mode: mode ?? `unknown mode ${file.mode}`,
-      ...(file.kind === KindEnum.UNSPECIFIED
-        ? {}
-        : {kind: kind ?? `unknown kind ${file.kind}`}),
-      description: file.description,
-    } satisfies {[key in keyof FileDeclaration]: unknown};
+    files[file.name] = fileJson(file);
   }
-  return {
-    name: message.name,
-    ...(message.description === undefined
-      ? {}
-      : {description: message.description}),
-    files,
-    ...(message.args === undefined ? {} : {args: message.args as Json}),
+  const json: Unchecked<Agent> = {name: message.name};
+  if (message.description !== undefined) json.description = message.description;
+  json.files = files;
+  if (message.args !== undefined) json.args = message.args;
+  return json;
+}
+
+/** A file an agent declares, as its description has it. */
+function fileJson({
+  mode,
+  kind,
+  description,
+}: AgentMessage['files'][number]): unknown {
+  const json: Unchecked<FileDeclaration> = {
+    mode: nameOf(MODES, mode) ?? `unknown mode ${mode}`,
   };
+  if (kind !== KindEnum.UNSPECIFIED) {
+    json.kind = nameOf(KINDS, kind) ?? `unknown kind ${kind}`;
+  }
+  json.description = description;
+  return json;
+}
+
+/** The name of `value`, an enum's, in `values`; none for one not in it. */
+function nameOf<E>(
+  values: {readonly [name: string]: E},
+  value: E,
+): string | undefined {
+  return Object.keys(values).find(name => values[name] === value);
 }
 
 /** `status` as a `tau.v1.State`. */
 export function stateOf(status: Status): State {
-  return create(StateSchema, {
-    state:
-      status.state === 'running'
-        ? {case: 'running', value: {}}
-        : {
-            case: 'ended',
-            value: {
-              result: status.result,
-              ok: status.ok,
-              ...(status.failure === undefined
-                ? {}
-                : {failure: status.failure}),
-            },
-          },
-  });
+  if (status.state === 'running') {
+    return create(StateSchema, {state: {case: 'running', value: {}}});
+  }
+  const {result, ok, failure} = status;
+  const value = failure === undefined ? {result, ok} : {result, ok, failure};
+  return create(StateSchema, {state: {case: 'ended', value}});
 }
 
 /** A `tau.v1.State` as a status, JSON, not yet checked. */
 export function statusJson(state: State | undefined): unknown {
-  const value = state?.state;
-  return value?.case === 'running'
-    ? {state: 'running'}
-    : value?.case === 'ended'
-      ? {
-          state: 'ended',
-          result: value.value.result,
-          ok: value.value.ok,
-          ...(value.value.failure === undefined
-            ? {}
-            : {failure: value.value.failure}),
-        }
-      : undefined;
+  const at = state?.state;
+  if (at?.case === 'running') return {state: 'running'};
+  if (at?.case !== 'ended') return undefined;
+  const {result, ok, failure} = at.value;
+  return failure === undefined
+    ? {state: 'ended', result, ok}
+    : {state: 'ended', result, ok, failure};
 }

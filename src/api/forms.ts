@@ -2,16 +2,14 @@ import {
   type CallFile,
   type Envelope,
   type Json,
-  KINDS,
   type Kind,
-  MODES,
   NAME,
   type Report,
   type Status,
   type Targets,
   type Trace,
 } from './model.js';
-import {isObject, refuseKeys} from './util.js';
+import {article, isKind, isMode, isObject, refuseKeys} from './util.js';
 
 /**
  * The forms of what the client and the backend send each other
@@ -29,24 +27,8 @@ export function readEnvelope(json: unknown): Envelope {
   const {files, args, ...rest} = record(json, 'it');
   refuseKeys(rest, 'it');
   for (const [name, file] of Object.entries(record(files, '`files`'))) {
-    if (!NAME.test(name)) {
-      throw new TypeError(
-        `\`files\`: ${JSON.stringify(name)} is not a file's name, which matches ${NAME.source}`,
-      );
-    }
-    const at = `\`files\`.${name}`;
-    const {mode, base, kind, ...others} = record(file, at);
-    refuseKeys(others, at);
-    if (
-      typeof mode !== 'string' ||
-      !(MODES as readonly string[]).includes(mode)
-    ) {
-      throw new TypeError(`${at}: \`mode\` is "in", "out" or "replace"`);
-    }
-    checkBase(base, at);
-    // An `out` has no content, so its kind is what the agent must leave, if the
-    // call says.
-    if (mode !== 'out' || kind !== undefined) checkKind(kind, at);
+    checkFileName(name, '`files`');
+    checkFile(file, `\`files\`.${name}`);
   }
   record(args, '`args`');
   return json as {files: Envelope['files']; args: {[name: string]: Json}};
@@ -66,11 +48,7 @@ export function readReport(json: unknown): Report {
     throw new TypeError('`failure` is a string, only when the run failed');
   }
   for (const [name, output] of Object.entries(record(outputs, '`outputs`'))) {
-    if (!NAME.test(name)) {
-      throw new TypeError(
-        `\`outputs\`: ${JSON.stringify(name)} is not a file's name, which matches ${NAME.source}`,
-      );
-    }
+    checkFileName(name, '`outputs`');
     const at = `\`outputs\`.${name}`;
     const {kind, ...others} = record(output, at);
     refuseKeys(others, at);
@@ -136,21 +114,15 @@ export function checkReport(
     const file = given.get(name);
     if (file === undefined) {
       problems.push(`${name}: is no \`out\` or \`replace\` file of the run`);
-      continue;
-    }
-    if (file.kind !== undefined && kind !== file.kind) {
+    } else if (file.kind !== undefined && kind !== file.kind) {
       problems.push(
-        `${name}: is ${file.kind === 'dir' ? 'a directory' : 'a file'}, given back as ${kind === 'dir' ? 'a directory' : 'a file'}`,
+        `${name}: is ${article(file.kind)}, given back as ${article(kind)}`,
       );
     }
   }
   if (report.ok) {
-    for (const name of given.keys()) {
-      if (!Object.hasOwn(report.outputs, name)) {
-        problems.push(
-          `${name}: the run succeeded, but gave nothing back for it`,
-        );
-      }
+    for (const name of missingOutputs(report, [...given.keys()])) {
+      problems.push(`${name}: the run succeeded, but gave nothing back for it`);
     }
   }
   if (problems.length > 0) {
@@ -167,15 +139,19 @@ export function checkReport(
  */
 export function checkReportTargets(report: Report, targets: Targets): void {
   if (!report.ok) return;
-  const missing = Object.keys(targets).filter(
-    name => !Object.hasOwn(report.outputs, name),
-  );
+  const missing = missingOutputs(report, Object.keys(targets));
   if (missing.length > 0) {
     const outputs = Object.keys(report.outputs);
+    const given = outputs.length === 0 ? 'nothing' : outputs.join(', ');
     throw new Error(
-      `the run gave nothing back for ${missing.join(', ')}; it gave back ${outputs.length === 0 ? 'nothing' : outputs.join(', ')}`,
+      `the run gave nothing back for ${missing.join(', ')}; it gave back ${given}`,
     );
   }
+}
+
+/** Those of the files `names` that `report` gives no output for. */
+function missingOutputs(report: Report, names: readonly string[]): string[] {
+  return names.filter(name => !Object.hasOwn(report.outputs, name));
 }
 
 /**
@@ -197,24 +173,40 @@ export function outputKinds(report: Report): Map<string, Kind> {
   );
 }
 
+function checkFileName(name: string, at: string): void {
+  if (!NAME.test(name)) {
+    throw new TypeError(
+      `${at}: ${JSON.stringify(name)} is not a file's name, which matches ${NAME.source}`,
+    );
+  }
+}
+
+/** A file of an envelope: its `mode`, its `base` and its `kind`. */
+function checkFile(file: unknown, at: string): void {
+  const {mode, base, kind, ...others} = record(file, at);
+  refuseKeys(others, at);
+  if (!isMode(mode)) {
+    throw new TypeError(`${at}: \`mode\` is "in", "out" or "replace"`);
+  }
+  checkBase(base, at);
+  // An `out` has no content, so its kind is what the agent must leave, if the
+  // call says.
+  if (mode !== 'out' || kind !== undefined) checkKind(kind, at);
+}
+
 function checkKind(kind: unknown, at: string): void {
-  if (
-    typeof kind !== 'string' ||
-    !(KINDS as readonly string[]).includes(kind)
-  ) {
+  if (!isKind(kind)) {
     throw new TypeError(`${at}: \`kind\` is "file" or "dir"`);
   }
 }
 
 /** A base name: not empty, not `.` or `..`, with no `/` and no NUL. */
 function checkBase(base: unknown, at: string): void {
-  if (
-    typeof base !== 'string' ||
-    base === '' ||
-    base === '.' ||
-    base === '..' ||
-    /[/\0]/u.test(base)
-  ) {
+  const isBase =
+    typeof base === 'string' &&
+    !['', '.', '..'].includes(base) &&
+    !/[/\0]/u.test(base);
+  if (!isBase) {
     throw new TypeError(
       `${at}: \`base\` is a base name, not empty, \`.\` or \`..\`, with no / and no NUL`,
     );

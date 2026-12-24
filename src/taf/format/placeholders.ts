@@ -27,20 +27,9 @@ type Scope = ReadonlyMap<string, 'self' | 'file' | 'arg'>;
  * schema declares in its properties.
  */
 function promptScope(agent: Agent): Scope {
-  return new Map([
-    [SELF, 'self'],
-    ...scopeOf(
-      agent.files,
-      new Set(
-        Object.keys(
-          isObject(agent.args?.properties) ? agent.args.properties : {},
-        ),
-      ),
-      {},
-      [],
-      [],
-    ),
-  ]);
+  const properties = agent.args?.properties;
+  const args = new Set(isObject(properties) ? Object.keys(properties) : []);
+  return new Map([[SELF, 'self'], ...scopeOf(agent.files, args, {}, [], [])]);
 }
 
 /** Init's scope: `self`, and the files the TAF declares. */

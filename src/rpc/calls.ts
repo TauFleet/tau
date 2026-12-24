@@ -1,6 +1,7 @@
 /**
- * What the rpc adaptors share of calling a backend: a call's options, its
- * answer with the backend's failure as its own, and a breach of the protocol.
+ * What the rpc adaptors share of calling a backend: a call's options, a
+ * submit's start, a call's answer with the backend's failure as its own, and a
+ * breach of the protocol.
  */
 
 import {Code, ConnectError} from '@connectrpc/connect';
@@ -11,6 +12,14 @@ export function options(signal: AbortSignal | undefined): {
   signal?: AbortSignal;
 } {
   return signal === undefined ? {} : {signal};
+}
+
+/** A submit's start: the agent it runs, and the caller's project, if any. */
+export function startOf(
+  agent: string,
+  project: string | undefined,
+): {agent: string; project?: string} {
+  return project === undefined ? {agent} : {agent, project};
 }
 
 /**

@@ -83,7 +83,7 @@ function clientsOf(
   transport: Transport,
   project?: string,
 ): {client: TauClient; tafs: TafClient} {
-  const options = {transport, ...(project === undefined ? {} : {project})};
+  const options = project === undefined ? {transport} : {transport, project};
   const client = createClient({adaptors: {rpc: createRpcAdaptor(options)}});
   return {
     client,

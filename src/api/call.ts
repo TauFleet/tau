@@ -10,14 +10,12 @@ import {
   type FileDeclaration,
   type GivenFile,
   type Json,
-  KINDS,
   type Kind,
-  MODES,
   type Mode,
   type ResolvedCall,
 } from './model.js';
 import {expansion, type Scope, scopeOf} from './placeholders.js';
-import {isObject} from './util.js';
+import {article, isKind, isMode, isObject} from './util.js';
 
 /**
  * A call checked against its agent (docs/spec/calls.md): a caller's, its form
@@ -84,30 +82,22 @@ export function resolveCall(
   );
   const resolved: Record<string, CallFile> = {};
   const paths: Record<string, CallPaths> = {};
-  // A declared `out` left out, of a run whose result is asked for later, is
-  // given without its path.
-  const withOuts: {[name: string]: CallPaths | GivenFile} = {...given};
-  if (later) {
-    for (const [name, {mode}] of Object.entries(files)) {
-      if (mode === 'out' && !Object.hasOwn(given, name)) {
-        withOuts[name] = {mode};
-      }
-    }
-  }
-  for (const name of fileNames(
+  const all = later ? withLaterOuts(files, given) : given;
+  const names = fileNames(
     files,
-    withOuts,
+    all,
     problems,
-    names => `no path for ${names}`,
-  )) {
+    missing => `no path for ${missing}`,
+  );
+  for (const name of names) {
     if (scope.get(name) !== 'file') continue;
     const file = resolveFile(
       name,
       files[name],
-      withOuts[name] as CallPaths | GivenFile,
+      all[name] as CallPaths | GivenFile,
       cwd,
       later,
-      text => void problems.push(`${name}: ${text}`),
+      problem => void problems.push(`${name}: ${problem}`),
     );
     if (file === undefined) continue;
     resolved[name] = file.file;
@@ -139,12 +129,13 @@ export function checkEnvelope(agent: Agent, envelope: Envelope): Envelope {
     problems,
   );
   const checked: Record<string, CallFile> = {};
-  for (const name of fileNames(
+  const names = fileNames(
     files,
     envelope.files,
     problems,
-    names => `no file ${names}, which the agent declares`,
-  )) {
+    missing => `no file ${missing}, which the agent declares`,
+  );
+  for (const name of names) {
     if (scope.get(name) !== 'file') continue;
     const declaredFile = files[name];
     const {mode, kind, base} = envelope.files[name] as CallFile;
@@ -153,8 +144,7 @@ export function checkEnvelope(agent: Agent, envelope: Envelope): Envelope {
       problems.push(`${name}: ${misfit}`);
       continue;
     }
-    const known = kind ?? declaredFile?.kind;
-    checked[name] = {mode, ...(known === undefined ? {} : {kind: known}), base};
+    checked[name] = callFile(mode, kind ?? declaredFile?.kind, base);
   }
   refuseUnfit(declared, [
     ...problems,
@@ -195,16 +185,44 @@ function callParts(
       `the call has no ${JSON.stringify(key)}, only "files" and "args"`,
     );
   }
-  if (!isObject(files)) {
+  const parts: {
+    files?: Record<string, unknown>;
+    args?: {[name: string]: Json};
+  } = {};
+  if (isObject(files)) {
+    parts.files = files;
+  } else {
     problems.push(
       "`files` must be an object, from each file's name to its path",
     );
   }
-  if (!isObject(args)) problems.push('`args` must be an object');
-  return {
-    ...(isObject(files) ? {files} : {}),
-    ...(isObject(args) ? {args: args as {[name: string]: Json}} : {}),
-  };
+  if (isObject(args)) {
+    parts.args = args as {[name: string]: Json};
+  } else {
+    problems.push('`args` must be an object');
+  }
+  return parts;
+}
+
+/**
+ * The files `given`, and each `out` of those `declared` that they leave out,
+ * without its path, as a run whose result is asked for later may.
+ */
+function withLaterOuts(
+  declared: {readonly [name: string]: FileDeclaration},
+  given: {readonly [name: string]: CallPaths | GivenFile},
+): {readonly [name: string]: CallPaths | GivenFile} {
+  const files: {[name: string]: CallPaths | GivenFile} = {...given};
+  for (const [name, {mode}] of Object.entries(declared)) {
+    if (mode === 'out' && !Object.hasOwn(given, name)) files[name] = {mode};
+  }
+  return files;
+}
+
+/** A file of a call, checked, with no `kind` while it may be either. */
+function callFile(mode: Mode, kind: Kind | undefined, base: string): CallFile {
+  if (kind === undefined) return {mode, base};
+  return {mode, kind, base};
 }
 
 /**
@@ -229,7 +247,8 @@ function fileNames(
 
 /** A mode with its article, as in "an `in`". */
 function aMode(mode: Mode): string {
-  return `${mode === 'replace' ? 'a' : 'an'} \`${mode}\``;
+  const an = mode === 'replace' ? 'a' : 'an';
+  return `${an} \`${mode}\``;
 }
 
 /**
@@ -294,12 +313,10 @@ function refuseUnfit(declared: Declared, problems: readonly string[]): void {
 function givenProblem(given: unknown): string | undefined {
   if (!isObject(given)) return pathsProblem(given);
   const {mode, path: paths, kind, ...rest} = given;
-  if (
-    Object.keys(rest).length > 0 ||
-    (paths === undefined && mode !== 'out') ||
-    !MODES.includes(mode as Mode) ||
-    (kind !== undefined && !KINDS.includes(kind as Kind))
-  ) {
+  const hasPath = paths !== undefined || mode === 'out';
+  const hasKnownKind = kind === undefined || isKind(kind);
+  const hasOthers = Object.keys(rest).length > 0;
+  if (!isMode(mode) || !hasPath || !hasKnownKind || hasOthers) {
     return `${JSON.stringify(given)} is neither a path, a list of paths, nor a file with its mode, {mode, path, kind}, whose path only an \`out\` may leave out`;
   }
   return paths === undefined ? undefined : pathsProblem(paths);
@@ -319,7 +336,7 @@ function pathsProblem(paths: unknown): string | undefined {
  * whose kind is not `file`, a list of paths whose base names differ; or the
  * file with its mode, which an extra file is given as, and, `later`, an `out`
  * without its path. For a file the agent declares, `declared`, the mode and
- * kind given fit it. Undefined once its problem is recorded.
+ * kind given fit it. Undefined once `refuse` has its problem.
  */
 function resolveFile(
   name: string,
@@ -327,70 +344,98 @@ function resolveFile(
   given: CallPaths | GivenFile,
   cwd: string,
   later: boolean,
-  problem: (text: string) => void,
-): {file: CallFile; paths?: CallPaths} | undefined {
-  let paths: CallPaths | undefined;
-  let mode = declared?.mode;
-  let kind = declared?.kind;
-  if (typeof given === 'string' || Array.isArray(given)) {
-    paths = given as CallPaths;
-  } else {
-    const stated = given as GivenFile;
-    const misfit = fitProblem(declared, stated.mode, stated.kind);
-    if (misfit !== undefined) return void problem(misfit);
-    mode = stated.mode;
-    kind = stated.kind ?? kind;
-    paths = stated.path;
-  }
-  if (mode === undefined) {
-    return void problem(
+  refuse: Refuse,
+): ResolvedFile | undefined {
+  const stated = statedFile(given, declared);
+  if (stated === undefined) {
+    return refuse(
       `is no file the agent declares, so the call gives its mode, as {"mode": "in", "path": ${JSON.stringify(given)}}`,
     );
   }
+  const {mode, path: paths} = stated;
+  const misfit = fitProblem(declared, mode, stated.kind);
+  if (misfit !== undefined) return refuse(misfit);
+  const kind = stated.kind ?? declared?.kind;
   if (paths === undefined) {
-    if (!later) {
-      return void problem(
-        'has no path, which only a run whose result is asked for later leaves out',
-      );
-    }
-    return {
-      file: {mode, ...(kind === undefined ? {} : {kind}), base: name},
-    };
+    if (later) return {file: callFile(mode, kind, name)};
+    return refuse(
+      'has no path, which only a run whose result is asked for later leaves out',
+    );
   }
   if (typeof paths === 'string') {
-    const host = path.resolve(cwd, paths);
-    if (path.basename(host) === '') {
-      return void problem(`${host} has no base name, which its place keeps`);
-    }
-    return {
-      file: {
-        mode,
-        ...(kind === undefined ? {} : {kind}),
-        base: path.basename(host),
-      },
-      paths: host,
-    };
+    return resolvePath(mode, kind, path.resolve(cwd, paths), refuse);
   }
   if (mode !== 'in' || kind === 'file') {
-    return void problem(
+    return refuse(
       'is given a list of paths, which only an `in` that may be a directory takes',
     );
   }
   const hosts = paths.map(item => path.resolve(cwd, item));
+  return resolveList(name, hosts, refuse);
+}
+
+/** A file of a call, resolved, and its path or paths, absolute, if given. */
+interface ResolvedFile {
+  readonly file: CallFile;
+  readonly paths?: CallPaths;
+}
+
+/** Records the problem of a file, which then resolves to nothing. */
+type Refuse = (problem: string) => undefined;
+
+/**
+ * `given` as a file with its mode: as it is, or, a path or a list of them, with
+ * the mode `declared`; undefined when nothing says its mode.
+ */
+function statedFile(
+  given: CallPaths | GivenFile,
+  declared: FileDeclaration | undefined,
+): GivenFile | undefined {
+  if (typeof given !== 'string' && !Array.isArray(given)) {
+    return given as GivenFile;
+  }
+  if (declared === undefined) return undefined;
+  return {mode: declared.mode, path: given as CallPaths};
+}
+
+/** A file given the path `host`, absolute, whose base name its place keeps. */
+function resolvePath(
+  mode: Mode,
+  kind: Kind | undefined,
+  host: string,
+  refuse: Refuse,
+): ResolvedFile | undefined {
+  const base = path.basename(host);
+  if (base === '') {
+    return refuse(`${host} has no base name, which its place keeps`);
+  }
+  return {file: callFile(mode, kind, base), paths: host};
+}
+
+/**
+ * The `in` file `name` given a list of paths, `hosts`, absolute: a directory
+ * that holds each by its base name.
+ */
+function resolveList(
+  name: string,
+  hosts: readonly string[],
+  refuse: Refuse,
+): ResolvedFile | undefined {
   const root = hosts.find(host => path.basename(host) === '');
   if (root !== undefined) {
-    return void problem(
+    return refuse(
       `is given ${root}, which has no base name, which its place keeps`,
     );
   }
   const bases = hosts.map(host => path.basename(host));
   const twice = bases.filter((base, index) => bases.indexOf(base) !== index);
   if (twice.length > 0) {
-    return void problem(
-      `is given several paths named ${[...new Set(twice)].join(', ')}, which one directory cannot hold`,
+    const repeated = [...new Set(twice)].join(', ');
+    return refuse(
+      `is given several paths named ${repeated}, which one directory cannot hold`,
     );
   }
-  return {file: {mode, kind: 'dir', base: name}, paths: hosts};
+  return {file: {mode: 'in', kind: 'dir', base: name}, paths: hosts};
 }
 
 /** A problem JSON Schema found in the args, where it is in them. */
@@ -404,14 +449,9 @@ function schemaProblem({
     .split('/')
     .slice(1)
     .map(step => step.replaceAll('~1', '/').replaceAll('~0', '~'));
-  const extra =
-    keyword === 'additionalProperties'
-      ? `: ${String((params as {additionalProperty?: unknown}).additionalProperty)}`
-      : '';
-  return `${['args', ...at].join('.')}: ${message ?? 'does not fit the schema'}${extra}`;
-}
-
-/** A kind with its article, as a problem names it: `a file`, `a directory`. */
-export function article(kind: Kind): string {
-  return kind === 'dir' ? 'a directory' : 'a file';
+  const where = ['args', ...at].join('.');
+  const problem = message ?? 'does not fit the schema';
+  if (keyword !== 'additionalProperties') return `${where}: ${problem}`;
+  const {additionalProperty} = params as {additionalProperty?: unknown};
+  return `${where}: ${problem}: ${String(additionalProperty)}`;
 }

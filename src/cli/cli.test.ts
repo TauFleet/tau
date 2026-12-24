@@ -150,6 +150,7 @@ async function tau(
 ): Promise<Ran> {
   let stdout = '';
   let stderr = '';
+  const {signal} = options;
   const context: CliContext = {
     cwd: options.cwd ?? home,
     env: {
@@ -164,9 +165,9 @@ async function tau(
     stdout: text => void (stdout += text),
     stderr: text => void (stderr += text),
     adaptors: {loopback: options.adaptor ?? loopback()},
-    ...(options.signal === undefined ? {} : {signal: options.signal}),
   };
-  return {code: await main(argv, context), stdout, stderr};
+  const interrupted = signal === undefined ? context : {...context, signal};
+  return {code: await main(argv, interrupted), stdout, stderr};
 }
 
 test('tau agents lists the agents of the backend, a line each, its name and what it does', async () => {

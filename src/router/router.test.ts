@@ -67,10 +67,10 @@ function upstream(name: string, backend: Backend): Upstream {
 
 /** The rpc adaptor to a router in front of `upstreams`, served as tau's. */
 function routed(upstreams: readonly Upstream[], project?: string): Adaptor {
-  return createRpcAdaptor({
-    transport: loopback(router(async () => upstreams)),
-    ...(project === undefined ? {} : {project}),
-  });
+  const transport = loopback(router(async () => upstreams));
+  return createRpcAdaptor(
+    project === undefined ? {transport} : {transport, project},
+  );
 }
 
 /** A client of `adaptor`, as the adaptor `rpc`. */

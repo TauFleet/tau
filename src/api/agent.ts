@@ -3,15 +3,12 @@ import {
   type Agent,
   CALLED_NAME,
   type FileDeclaration,
-  type Json,
   KINDS,
-  type Kind,
   MODES,
-  type Mode,
   NAME,
   notAgentName,
 } from './model.js';
-import {isObject, messageOf, refuseKeys} from './util.js';
+import {isKind, isMode, isObject, messageOf, refuseKeys} from './util.js';
 
 /**
  * An agent's description (docs/spec/agents.md): read and checked, as a backend
@@ -73,7 +70,7 @@ export function declaredOf(agent: Agent): Declared {
 
 function declare(json: unknown): Declared {
   if (!isObject(json)) throw new TypeError('it must be an object');
-  const {name, description, files = {}, args, ...rest} = json;
+  const {name, description, files, args, ...rest} = json;
   refuseKeys(rest, 'it');
   if (name === undefined) throw new TypeError('it needs a `name`');
   if (typeof name !== 'string' || !CALLED_NAME.test(name)) {
@@ -82,6 +79,26 @@ function declare(json: unknown): Declared {
   if (description !== undefined && typeof description !== 'string') {
     throw new TypeError('`description` must be a string');
   }
+  const declared = readFiles(files);
+  const validate = args === undefined ? undefined : readSchema(args, declared);
+  const about = description === undefined ? {name} : {name, description};
+  const agent: Agent =
+    args === undefined
+      ? {...about, files: declared}
+      : {...about, files: declared, args: args as NonNullable<Agent['args']>};
+  const properties = agent.args?.properties;
+  const result: Declared = {
+    agent,
+    declaredArgs: new Set(isObject(properties) ? Object.keys(properties) : []),
+    validate,
+  };
+  known.set(agent, result);
+  known.set(json as unknown as Agent, result);
+  return result;
+}
+
+/** The files as the description declares them, none when it has no `files`. */
+function readFiles(files: unknown = {}): Agent['files'] {
   if (!isObject(files)) {
     throw new TypeError(
       "`files` must be an object, from each file's name to what it is",
@@ -92,27 +109,7 @@ function declare(json: unknown): Declared {
     checkName(file, '`files`', 'a file');
     declared[file] = readDeclaration(value, `\`files\`: ${file}`);
   }
-  const validate = args === undefined ? undefined : readSchema(args, declared);
-  const agent: Agent = {
-    name,
-    ...(description === undefined ? {} : {description}),
-    files: declared,
-    ...(args === undefined
-      ? {}
-      : {args: args as {readonly [keyword: string]: Json}}),
-  };
-  const result: Declared = {
-    agent,
-    declaredArgs: new Set(
-      Object.keys(
-        isObject(agent.args?.properties) ? agent.args.properties : {},
-      ),
-    ),
-    validate,
-  };
-  known.set(agent, result);
-  if (isObject(json)) known.set(json as unknown as Agent, result);
-  return result;
+  return declared;
 }
 
 /** Refuses a name that a file, or an arg the schema declares, cannot have. */
@@ -136,18 +133,12 @@ function readDeclaration(value: unknown, at: string): FileDeclaration {
   if (mode === undefined) {
     throw new TypeError(`${at}: needs a \`mode\`, one of ${MODES.join(', ')}`);
   }
-  if (
-    typeof mode !== 'string' ||
-    !(MODES as readonly string[]).includes(mode)
-  ) {
+  if (!isMode(mode)) {
     throw new TypeError(
       `${at}: \`mode\` ${JSON.stringify(mode)} is not one of ${MODES.join(', ')}`,
     );
   }
-  if (
-    kind !== undefined &&
-    (typeof kind !== 'string' || !(KINDS as readonly string[]).includes(kind))
-  ) {
+  if (kind !== undefined && !isKind(kind)) {
     throw new TypeError(
       `${at}: \`kind\` ${JSON.stringify(kind)} is not one of ${KINDS.join(', ')}`,
     );
@@ -155,11 +146,8 @@ function readDeclaration(value: unknown, at: string): FileDeclaration {
   if (typeof description !== 'string' || description.trim() === '') {
     throw new TypeError(`${at}: needs a \`description\`, saying what it is`);
   }
-  return {
-    mode: mode as Mode,
-    ...(kind === undefined ? {} : {kind: kind as Kind}),
-    description,
-  };
+  if (kind === undefined) return {mode, description};
+  return {mode, kind, description};
 }
 
 /**

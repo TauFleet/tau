@@ -1,7 +1,7 @@
 import {lstatSync, type Stats, statSync} from 'node:fs';
 import path from 'node:path';
 import {valueLinkProblems} from './links.js';
-import type {Envelope, Kind, ResolvedCall, Targets} from './model.js';
+import type {CallFile, Envelope, Kind, ResolvedCall, Targets} from './model.js';
 import {messageOf} from './util.js';
 
 /**
@@ -37,29 +37,13 @@ export function checkInputs(call: ResolvedCall): void {
     if (host === undefined) continue;
     if (typeof host !== 'string') {
       for (const item of host) {
-        problems.push(
-          ...valueProblems(item, undefined).map(
-            problem => `${name}: ${problem}`,
-          ),
-        );
+        problems.push(...named(name, valueProblems(item, undefined)));
       }
-      continue;
-    }
-    if (mode !== 'out') {
-      problems.push(
-        ...valueProblems(host, kind).map(problem => `${name}: ${problem}`),
-      );
-      continue;
-    }
-    const parent = path.dirname(host);
-    const parentProblem = shapeProblem(parent, 'dir');
-    if (parentProblem !== undefined) {
-      problems.push(`${name}: cannot go in ${parent}, which ${parentProblem}`);
-      continue;
-    }
-    const problem = shapeProblem(host, kind);
-    if (problem !== undefined && problem !== MISSING) {
-      problems.push(`${name}: ${host} ${problem}`);
+    } else if (mode !== 'out') {
+      problems.push(...named(name, valueProblems(host, kind)));
+    } else {
+      const problem = parentProblem(host) ?? targetProblem(host, kind);
+      if (problem !== undefined) problems.push(`${name}: ${problem}`);
     }
   }
   if (problems.length > 0) {
@@ -76,11 +60,8 @@ export function checkInputs(call: ResolvedCall): void {
 export function checkTargets(targets: Targets): void {
   const problems: string[] = [];
   for (const [name, target] of Object.entries(targets)) {
-    const parent = path.dirname(target);
-    const problem = shapeProblem(parent, 'dir');
-    if (problem !== undefined) {
-      problems.push(`${name}: cannot go in ${parent}, which ${problem}`);
-    }
+    const problem = parentProblem(target);
+    if (problem !== undefined) problems.push(`${name}: ${problem}`);
   }
   if (problems.length > 0) {
     throw new Error(`the targets do not fit:\n  ${problems.join('\n  ')}`);
@@ -113,17 +94,11 @@ export function checkPlaced(
       continue;
     }
     if (mode !== 'out') {
-      problems.push(
-        ...valueProblems(place, kind).map(problem => `${name}: ${problem}`),
-      );
+      problems.push(...named(name, valueProblems(place, kind)));
       continue;
     }
-    const parentProblem = shapeProblem(path.dirname(place), 'dir');
-    if (parentProblem !== undefined) {
-      problems.push(
-        `${name}: cannot go in ${path.dirname(place)}, which ${parentProblem}`,
-      );
-    }
+    const problem = parentProblem(place);
+    if (problem !== undefined) problems.push(`${name}: ${problem}`);
   }
   if (problems.length > 0) {
     throw new Error(
@@ -149,9 +124,7 @@ export function checkOutputs(
     if (place === undefined) {
       problems.push(`${name}: has no place`);
     } else {
-      problems.push(
-        ...valueProblems(place, kind).map(problem => `${name}: ${problem}`),
-      );
+      problems.push(...named(name, valueProblems(place, kind)));
     }
   }
   if (problems.length > 0) {
@@ -171,14 +144,19 @@ export function fittingOutputs(
   call: Pick<Envelope, 'files'>,
   places: {readonly [name: string]: string},
 ): string[] {
-  return Object.entries(call.files).flatMap(([name, {mode, kind}]) => {
+  const fits = (name: string, {mode, kind}: CallFile): boolean => {
     const place = places[name];
-    return mode === 'in' ||
-      place === undefined ||
-      valueProblems(place, kind).length > 0
-      ? []
-      : [name];
-  });
+    if (mode === 'in' || place === undefined) return false;
+    return valueProblems(place, kind).length === 0;
+  };
+  return Object.entries(call.files)
+    .filter(([name, file]) => fits(name, file))
+    .map(([name]) => name);
+}
+
+/** The `problems` of the file `name`, each naming it. */
+function named(name: string, problems: readonly string[]): string[] {
+  return problems.map(problem => `${name}: ${problem}`);
 }
 
 /**
@@ -200,6 +178,24 @@ function valueProblems(file: string, kind: Kind | undefined): string[] {
   const problem = kindProblem(stats, kind);
   if (problem !== undefined) return [`${file} ${problem}`];
   return stats.isDirectory() ? valueLinkProblems(file) : [];
+}
+
+/** Why nothing can be put at `file`: the directory it lies in is none. */
+function parentProblem(file: string): string | undefined {
+  const parent = path.dirname(file);
+  const problem = shapeProblem(parent, 'dir');
+  if (problem === undefined) return undefined;
+  return `cannot go in ${parent}, which ${problem}`;
+}
+
+/** Why what is at `file`, if anything, is not the `kind` that goes there. */
+function targetProblem(
+  file: string,
+  kind: Kind | undefined,
+): string | undefined {
+  const problem = shapeProblem(file, kind);
+  if (problem === undefined || problem === MISSING) return undefined;
+  return `${file} ${problem}`;
 }
 
 /** Why `file` is not of `kind`, following symlinks; undefined when it is. */

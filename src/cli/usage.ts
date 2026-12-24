@@ -1,4 +1,4 @@
-import type {Agent, FileDeclaration, Json} from '../api/index.js';
+import type {Agent, FileDeclaration, Json, Kind} from '../api/index.js';
 
 /**
  * How to run an agent, as `tau usage` prints it
@@ -23,10 +23,10 @@ export function usageOf(agent: Agent, target: string): string {
   const line = [...files, ...args]
     .map(({pair, required}) => (required ? pair : `[${pair}]`))
     .join(' ');
-  const lines = [
-    ...(agent.description === undefined ? [] : [agent.description, '']),
-    `usage: tau run ${target}${line === '' ? '' : ` ${line}`}`,
-  ];
+  const lines: string[] = [];
+  if (agent.description !== undefined) lines.push(agent.description, '');
+  const command = `usage: tau run ${target}`;
+  lines.push(line === '' ? command : `${command} ${line}`);
   for (const [heading, shown] of [
     ['Files', files],
     ['Args', args],
@@ -49,19 +49,20 @@ export function usageOf(agent: Agent, target: string): string {
 
 /** A declared file's pair, and what it is. */
 function filePair(name: string, file: FileDeclaration): Shown {
-  const what =
-    file.kind === 'file'
-      ? 'a file'
-      : file.kind === 'dir'
-        ? 'a directory'
-        : 'a file or a directory';
+  const {mode, kind, description} = file;
   // An `in` that may be a directory may be given several paths.
-  const several = file.mode === 'in' && file.kind !== 'file';
+  const isSeveral = mode === 'in' && kind !== 'file';
+  const several = isSeveral ? ', or several paths, each its own pair' : '';
   return {
     pair: `${name}=<path>`,
-    about: `${file.mode}, ${what}${several ? ', or several paths, each its own pair' : ''}: ${file.description}`,
+    about: `${mode}, ${kindShown(kind)}${several}: ${description}`,
     required: true,
   };
+}
+
+function kindShown(kind: Kind | undefined): string {
+  if (kind === undefined) return 'a file or a directory';
+  return kind === 'file' ? 'a file' : 'a directory';
 }
 
 /**

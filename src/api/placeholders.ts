@@ -97,67 +97,88 @@ export function expansion(
   text: (template: Template) => string;
   problems: string[];
 } {
-  const problems: string[] = [];
-  const done = new Map<string, string>();
-  const expanding: Array<{key: string; at: string}> = [];
-  const where = (at: readonly Step[]): string => ['args', ...at].join('.');
-  const valueOf = (names: readonly string[]): string => {
+  const expander = new Expander(args, scope, placeOf);
+  return {
+    args: expander.expandArgs(),
+    text: template => expander.expandTemplate(template),
+    problems: expander.problems,
+  };
+}
+
+/** An {@link expansion} as it goes, each string of the args expanded once. */
+class Expander {
+  readonly problems: string[] = [];
+  /** Each string of the args expanded, by where it lies. */
+  private readonly done = new Map<string, string>();
+  /** Those being expanded, each for a placeholder of the one before it. */
+  private readonly expanding: Array<{key: string; where: string}> = [];
+
+  constructor(
+    private readonly args: {readonly [name: string]: Json},
+    private readonly scope: Scope,
+    private readonly placeOf: (name: string) => string,
+  ) {}
+
+  expandArgs(): {readonly [name: string]: Json} {
+    return this.valueAt([], this.args) as {readonly [name: string]: Json};
+  }
+
+  expandTemplate(template: Template): string {
+    return expand(template, names => this.named(names));
+  }
+
+  /** What a placeholder of `names` becomes. */
+  private named(names: readonly string[]): string {
     const [first = ''] = names;
-    if (scope.get(first) !== 'arg') return placeOf(first);
-    const found = lookup(args, names);
-    return found === undefined ? '' : textOf(value(found, names));
-  };
-  const value = (item: Json, at: readonly Step[]): Json => {
-    if (typeof item === 'string') return string(item, at);
-    if (Array.isArray(item)) {
-      return item.map((entry, index) => value(entry, [...at, index]));
+    if (this.scope.get(first) !== 'arg') return this.placeOf(first);
+    const found = lookup(this.args, names);
+    return found === undefined ? '' : textOf(this.valueAt(names, found));
+  }
+
+  /** `value`, which lies at `at` in the args, expanded. */
+  private valueAt(at: readonly Step[], value: Json): Json {
+    if (typeof value === 'string') return this.stringAt(at, value);
+    if (Array.isArray(value)) {
+      return value.map((item, index) => this.valueAt([...at, index], item));
     }
-    if (isObject(item)) {
-      return Object.fromEntries(
-        Object.entries(item).map(([key, entry]) => [
-          key,
-          value(entry as Json, [...at, key]),
-        ]),
-      );
-    }
-    return item;
-  };
-  const string = (text: string, at: readonly Step[]): string => {
+    if (!isObject(value)) return value;
+    const fields = Object.entries(value).map(([key, field]) => [
+      key,
+      this.valueAt([...at, key], field as Json),
+    ]);
+    return Object.fromEntries(fields) as Json;
+  }
+
+  /** The string `text`, which lies at `at` in the args, expanded. */
+  private stringAt(at: readonly Step[], text: string): string {
     const key = JSON.stringify(at);
-    const known = done.get(key);
+    const known = this.done.get(key);
     if (known !== undefined) return known;
-    const cycle = expanding.findIndex(entry => entry.key === key);
+    const where = ['args', ...at].join('.');
+    const cycle = this.expanding.findIndex(entry => entry.key === key);
     if (cycle !== -1) {
-      const through = expanding.slice(cycle + 1).map(entry => entry.at);
-      problems.push(
-        `${where(at)}: names itself${through.length === 0 ? '' : `, through ${through.join(', ')}`}`,
-      );
+      const others = this.expanding.slice(cycle + 1).map(entry => entry.where);
+      const through =
+        others.length === 0 ? '' : `, through ${others.join(', ')}`;
+      this.problems.push(`${where}: names itself${through}`);
       return '';
     }
-    expanding.push({key, at: where(at)});
+    this.expanding.push({key, where});
     let expanded = '';
     try {
-      expanded = expand(
-        parseTemplate(
-          text,
-          inside => placeholderProblem(inside, scope, ARG_UNKNOWN),
-          () => where(at),
-        ),
-        valueOf,
+      const template = parseTemplate(
+        text,
+        inside => placeholderProblem(inside, this.scope, ARG_UNKNOWN),
+        () => where,
       );
+      expanded = this.expandTemplate(template);
     } catch (error) {
-      problems.push(messageOf(error));
+      this.problems.push(messageOf(error));
     }
-    expanding.pop();
-    done.set(key, expanded);
+    this.expanding.pop();
+    this.done.set(key, expanded);
     return expanded;
-  };
-  const expanded = value(args, []) as {readonly [name: string]: Json};
-  return {
-    args: expanded,
-    text: template => expand(template, valueOf),
-    problems,
-  };
+  }
 }
 
 /**
@@ -255,7 +276,8 @@ export function placeholderProblem(
     return `names ${unknown}; write $\${ for a literal \${`;
   }
   if (named !== 'arg' && rest.length > 0) {
-    return `names what lies in ${named === 'file' ? `the file ${first}` : first}, which is a path`;
+    const holder = named === 'file' ? `the file ${first}` : first;
+    return `names what lies in ${holder}, which is a path`;
   }
   return undefined;
 }

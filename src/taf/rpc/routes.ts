@@ -1,7 +1,7 @@
 import type {ConnectRouter, HandlerContext} from '@connectrpc/connect';
 import {type Backend, routes as tauRoutes} from '../../rpc/index.js';
 import {agentName, invalid, submitStart} from '../../rpc/requests.js';
-import {Registry} from '../../gen/taf/v1/registry_pb.js';
+import {type RegisterRequest, Registry} from '../../gen/taf/v1/registry_pb.js';
 import {type SubmitRequest, Tafs} from '../../gen/taf/v1/tafs_pb.js';
 
 /**
@@ -57,9 +57,8 @@ export function routes(
         const start = await submitStart(iterator, agentName);
         const {taf, call} = split(iterator);
         const backend = await backendOf(context);
-        return {
-          id: await backend.submitTaf(taf, call, start, context.signal),
-        };
+        const id = await backend.submitTaf(taf, call, start, context.signal);
+        return {id};
       },
     });
     router.service(Registry, {
@@ -70,29 +69,33 @@ export function routes(
           throw invalid('a register starts with the name of the agent');
         }
         const name = agentName(first.value.request.value);
-        async function* taf(): AsyncGenerator<Uint8Array> {
-          for (
-            let next = await iterator.next();
-            next.done !== true;
-            next = await iterator.next()
-          ) {
-            if (next.value.request.case !== 'taf') {
-              throw invalid('a register names its agent once');
-            }
-            yield next.value.request.value;
-          }
-        }
-        await (await backendOf(context)).register(name, taf(), context.signal);
+        const backend = await backendOf(context);
+        await backend.register(name, registered(iterator), context.signal);
         return {};
       },
       async unregister({name}, context) {
-        await (
-          await backendOf(context)
-        ).unregister(agentName(name), context.signal);
+        const backend = await backendOf(context);
+        await backend.unregister(agentName(name), context.signal);
         return {};
       },
     });
   };
+}
+
+/** The TAF a register carries after its first request. */
+async function* registered(
+  iterator: AsyncIterator<RegisterRequest>,
+): AsyncGenerator<Uint8Array> {
+  for (
+    let next = await iterator.next();
+    next.done !== true;
+    next = await iterator.next()
+  ) {
+    if (next.value.request.case !== 'taf') {
+      throw invalid('a register names its agent once');
+    }
+    yield next.value.request.value;
+  }
 }
 
 /**

@@ -106,102 +106,142 @@ export async function* readTar(
   what = 'the archive',
 ): AsyncGenerator<TarEntry> {
   const input = new Input(bytes);
-  const refuse = (problem: string): never => {
+  const refuse: Refuse = problem => {
     throw new ArchiveError(`${what} breaks the spec: ${problem}`);
   };
-  let extended: Map<string, string> | undefined;
+  let extended: PaxRecords | undefined;
   for (;;) {
     const head = await input.exactly(BLOCK);
     if (head === undefined) {
       return refuse('it ends without the two zero blocks that end an archive');
     }
-    if (head.every(byte => byte === 0)) {
-      const second = await input.exactly(BLOCK);
-      if (second === undefined || !second.every(byte => byte === 0)) {
-        return refuse('a zero block is not followed by another');
-      }
-      if (extended !== undefined) {
-        return refuse('it ends after a pax extended header');
-      }
-      if (!(await input.onlyZeros())) {
-        return refuse('there are bytes other than zeros after its end');
-      }
-      return;
-    }
+    if (isZeros(head)) return checkEnd(input, extended, refuse);
     const problem = headerProblem(head);
     if (problem !== undefined) return refuse(problem);
-    const flag = String.fromCharCode(head[156] as number);
-    let size = octal(head, 124, 12);
+    const size = octal(head, 124, 12);
     if (size === undefined) return refuse("a header's size is not a number");
-    if (flag === 'x') {
+    if (flagOf(head) === 'x') {
       if (extended !== undefined) {
         return refuse('a pax extended header follows another');
       }
-      const records = await input.exactly(size);
-      if (records === undefined) {
-        return refuse('it ends in a pax extended header');
-      }
-      await input.exactly(padding(size));
-      extended =
-        paxRecords(records) ?? refuse('a pax extended header is malformed');
+      extended = await readPax(input, size, refuse);
       continue;
     }
-    const type = TYPES[flag];
-    // The ustar fields only where no pax record takes their place, since a
-    // writer may cut them anywhere.
-    let name = extended?.get('path');
-    if (name === undefined) {
-      const [short, prefix] = [text(head, 0, 100), text(head, 345, 155)];
-      if (short === undefined || prefix === undefined) {
-        return refuse('a name is not UTF-8');
-      }
-      name = prefix === '' ? short : `${prefix}/${short}`;
-    }
-    const target = extended?.get('linkpath') ?? text(head, 157, 100);
-    if (target === undefined) {
-      return refuse(`${name}: its symlink's target is not UTF-8`);
-    }
-    if (extended !== undefined) {
-      const paxSize = extended.get('size');
-      if (paxSize !== undefined) {
-        if (!/^[0-9]+$/u.test(paxSize)) {
-          return refuse(`${name}: its pax size is not a number`);
-        }
-        size = Number(paxSize);
-      }
-      extended = undefined;
-    }
-    if (type === undefined) {
-      return refuse(
-        `${name}: is ${OTHERS[flag] ?? `of type ${JSON.stringify(flag)}`}, which an archive does not hold`,
-      );
-    }
-    const nameProblem = entryNameProblem(name, type);
-    if (nameProblem !== undefined) return refuse(`${name}: ${nameProblem}`);
-    if (type !== 'file' && size !== 0) {
-      return refuse(
-        `${name}: a ${type === 'dir' ? 'directory' : 'symlink'} has a size`,
-      );
-    }
-    if (type === 'symlink' && target === '') {
-      return refuse(`${name}: a symlink has no target`);
-    }
-    const mode =
-      (octal(head, 100, 8) ?? refuse(`${name}: its mode is not a number`)) &
-      0o777;
-    const header = {
-      name: name.replace(/\/$/u, ''),
-      type,
-      mode,
-      size: type === 'file' ? size : 0,
-    };
-    const body = input.take(size, () =>
-      refuse(`${name}: the archive ends in its bytes`),
+    const header = entryHeader(head, size, extended, refuse);
+    extended = undefined;
+    const body = input.take(header.size, () =>
+      refuse(`${header.name}: the archive ends in its bytes`),
     );
-    yield type === 'symlink' ? {...header, target, body} : {...header, body};
+    yield {...header, body};
     await body.skip();
-    await input.exactly(padding(size));
+    await input.exactly(padding(header.size));
   }
+}
+
+/** Throws the problem of an archive that breaks the spec. */
+type Refuse = (problem: string) => never;
+
+/** The records of a pax extended header, which stand for the next entry's. */
+type PaxRecords = ReadonlyMap<string, string>;
+
+/**
+ * Check the end of an archive, its first zero block read, `extended` what a pax
+ * header before it says, if one is.
+ */
+async function checkEnd(
+  input: Input,
+  extended: PaxRecords | undefined,
+  refuse: Refuse,
+): Promise<void> {
+  const second = await input.exactly(BLOCK);
+  if (second === undefined || !isZeros(second)) {
+    refuse('a zero block is not followed by another');
+  }
+  if (extended !== undefined) refuse('it ends after a pax extended header');
+  if (!(await input.onlyZeros())) {
+    refuse('there are bytes other than zeros after its end');
+  }
+}
+
+/** The records of the pax extended header whose `size` bytes come next. */
+async function readPax(
+  input: Input,
+  size: number,
+  refuse: Refuse,
+): Promise<PaxRecords> {
+  const data = await input.exactly(size);
+  if (data === undefined) return refuse('it ends in a pax extended header');
+  await input.exactly(padding(size));
+  return paxRecords(data) ?? refuse('a pax extended header is malformed');
+}
+
+/**
+ * The header of the entry whose block is `head`, `size` the size in it: with
+ * what the pax header before it, if any, says in place of its own, and checked.
+ */
+function entryHeader(
+  head: Buffer,
+  size: number,
+  extended: PaxRecords | undefined,
+  refuse: Refuse,
+): TarHeader {
+  const name = extended?.get('path') ?? ustarName(head);
+  if (name === undefined) return refuse('a name is not UTF-8');
+  const target = extended?.get('linkpath') ?? text(head, 157, 100);
+  if (target === undefined) {
+    return refuse(`${name}: its symlink's target is not UTF-8`);
+  }
+  const paxSize = extended?.get('size');
+  if (paxSize !== undefined && !/^[0-9]+$/u.test(paxSize)) {
+    return refuse(`${name}: its pax size is not a number`);
+  }
+  const wholeSize = paxSize === undefined ? size : Number(paxSize);
+  const flag = flagOf(head);
+  const type = TYPES[flag];
+  if (type === undefined) {
+    const other = OTHERS[flag] ?? `of type ${JSON.stringify(flag)}`;
+    return refuse(`${name}: is ${other}, which an archive does not hold`);
+  }
+  const problem =
+    entryNameProblem(name, type) ?? entryProblem(type, wholeSize, target);
+  if (problem !== undefined) return refuse(`${name}: ${problem}`);
+  const mode = octal(head, 100, 8);
+  if (mode === undefined) return refuse(`${name}: its mode is not a number`);
+  const header = {
+    name: name.replace(/\/$/u, ''),
+    type,
+    mode: mode & 0o777,
+    size: wholeSize,
+  };
+  return type === 'symlink' ? {...header, target} : header;
+}
+
+/** Why an entry of `type` cannot have `size`, or a symlink its `target`. */
+function entryProblem(
+  type: EntryType,
+  size: number,
+  target: string,
+): string | undefined {
+  if (type === 'dir' && size !== 0) return 'a directory has a size';
+  if (type === 'symlink' && size !== 0) return 'a symlink has a size';
+  if (type === 'symlink' && target === '') return 'a symlink has no target';
+  return undefined;
+}
+
+/** A header's type flag. */
+function flagOf(head: Buffer): string {
+  return String.fromCharCode(head[156] as number);
+}
+
+/**
+ * The name the ustar fields hold, or undefined when it is not UTF-8; read only
+ * where no pax record takes its place, since a writer may cut it anywhere.
+ */
+function ustarName(head: Buffer): string | undefined {
+  const short = text(head, 0, 100);
+  const prefix = text(head, 345, 155);
+  if (short === undefined || prefix === undefined) return undefined;
+  return prefix === '' ? short : `${prefix}/${short}`;
 }
 
 /**
@@ -366,11 +406,8 @@ function octal(
     .toString('latin1', offset, offset + length)
     .replace(/[\0 ]+$/u, '')
     .replace(/^ +/u, '');
-  return /^[0-7]+$/u.test(field)
-    ? Number.parseInt(field, 8)
-    : field === ''
-      ? 0
-      : undefined;
+  if (field === '') return 0;
+  return /^[0-7]+$/u.test(field) ? Number.parseInt(field, 8) : undefined;
 }
 
 /** A NUL-ended text field, or undefined when it is not UTF-8. */
@@ -406,6 +443,10 @@ function entryNameProblem(name: string, type: EntryType): string | undefined {
   return undefined;
 }
 
+function isZeros(bytes: Uint8Array): boolean {
+  return bytes.every(byte => byte === 0);
+}
+
 function padding(size: number): number {
   return (BLOCK - (size % BLOCK)) % BLOCK;
 }
@@ -433,7 +474,7 @@ class Input {
   /** Whether every byte left, if any, is zero, reading them all. */
   async onlyZeros(): Promise<boolean> {
     for (;;) {
-      if (!this.buffered.every(byte => byte === 0)) return false;
+      if (!isZeros(this.buffered)) return false;
       this.buffered = Buffer.alloc(0);
       if (!(await this.fill())) return true;
     }

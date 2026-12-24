@@ -15,13 +15,14 @@ import {
   type Report,
   type Targets,
 } from '../api/model.js';
-import {messageOf} from '../api/util.js';
+import {article, messageOf} from '../api/util.js';
 import {
   type Content,
   type ContentEntry,
   ContentTree,
   extractContent,
   jobContents,
+  keptOpen,
   readContents,
 } from '../transfer/content.js';
 import {deliver} from '../transfer/deliver.js';
@@ -220,13 +221,16 @@ function writeEntry(
  */
 type Parse<T> = (json: unknown) => {value: T; named: Map<string, Kind>};
 
+/** Throws the problem of an archive that breaks the spec. */
+type Refuse = (problem: string) => never;
+
 async function decode<T>(
   bytes: AsyncIterable<Uint8Array>,
   first: string,
   what: string,
   parse: Parse<T>,
 ): Promise<Archive<T>> {
-  const refuse = (problem: string): never => {
+  const refuse: Refuse = problem => {
     throw new ArchiveError(`${what} breaks the spec: ${problem}`);
   };
   const entries = readTar(bytes, what)[Symbol.asyncIterator]();
@@ -254,102 +258,121 @@ async function decode<T>(
   } catch (error) {
     return refuse(`${first}: ${messageOf(error)}`);
   }
-  return {
-    json: parsed.value,
-    contents: contentsOf(entries, first, parsed.named, refuse),
-  };
+  const reader = new ContentsReader(entries, first, parsed.named, refuse);
+  return {json: parsed.value, contents: reader.contents()};
 }
 
 /**
- * The contents that follow the JSON, each checked as its entries are read, and
- * each one it names there.
+ * The contents that follow the JSON, `first`, which names each of
+ * `contentKinds`, by where it is in the archive: each checked as its entries
+ * are read, and each one named there. Read once.
  */
-async function* contentsOf(
-  entries: AsyncIterator<TarEntry>,
-  first: string,
-  contentKinds: ReadonlyMap<string, Kind>,
-  refuse: (problem: string) => never,
-): AsyncGenerator<Content> {
-  const seen = new Set<string>();
-  let next = await entries.next();
-  while (next.done !== true) {
-    const root = next.value;
-    const [top, name, ...rest] = root.name.split('/');
-    const named = top === FILES && name !== undefined && NAME.test(name);
-    if (!named || rest.length > 0) {
-      if (named) {
-        return refuse(
-          `${root.name} is not in the content before it, whose entries are together`,
-        );
+class ContentsReader {
+  /** The contents read, by where each is. */
+  private readonly seen = new Set<string>();
+  /** The entry after those read; undefined at the archive's end. */
+  private next: TarEntry | undefined;
+
+  constructor(
+    private readonly entries: AsyncIterator<TarEntry>,
+    private readonly first: string,
+    private readonly contentKinds: ReadonlyMap<string, Kind>,
+    private readonly refuse: Refuse,
+  ) {}
+
+  async *contents(): AsyncGenerator<Content> {
+    await this.advance();
+    while (this.next !== undefined) {
+      const root = this.next;
+      const {file, kind} = this.contentAt(root);
+      const reading = this.contentEntries(root, kind);
+      yield {file, kind, entries: keptOpen(reading)};
+      for await (const _ of reading) {
+        // What was not read of it, so that the next content is checked from its
+        // start, and this one whole.
       }
-      return refuse(`${root.name} is in no content, which is at files/<name>`);
     }
-    if (seen.has(root.name)) {
-      return refuse(`the content ${root.name} appears twice`);
-    }
-    seen.add(root.name);
-    const kind = contentKinds.get(root.name);
-    if (kind === undefined) {
-      return refuse(`${first} names no content ${root.name}`);
-    }
-    if (root.type === 'symlink') {
-      return refuse(`${root.name} is a symlink, which a content is not`);
-    }
-    if (root.type !== (kind === 'dir' ? 'dir' : 'file')) {
-      return refuse(
-        `${root.name} is a ${root.type === 'dir' ? 'directory' : 'file'}, but ${first} says it is a ${kind === 'dir' ? 'directory' : 'file'}`,
+    this.checkAllSeen();
+  }
+
+  private async advance(): Promise<void> {
+    const {done, value} = await this.entries.next();
+    this.next = done === true ? undefined : value;
+  }
+
+  /** The content whose own entry `root` is, one named, and not read yet. */
+  private contentAt(root: TarEntry): {file: string; kind: Kind} {
+    const [top, file, ...rest] = root.name.split('/');
+    if (top !== FILES || file === undefined || !NAME.test(file)) {
+      return this.refuse(
+        `${root.name} is in no content, which is at files/<name>`,
       );
     }
+    if (rest.length > 0) {
+      return this.refuse(
+        `${root.name} is not in the content before it, whose entries are together`,
+      );
+    }
+    if (this.seen.has(root.name)) {
+      return this.refuse(`the content ${root.name} appears twice`);
+    }
+    this.seen.add(root.name);
+    const kind = this.contentKinds.get(root.name);
+    if (kind === undefined) {
+      return this.refuse(`${this.first} names no content ${root.name}`);
+    }
+    if (root.type === 'symlink') {
+      return this.refuse(`${root.name} is a symlink, which a content is not`);
+    }
+    if (root.type !== kind) {
+      return this.refuse(
+        `${root.name} is ${article(root.type)}, but ${this.first} says it is ${article(kind)}`,
+      );
+    }
+    return {file, kind};
+  }
+
+  /** The entries of the content of `kind` whose own entry is `root`. */
+  private async *contentEntries(
+    root: TarEntry,
+    kind: Kind,
+  ): AsyncGenerator<ContentEntry> {
     const prefix = `${root.name}/`;
     const tree = new ContentTree(root.name);
     tree.add('', root.type);
-    const contentEntries = async function* (): AsyncGenerator<ContentEntry> {
-      yield {
-        path: '',
-        type: root.type,
-        mode: root.mode,
-        size: root.size,
-        body: root.body,
-      };
-      next = await entries.next();
-      if (kind === 'file') return;
-      while (next.done !== true && next.value.name.startsWith(prefix)) {
-        const entry = next.value;
-        const inContent = entry.name.slice(prefix.length);
-        const problem = tree.add(inContent, entry.type, entry.target);
-        if (problem !== undefined) refuse(problem);
-        yield {
-          path: inContent,
-          type: entry.type,
-          mode: entry.mode,
-          size: entry.size,
-          body: entry.body,
-          ...(entry.target === undefined ? {} : {target: entry.target}),
-        };
-        next = await entries.next();
-      }
-      const problems = tree.linkProblems();
-      if (problems.length > 0) refuse(problems.join('; '));
-    };
-    const reading = contentEntries();
-    // Without `return`, so that a reader that stops early leaves the rest to be
-    // skipped here.
-    yield {
-      file: name as string,
-      kind,
-      entries: {[Symbol.asyncIterator]: () => ({next: () => reading.next()})},
-    };
-    for await (const _ of reading) {
-      // What was not read of it, so that the next content is checked from its
-      // start, and this one whole.
+    yield contentEntry(root, '');
+    await this.advance();
+    if (kind === 'file') return;
+    while (this.next?.name.startsWith(prefix)) {
+      const entry = this.next;
+      const inContent = entry.name.slice(prefix.length);
+      const problem = tree.add(inContent, entry.type, entry.target);
+      if (problem !== undefined) this.refuse(problem);
+      yield contentEntry(entry, inContent);
+      await this.advance();
     }
+    const problems = tree.linkProblems();
+    if (problems.length > 0) this.refuse(problems.join('; '));
   }
-  const missing = [...contentKinds.keys()].filter(root => !seen.has(root));
-  if (missing.length > 0) {
-    refuse(
-      `${first} names ${missing.join(', ')}, but the archive does not hold ${missing.length > 1 ? 'them' : 'it'}`,
+
+  private checkAllSeen(): void {
+    const roots = [...this.contentKinds.keys()];
+    const missing = roots.filter(root => !this.seen.has(root));
+    if (missing.length === 0) return;
+    const them = missing.length > 1 ? 'them' : 'it';
+    this.refuse(
+      `${this.first} names ${missing.join(', ')}, but the archive does not hold ${them}`,
     );
   }
+}
+
+/** The archive's `entry`, as a content's, `path` where it is in it. */
+function contentEntry(
+  {type, mode, size, target, body}: TarEntry,
+  path: string,
+): ContentEntry {
+  if (target === undefined) return {path, type, mode, size, body};
+  return {path, type, mode, size, body, target};
 }
 
 /** `call.json`: an envelope, and each `in` and `replace` file's content. */

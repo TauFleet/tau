@@ -77,10 +77,9 @@ async function serving(backend: Backend): Promise<Transport> {
 }
 
 function rpc(transport: Transport, project?: string): Adaptor {
-  return createRpcAdaptor({
-    transport,
-    ...(project === undefined ? {} : {project}),
-  });
+  return createRpcAdaptor(
+    project === undefined ? {transport} : {transport, project},
+  );
 }
 
 function clientOf(transport: Transport, project?: string) {

@@ -84,28 +84,19 @@ export const CONFIG_KEYS: readonly string[] = [
 
 function configOf(value: unknown, dir: string): Config {
   const top = fields(value, 'it', ['adaptor', 'adaptors']);
-  const adaptors = fields(top.adaptors ?? {}, 'adaptors', ['rpc']);
-  const rpc =
-    adaptors.rpc === undefined
-      ? undefined
-      : fields(adaptors.rpc, 'adaptors.rpc', ['socket', 'path']);
-  const socket =
-    rpc === undefined
-      ? undefined
-      : pathOf(rpc.socket, 'adaptors.rpc.socket', dir);
-  const prefix =
-    rpc?.path === undefined
-      ? undefined
-      : callPath(rpc.path, 'adaptors.rpc.path');
-  return {
-    ...(top.adaptor === undefined
-      ? {}
-      : {adaptor: text(top.adaptor, 'adaptor')}),
-    adaptors:
-      socket === undefined
-        ? {}
-        : {rpc: prefix === undefined ? {socket} : {socket, path: prefix}},
-  };
+  const adaptors = adaptorsOf(top.adaptors ?? {}, dir);
+  if (top.adaptor === undefined) return {adaptors};
+  return {adaptor: text(top.adaptor, 'adaptor'), adaptors};
+}
+
+/** The options of the adaptors built into tau, a path relative to `dir`. */
+function adaptorsOf(value: unknown, dir: string): Config['adaptors'] {
+  const adaptors = fields(value, 'adaptors', ['rpc']);
+  if (adaptors.rpc === undefined) return {};
+  const rpc = fields(adaptors.rpc, 'adaptors.rpc', ['socket', 'path']);
+  const socket = pathOf(rpc.socket, 'adaptors.rpc.socket', dir);
+  if (rpc.path === undefined) return {rpc: {socket}};
+  return {rpc: {socket, path: callPath(rpc.path, 'adaptors.rpc.path')}};
 }
 
 /** The fields of a mapping, which has only those `known` names. */

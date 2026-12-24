@@ -87,53 +87,56 @@ export interface FleetOptions {
   readonly transport?: (service: string) => Transport;
 }
 
+/** The transport to fleet's service `service`, as fleet's package gives it. */
+async function fleetTransport(service: string): Promise<Transport> {
+  let fleet: FleetClient;
+  try {
+    fleet = (await import(FLEET_CLIENT)) as FleetClient;
+  } catch (error) {
+    throw new Error(
+      `the fleet adaptor needs ${FLEET_CLIENT}, which is not installed beside tau`,
+      {cause: error},
+    );
+  }
+  return fleet.serviceTransport(service);
+}
+
 /**
- * The rpc adaptor `make` makes over the transport to fleet's service
- * `service`, made as it is first asked for, and again once it could not be.
+ * What calls a verb of the rpc adaptor `make` makes over the transport to
+ * fleet's service `service`, made as a verb is first called, and again once it
+ * could not be.
  */
 function lazily<T>(
   service: string,
   {project, transport}: FleetOptions,
   make: (options: RpcOptions) => T,
-): () => Promise<T> {
-  const transportTo = async (): Promise<Transport> => {
-    if (transport !== undefined) return transport(service);
-    let fleet: FleetClient;
-    try {
-      fleet = (await import(FLEET_CLIENT)) as FleetClient;
-    } catch (error) {
-      throw new Error(
-        `the fleet adaptor needs ${FLEET_CLIENT}, which is not installed beside tau`,
-        {cause: error},
-      );
-    }
-    return fleet.serviceTransport(service);
-  };
+): <R>(verb: (adaptor: T) => Promise<R>) => Promise<R> {
+  const transportTo = async (): Promise<Transport> =>
+    transport === undefined ? fleetTransport(service) : transport(service);
+  const makeOver = (to: Transport): T =>
+    make(project === undefined ? {transport: to} : {transport: to, project});
   let made: Promise<T> | undefined;
-  return () => {
-    made ??= transportTo().then(
-      to => make({transport: to, ...(project === undefined ? {} : {project})}),
-      (error: unknown) => {
-        made = undefined;
-        throw error;
-      },
-    );
-    return made;
+  return async verb => {
+    made ??= transportTo().then(makeOver, (error: unknown) => {
+      made = undefined;
+      throw error;
+    });
+    return verb(await made);
   };
 }
 
 /** The fleet adaptor, to fleet's service {@link FLEET_TAU_SERVICE}. */
 export function createFleetAdaptor(options: FleetOptions = {}): Adaptor {
-  const adaptor = lazily(FLEET_TAU_SERVICE, options, createRpcAdaptor);
+  const call = lazily(FLEET_TAU_SERVICE, options, createRpcAdaptor);
   return {
-    agents: async signal => (await adaptor()).agents(signal),
-    describe: async (name, signal) => (await adaptor()).describe(name, signal),
-    submit: async (job, signal) => (await adaptor()).submit(job, signal),
-    status: async (id, signal) => (await adaptor()).status(id, signal),
-    result: async (...args) => (await adaptor()).result(...args),
-    trace: async (id, signal) => (await adaptor()).trace(id, signal),
-    release: async id => (await adaptor()).release(id),
-    runs: async signal => (await adaptor()).runs(signal),
+    agents: signal => call(rpc => rpc.agents(signal)),
+    describe: (name, signal) => call(rpc => rpc.describe(name, signal)),
+    submit: (job, signal) => call(rpc => rpc.submit(job, signal)),
+    status: (id, signal) => call(rpc => rpc.status(id, signal)),
+    result: (...args) => call(rpc => rpc.result(...args)),
+    trace: (id, signal) => call(rpc => rpc.trace(id, signal)),
+    release: id => call(rpc => rpc.release(id)),
+    runs: signal => call(rpc => rpc.runs(signal)),
   };
 }
 
@@ -143,12 +146,13 @@ export function createFleetAdaptor(options: FleetOptions = {}): Adaptor {
  * service's, by its name and their ids there.
  */
 export function createFleetTafAdaptor(options: FleetOptions = {}): TafAdaptor {
-  const adaptor = lazily(FLEET_TAF_SERVICE, options, createTafRpcAdaptor);
+  const call = lazily(FLEET_TAF_SERVICE, options, createTafRpcAdaptor);
   return {
-    submitTaf: async (job, signal) =>
-      `${FLEET_TAF_SERVICE}/${await (await adaptor()).submitTaf(job, signal)}`,
-    register: async (...args) => (await adaptor()).register(...args),
-    unregister: async (name, signal) =>
-      (await adaptor()).unregister(name, signal),
+    submitTaf: async (job, signal) => {
+      const id = await call(rpc => rpc.submitTaf(job, signal));
+      return `${FLEET_TAF_SERVICE}/${id}`;
+    },
+    register: (...args) => call(rpc => rpc.register(...args)),
+    unregister: (name, signal) => call(rpc => rpc.unregister(name, signal)),
   };
 }
