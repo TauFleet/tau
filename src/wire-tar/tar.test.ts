@@ -256,6 +256,34 @@ test('an archive that breaks the spec is refused, naming why', async () => {
   );
 });
 
+test('a pax header is refused whose lengths or size are not whole numbers in decimal, or past what a number holds exactly', async () => {
+  // An empty file, whose name is too long for all but a pax header.
+  const long = await bytesOf(writeTar([file('n'.repeat(120), '')]));
+  const paxed = (records: string): Buffer => {
+    const size = records.length.toString(8).padStart(11, '0');
+    const changed = withHeader(long, head => head.write(size, 124));
+    changed.fill(0, 512, 1024);
+    changed.write(records, 512);
+    return changed;
+  };
+  const [entry] = await read(paxed('17 path=abcdefgh\n'));
+  assert.deepEqual(entry, {
+    name: 'abcdefgh',
+    type: 'file',
+    mode: 0o644,
+    size: 0,
+    text: '',
+  });
+  await assert.rejects(
+    read(paxed('0x13 path=abcdefgh\n')),
+    /a pax extended header is malformed/u,
+  );
+  await assert.rejects(
+    read(paxed('25 size=9007199254740993\n')),
+    /its pax size is not a number, or is too large/u,
+  );
+});
+
 test("an entry's bytes left unread are read past", async () => {
   const bytes = await bytesOf(
     writeTar([file('a', 'x'.repeat(700)), file('b', 'y')]),

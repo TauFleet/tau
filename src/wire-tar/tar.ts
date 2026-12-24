@@ -192,10 +192,10 @@ function entryHeader(
     return refuse(`${name}: its symlink's target is not UTF-8`);
   }
   const paxSize = extended?.get('size');
-  if (paxSize !== undefined && !/^[0-9]+$/u.test(paxSize)) {
-    return refuse(`${name}: its pax size is not a number`);
+  const wholeSize = paxSize === undefined ? size : decimal(paxSize);
+  if (wholeSize === undefined) {
+    return refuse(`${name}: its pax size is not a number, or is too large`);
   }
-  const wholeSize = paxSize === undefined ? size : Number(paxSize);
   const flag = flagOf(head);
   const type = TYPES[flag];
   if (type === undefined) {
@@ -349,6 +349,16 @@ function paxRecord(key: string, value: string): Buffer {
   return Buffer.from(`${length} ${key}=${value}\n`);
 }
 
+/**
+ * The number that `digits` are in decimal; undefined for what is not one, or is
+ * past what a number holds exactly.
+ */
+function decimal(digits: string): number | undefined {
+  const value = Number(digits);
+  const isExact = /^[0-9]+$/u.test(digits) && Number.isSafeInteger(value);
+  return isExact ? value : undefined;
+}
+
 /** The records of a pax extended header, or undefined when it is malformed. */
 function paxRecords(data: Buffer): Map<string, string> | undefined {
   const records = new Map<string, string>();
@@ -356,9 +366,9 @@ function paxRecords(data: Buffer): Map<string, string> | undefined {
   while (at < data.length) {
     const space = data.indexOf(0x20, at);
     if (space < 0) return undefined;
-    const length = Number(data.subarray(at, space).toString('ascii'));
+    const length = decimal(data.subarray(at, space).toString('latin1'));
     if (
-      !Number.isInteger(length) ||
+      length === undefined ||
       length <= space - at + 1 ||
       at + length > data.length ||
       data[at + length - 1] !== 0x0a
