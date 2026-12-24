@@ -1,13 +1,12 @@
 import {mkdir, readFile, writeFile} from 'node:fs/promises';
 import path from 'node:path';
 import {type Document, isMap, parseDocument} from 'yaml';
+import {DEFAULT_ADAPTORS} from '../setup/defaults.js';
 import {
   CONFIG_KEYS,
   configFile,
-  defaultAdaptors,
   type Env,
   parseConfig,
-  stateDir,
 } from '../setup/index.js';
 
 /**
@@ -28,12 +27,13 @@ export class ConfigUsageError extends Error {}
 
 /**
  * Do what `command` asks of the config file the environment names; gives
- * what to print. `adaptors` are the names a verb may go through.
+ * what to print. `adaptors` are the names a verb may go through, by default
+ * those built into tau.
  */
 export async function config(
   command: ConfigCommand,
   context: {readonly cwd: string; readonly env: Env},
-  adaptors: readonly string[] | undefined,
+  adaptors: readonly string[] = DEFAULT_ADAPTORS,
 ): Promise<string> {
   const {key, value, unset} = command;
   const file = configFile(context.env);
@@ -63,7 +63,7 @@ export async function config(
   if (value === undefined) {
     drop(document, keyPath);
   } else {
-    document.setIn(keyPath, valueToSet(key, value, context, adaptors));
+    document.setIn(keyPath, valueToSet(key, value, context.cwd, adaptors));
   }
   const written = document.toString();
   parseConfig(written, file);
@@ -84,19 +84,17 @@ function drop(document: Document, keyPath: readonly string[]): void {
 
 /**
  * `value` as `key` is set to it: a socket absolute, but one in the home; an
- * adaptor one of `adaptors`, by default those built into tau, or refused.
+ * adaptor one of `adaptors`, or refused.
  */
 function valueToSet(
   key: string,
   value: string,
-  {cwd, env}: {readonly cwd: string; readonly env: Env},
-  adaptors: readonly string[] | undefined,
+  cwd: string,
+  adaptors: readonly string[],
 ): string {
-  const names =
-    adaptors ?? Object.keys(defaultAdaptors(stateDir(env), env, cwd));
-  if (key === 'adaptor' && !names.includes(value)) {
+  if (key === 'adaptor' && !adaptors.includes(value)) {
     throw new Error(
-      `no adaptor ${JSON.stringify(value)}; there are ${names.join(', ')}`,
+      `no adaptor ${JSON.stringify(value)}; there are ${adaptors.join(', ')}`,
     );
   }
   const isRelative = key === 'adaptors.rpc.socket' && !value.startsWith('~');

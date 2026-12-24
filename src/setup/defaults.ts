@@ -35,6 +35,9 @@ export function stateDir(env: Env): string {
   );
 }
 
+/** The names of the adaptors built into tau. */
+export const DEFAULT_ADAPTORS = ['dummy', 'fleet', 'rpc'] as const;
+
 /**
  * The adaptors built into tau, each made here, none loaded by name: `dummy`,
  * its state in `state`; `fleet`, at fleet's service `tau`, as fleet finds it;
@@ -49,7 +52,9 @@ export function defaultAdaptors(
   config: Config = {adaptors: {}},
 ): {readonly [name: string]: Adaptor} {
   const place = defaultRpcPlace(env) ?? config.adaptors.rpc;
-  return {
+  const adaptors: {
+    readonly [name in (typeof DEFAULT_ADAPTORS)[number]]: Adaptor;
+  } = {
     dummy: createDummyAdaptor({state: path.join(state, 'dummy')}),
     fleet: createFleetAdaptor({project: path.resolve(cwd)}),
     rpc:
@@ -60,6 +65,7 @@ export function defaultAdaptors(
             project: path.resolve(cwd),
           }),
   };
+  return adaptors;
 }
 
 /**

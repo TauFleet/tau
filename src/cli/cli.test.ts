@@ -772,6 +772,30 @@ test('a config file that is not one fails the command, saying where and why', as
   }
 });
 
+test('tau config sets a key though the environment names no place of a backend that can be', () => {
+  const dir = write('misplaced', {});
+  const file = path.join(dir, 'config.yaml');
+  const env = {
+    ...process.env,
+    TAU_CONFIG: file,
+    TAU_RPC_SOCKET: '/a.sock',
+    TAU_RPC_PATH: ':x',
+  };
+  const command = fileURLToPath(new URL('./main.js', import.meta.url));
+  for (const [key, value] of [
+    ['adaptors.rpc.socket', '/b.sock'],
+    ['adaptor', 'fleet'],
+  ] as const) {
+    const args = [command, 'config', key, value];
+    const ran = spawnSync(process.execPath, args, {env, encoding: 'utf8'});
+    assert.deepEqual([ran.status, ran.stderr], [0, '']);
+  }
+  assert.equal(
+    readFileSync(file, 'utf8'),
+    'adaptors:\n  rpc:\n    socket: /b.sock\nadaptor: fleet\n',
+  );
+});
+
 test('tau config prints the config, and a key of it; sets a key, keeping the rest of the file, and drops one', async () => {
   const dir = write('configured', {});
   const file = path.join(dir, 'tau', 'config.yaml');
