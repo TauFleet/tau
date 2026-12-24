@@ -606,7 +606,7 @@ function commandOf(argv: readonly string[]): Command | 'help' {
   if (values.help === true) return 'help';
   const [verb, ...rest] = positionals;
   if (verb === undefined) throw new UsageError('no command');
-  const takes = VERBS[verb];
+  const takes = Object.hasOwn(VERBS, verb) ? VERBS[verb] : undefined;
   if (takes === undefined) throw new UsageError(`no command ${verb}`);
   const [target = '', ...pairs] =
     takes.target === 'none' ? ['', ...rest] : rest;

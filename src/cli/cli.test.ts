@@ -855,6 +855,7 @@ test('a command line that is not one gives the usage', async () => {
     ['run'],
     ['status'],
     ['frobnicate', 'x'],
+    ['toString', 'loopback:1'],
     ['run', 'a', 'b'],
     ['run', 'greet', '--nope'],
     ['agents', 'greet'],
