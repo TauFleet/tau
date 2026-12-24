@@ -1,7 +1,7 @@
 import {Ajv2020, type ValidateFunction} from 'ajv/dist/2020.js';
 import {
-  AGENT_NAME,
   type Agent,
+  CALLED_NAME,
   type FileDeclaration,
   type Json,
   KINDS,
@@ -31,7 +31,7 @@ export interface Declared {
 const known = new WeakMap<Agent, Declared>();
 
 /**
- * `json` as an agent's description: `name`, what an agent may be named;
+ * `json` as an agent's description: `name`, what a call may name an agent by;
  * `description`, a string, if any; `files`, each by a name a file may have,
  * with its `mode`, its `kind`, if any, and its `description`, not blank; and
  * `args`, a JSON Schema the spec takes, if any; and no other key. Throws
@@ -76,8 +76,8 @@ function declare(json: unknown): Declared {
   const {name, description, files = {}, args, ...rest} = json;
   refuseKeys(rest, 'it');
   if (name === undefined) throw new TypeError('it needs a `name`');
-  if (typeof name !== 'string' || !AGENT_NAME.test(name)) {
-    throw new TypeError(`\`name\` ${notAgentName(name)}`);
+  if (typeof name !== 'string' || !CALLED_NAME.test(name)) {
+    throw new TypeError(`\`name\` ${notAgentName(name, CALLED_NAME)}`);
   }
   if (description !== undefined && typeof description !== 'string') {
     throw new TypeError('`description` must be a string');

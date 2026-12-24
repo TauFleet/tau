@@ -6,7 +6,7 @@
 
 import path from 'node:path';
 import {Code, ConnectError} from '@connectrpc/connect';
-import {AGENT_NAME, notAgentName} from '../api/model.js';
+import {AGENT_NAME, CALLED_NAME, notAgentName} from '../api/model.js';
 
 /** A request refused as not one, saying why. */
 export function invalid(message: string): ConnectError {
@@ -16,6 +16,12 @@ export function invalid(message: string): ConnectError {
 /** `name`, refused unless it is an agent's name. */
 export function agentName(name: string): string {
   if (!AGENT_NAME.test(name)) throw invalid(notAgentName(name));
+  return name;
+}
+
+/** `name`, refused unless a call may name an agent by it, qualified or not. */
+export function calledName(name: string): string {
+  if (!CALLED_NAME.test(name)) throw invalid(notAgentName(name, CALLED_NAME));
   return name;
 }
 
@@ -29,11 +35,12 @@ interface Submitted {
 
 /**
  * The start of a submit, its first request, read from `requests`: the agent
- * it runs, by its name, and the caller's project, absolute, if any. Refuses a
- * submit that does not start with it.
+ * it runs, by its name, which `named` checks, and the caller's project,
+ * absolute, if any. Refuses a submit that does not start with it.
  */
 export async function submitStart(
   requests: AsyncIterator<Submitted>,
+  named: (name: string) => string,
 ): Promise<{agent: string; project?: string}> {
   const first = await requests.next();
   if (first.done === true || first.value.request.case !== 'start') {
@@ -47,6 +54,6 @@ export async function submitStart(
     throw invalid("a submit's project is an absolute path, if anything");
   }
   return project === undefined
-    ? {agent: agentName(agent)}
-    : {agent: agentName(agent), project};
+    ? {agent: named(agent)}
+    : {agent: named(agent), project};
 }

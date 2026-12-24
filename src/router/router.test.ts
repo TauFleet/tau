@@ -169,6 +169,7 @@ test('an upstream that is away is waited for, by describe and by its runs, and i
   });
   assert.equal((await adaptor.describe('nap')).name, 'nap');
   await assert.rejects(adaptor.describe('greet'), BackendUnreachable);
+  await assert.rejects(adaptor.describe('beta:greet'), BackendUnreachable);
   await assert.rejects(adaptor.status(here), BackendUnreachable);
 
   const finished = run.finish();
@@ -178,35 +179,69 @@ test('an upstream that is away is waited for, by describe and by its runs, and i
   await run.release();
 });
 
-test('a name more than one upstream gives calls none of them, and is missing from the list', async () => {
+test('an agent whose name more than one upstream gives is listed, described and run by its qualified name', async () => {
   const caller = home('home-twice');
   const alpha = new FakeBackend([greet('alpha')]);
   const beta = new FakeBackend([greet('beta'), idle('nap')]);
-  const adaptor = routed([upstream('alpha', alpha), upstream('beta', beta)]);
-  assert.deepEqual(await adaptor.agents(), {
-    agents: [idle('nap').agent],
-    missing: [
-      'the agent greet: it names one of the upstream alpha and of the upstream beta, so it calls none of them',
+  const adaptor = routed(
+    [upstream('alpha', alpha), upstream('beta', beta)],
+    caller,
+  );
+  const {agents, missing} = await adaptor.agents();
+  assert.deepEqual(
+    agents.map(({name, description}) => [name, description]),
+    [
+      ['alpha:greet', 'Write a greeting card, as alpha does.'],
+      ['beta:greet', 'Write a greeting card, as beta does.'],
+      ['nap', idle('nap').agent.description],
     ],
+  );
+  assert.deepEqual(missing, []);
+  assert.deepEqual(await adaptor.describe('beta:greet'), agents[1]);
+
+  const run = await clientOf(adaptor).start('beta:greet', CALL, {cwd: caller});
+  assert.match(run.id, /^rpc:beta\/session-/u);
+  assert.equal((await run.finish()).text, 'beta wrote it.');
+  assert.deepEqual(alpha.submitted, []);
+  assert.deepEqual(beta.submitted, [{agent: 'greet', project: caller}]);
+  await run.release();
+
+  // A name that is one upstream's alone may be qualified too.
+  assert.equal((await adaptor.describe('beta:nap')).name, 'beta:nap');
+  await assert.rejects(
+    adaptor.describe('greet'),
+    failed(
+      'greet names more than one agent: call one by its qualified name, alpha:greet or beta:greet',
+      Code.FailedPrecondition,
+    ),
+  );
+  for (const name of ['nope', 'alpha:nap', 'gamma:greet']) {
+    await assert.rejects(
+      clientOf(adaptor).start(name, CALL, {cwd: caller}),
+      failed(`no agent ${name}`, Code.NotFound),
+    );
+  }
+});
+
+test('a router behind another has its qualified names qualified again', async () => {
+  const caller = home('home-nested');
+  const alpha = new FakeBackend([greet('alpha')]);
+  const beta = new FakeBackend([greet('beta'), idle('nap')]);
+  const inner = router(async () => [
+    upstream('alpha', alpha),
+    upstream('beta', beta),
+  ]);
+  const adaptor = routed([upstream('inner', inner)]);
+  assert.deepEqual(
+    (await adaptor.agents()).agents.map(({name}) => name),
+    ['inner:alpha:greet', 'inner:beta:greet', 'nap'],
+  );
+  const run = await clientOf(adaptor).start('inner:beta:greet', CALL, {
+    cwd: caller,
   });
-  const twice = failed(
-    'greet names an agent of the upstream alpha and of the upstream beta, so it calls none of them',
-    Code.FailedPrecondition,
-  );
-  await assert.rejects(adaptor.describe('greet'), twice);
-  await assert.rejects(
-    adaptor.submit({
-      agent: 'greet',
-      envelope: {files: {}, args: {}},
-      inputs: {},
-    }),
-    twice,
-  );
-  assert.deepEqual([...alpha.submitted, ...beta.submitted], []);
-  await assert.rejects(
-    clientOf(adaptor).start('nope', CALL, {cwd: caller}),
-    failed('no agent nope', Code.NotFound),
-  );
+  assert.match(run.id, /^rpc:inner\/beta\/session-/u);
+  assert.equal((await run.finish()).text, 'beta wrote it.');
+  await run.release();
 });
 
 test('the upstreams are asked for each call, and each transport tells its upstream what its maker adds', async () => {

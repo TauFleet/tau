@@ -8,7 +8,7 @@ nothing of its own: each call asks the upstreams again. `router(upstreams)`, of
 
 ```ts
 interface Upstream {
-  readonly name: string;          // no '/', the prefix of its runs' ids
+  readonly name: string;          // qualifies its agents' names, and prefixes its runs' ids
   readonly transport?: Transport; // to a backend that serves tau.v1; none while it is away
 }
 function router(upstreams: (signal: AbortSignal) => Promise<readonly Upstream[]>): Backend;
@@ -16,8 +16,8 @@ function router(upstreams: (signal: AbortSignal) => Promise<readonly Upstream[]>
 
 - **The upstreams.** `upstreams` gives the upstreams a call reaches, asked again for each call:
   which they are, as for who calls, is for whoever serves the router to say, as it learns who calls
-  from what carries the call (see [Protocol](protocol.md#a-runs-life)). An upstream's name is not
-  empty and has no `/`, and no two upstreams of a call have one name. One that the caller reaches
+  from what carries the call (see [Protocol](protocol.md#a-runs-life)). An upstream's name is one
+  an agent may have (see [Agents](agents.md)), and no two upstreams of a call have one name. One that the caller reaches
   but that is not there now, as while it restarts, is **away**: `upstreams` gives it still, without
   a transport, so that the router tells it from one the caller does not reach. One whose connection
   is not made, or is lost before it answers, is away for that call too. An upstream's transport
@@ -28,27 +28,36 @@ function router(upstreams: (signal: AbortSignal) => Promise<readonly Upstream[]>
 
 The agents are one catalog, by name, of every upstream's:
 
-- **List** gives every agent an upstream lists, in the order of their names, but for a name that
-  more than one upstream gives, which none of them is called by: it is left out. The list is
-  missing each such name, naming its upstreams, and each upstream that is away, or whose list fails
-  or breaks the protocol, saying why: one upstream's failure fails no other's list.
-- **Describe** gives the agent of the name from the one upstream that describes it, whichever are
-  away. A name that no upstream describes is `not_found`, or, while one is away, which may have it,
-  `unavailable`, naming those away; one that more than one does is refused as
-  `failed_precondition`, naming them.
+- **An agent is called** by its name, when one upstream alone gives that name, or by its **qualified
+  name**, `<upstream>:<name>`, the upstream's name before it, whether or not another gives the name:
+  so no upstream, by what it names its agents, keeps another's from being called.
+- **List** gives every agent an upstream lists, in the order of their names, each by its name, or,
+  for a name that more than one upstream gives, by its qualified name. The list is missing each
+  upstream that is away, or whose list fails or breaks the protocol, saying why: one upstream's
+  failure fails no other's list.
+- **Describe** gives the agent a name calls, described by the name asked for. A qualified name asks
+  the upstream it begins with alone: `unavailable` while that is away, and `not_found` if the caller
+  reaches none of that name, or it runs no such agent. Another name asks every upstream, whichever
+  are away: one that no upstream describes is `not_found`, or, while one is away, which may have it,
+  `unavailable`, naming those away; one that more than one does is refused as `failed_precondition`,
+  giving the qualified names to call instead, since which is meant is the caller's to say.
+
+An upstream that is a router itself lists some of its agents by their qualified names, which this
+router qualifies again, `<upstream>:<its upstream>:<name>`.
 
 ## Runs
 
-- **Submit** asks every upstream for the agent, as describe does, refused as it would be, then
-  carries the call, as it comes, to the one upstream that has it, and gives the run's id there,
-  prefixed with the upstream's name: `<upstream>/<id>`.
+- **Submit** finds the agent as describe does, refused as it would be, then carries the call, as it
+  comes, to the one upstream that has it, naming the agent as that upstream does, and gives the
+  run's id there, prefixed with the upstream's name: `<upstream>/<id>`.
 - **Status**, **result**, **trace** and **release** go to the upstream whose name a run's id starts
   with, before its first `/`, each with its id there, what follows; an id without such a prefix is
   `not_found`, as a run the router does not know, and so is one whose prefix names no upstream the
   caller reaches. One whose upstream is away is `unavailable`, since it may be there again, as once
   it restarted, and only it knows its runs. A result's archive comes through as the upstream gives
   it, part by part.
-- **List** gives the runs of every upstream, each id prefixed as submit prefixes it, and is missing
+- **List** gives the runs of every upstream, each id prefixed as submit prefixes it, its agent named
+  as the upstream names it, and is missing
   each upstream that is away, or whose list fails or breaks the protocol, as for agents.
 
 But for a list, an upstream's failure, a refusal or another, is the call's, as the upstream gave it;

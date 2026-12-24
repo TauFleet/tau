@@ -37,6 +37,8 @@ and what a call of it takes, its files and its args. A caller reads a descriptio
 A description is JSON, with these keys, and no other:
 - **`name`**, what a call names the agent by: letters, digits, `.`, `_` and `-`, starting with a
   letter or a digit, as `^[A-Za-z0-9][A-Za-z0-9._-]*$` matches. A backend runs one agent of a name.
+  One in front of others, a router, may describe an agent by its **qualified name**, its name after
+  the name of the backend it is of and a `:`, as `<backend>:<name>` (see [The router](router.md)).
 - **`description`**, optional, says what the agent does, for whoever calls it. A runtime can show it
   as usage, or offer the agent to another agent as a tool.
 - **`files`**, optional, declares the files the agent takes, from each one's name to what it is

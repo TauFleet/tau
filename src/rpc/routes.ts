@@ -9,7 +9,7 @@ import {
   type SubmitRequest,
 } from '../gen/tau/v1/runs_pb.js';
 import {agentMessage, stateOf} from './convert.js';
-import {agentName, invalid, submitStart} from './requests.js';
+import {calledName, invalid, submitStart} from './requests.js';
 
 /**
  * A backend of the rpc adaptor (docs/spec/rpc.md), as its routes serve it: its
@@ -96,14 +96,14 @@ export function routes(
       async describe({name}, context) {
         const agent = await (
           await backendOf(context)
-        ).describe(agentName(name), context.signal);
+        ).describe(calledName(name), context.signal);
         return {agent: agentMessage(agent)};
       },
     });
     router.service(Runs, {
       async submit(requests, context) {
         const iterator = requests[Symbol.asyncIterator]();
-        const start = await submitStart(iterator);
+        const start = await submitStart(iterator, calledName);
         const backend = await backendOf(context);
         return {
           id: await backend.submit(call(iterator), start, context.signal),

@@ -56,6 +56,7 @@ use these, and no others.
 | **fleet adaptor** | A TAF adaptor built in: the rpc adaptor's verbs, over the transports fleet gives to its services, which fleet finds, in a box of its or at its gateway's address: agents and runs to the gateway's service `tau`, a router in front of the tau backends the caller reaches, and TAFs to the service `taf`, a runner's, whose run `<id>` is `taf/<id>` at `tau`. |
 | **transport** | What carries the rpc adaptor's calls to the backend, and their answers back: Connect's over a socket, a backend's routes in its process, or another, such as a gateway's. |
 | **backend** | What runs agents, wherever it is, and serves tau's API for them: its own, or, as a router, those of the backends behind it. |
+| **qualified name** | An agent's name after that of the router's upstream it is of, `<upstream>:<name>`, which calls it whatever names other upstreams give. |
 | **router** | A backend in front of others, its upstreams, by name: their agents as one catalog, by name, and each run carried to its upstream, its id `<upstream>/<id>`. |
 | **upstream** | A backend a router is in front of, by its name, which prefixes the ids of its runs; **away** while the caller reaches it but it is not there, as while it restarts. |
 | **missing** | What a list of agents or runs is without, and why, a sentence each, such as an upstream that is away. |

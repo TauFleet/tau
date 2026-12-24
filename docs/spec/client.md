@@ -42,7 +42,7 @@ await client.unregister("plan-trip");                           // … until it 
 ```
 
 An **agent** is given to the client's verbs as an `AgentRef`: a string, the name of an agent of the
-backend's, or `{ taf: dir }`, the TAF at `dir`, which the client reads where the caller is,
+backend's, qualified or not (see [The router](router.md#agents)), or `{ taf: dir }`, the TAF at `dir`, which the client reads where the caller is,
 describes as [the TAF spec](../taf/protocol.md#a-tafs-description) has it, by the base name of its
 directory, and sends with the call, the backend not asked for its description.
 
@@ -240,7 +240,9 @@ data, is a program's, on the SDK.
 
 An `<agent>` is a TAF's directory when it is `.` or `..`, or holds a `/`, as `./plan-trip` or
 `/home/ana/tafs/plan-trip` do, relative to the working directory; anything else is the name of an
-agent of the backend's, as `plan-trip` is.
+agent of the backend's, as `plan-trip` is, or its qualified name, as `taf:plan-trip`, which
+`tau agents` lists for a name that several backends behind a router give (see
+[The router](router.md#agents)).
 
 ### The call
 

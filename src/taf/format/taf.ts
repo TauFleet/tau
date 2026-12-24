@@ -9,6 +9,7 @@ import {
   readAgent,
   type Template,
 } from '../../api/index.js';
+import {notAgentName} from '../../api/model.js';
 import {excluder} from './exclude.js';
 import {excludedProblems, linkProblems} from './links.js';
 import {readMetadata} from './metadata.js';
@@ -185,6 +186,7 @@ export function describeTaf(
   taf: Pick<Taf, 'dir' | 'description' | 'files' | 'args'>,
   name: string = tafName(taf.dir),
 ): Agent {
+  if (!AGENT_NAME.test(name)) throw new TypeError(notAgentName(name));
   return readAgent({
     name,
     ...(taf.description === undefined ? {} : {description: taf.description}),

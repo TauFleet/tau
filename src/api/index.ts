@@ -26,6 +26,7 @@ export {
 export {rootedLinkProblems} from './links.js';
 export {
   AGENT_NAME,
+  CALLED_NAME,
   type Agent,
   type AgentList,
   type Call,

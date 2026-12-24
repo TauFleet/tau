@@ -344,7 +344,8 @@ test('the routes refuse a request that is not one before the backend sees it', a
   const transport = loopback(backend);
   const invalid = (message: string) => refused(message, Code.InvalidArgument);
   const adaptor = rpc(transport, '/home/ana');
-  const pattern = '^[A-Za-z0-9][A-Za-z0-9._-]*$';
+  const pattern =
+    '^(?:[A-Za-z0-9][A-Za-z0-9._-]*:)*[A-Za-z0-9][A-Za-z0-9._-]*$';
   await assert.rejects(
     adaptor.describe('../greet'),
     invalid(`"../greet" is not an agent's name, which matches ${pattern}`),

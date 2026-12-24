@@ -245,10 +245,21 @@ export const NAME: RegExp = /^[A-Za-z_][A-Za-z0-9_]*$/u;
  */
 export const AGENT_NAME: RegExp = /^[A-Za-z0-9][A-Za-z0-9._-]*$/u;
 /**
- * What refuses `name`, which is not an agent's name ({@link AGENT_NAME}), says.
+ * What a call may name an agent by: its name, or its **qualified name**, its
+ * name after that of the router's upstream it is of, and a `:`, and so on for
+ * each router behind another (docs/spec/router.md#agents).
  */
-export function notAgentName(name: unknown): string {
-  return `${JSON.stringify(name)} is not an agent's name, which matches ${AGENT_NAME.source}`;
+export const CALLED_NAME: RegExp =
+  /^(?:[A-Za-z0-9][A-Za-z0-9._-]*:)*[A-Za-z0-9][A-Za-z0-9._-]*$/u;
+/**
+ * What refuses `name`, which is not an agent's name, says: as `pattern` has
+ * it, {@link AGENT_NAME}, or {@link CALLED_NAME} where it may be qualified.
+ */
+export function notAgentName(
+  name: unknown,
+  pattern: RegExp = AGENT_NAME,
+): string {
+  return `${JSON.stringify(name)} is not an agent's name, which matches ${pattern.source}`;
 }
 /** Every mode a file may have. */
 export const MODES: readonly Mode[] = ['in', 'out', 'replace'];

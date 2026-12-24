@@ -59,7 +59,7 @@ test('a description outside the spec is refused, naming the agent and the reason
     ],
     [
       {name: '-x'},
-      /the agent -x breaks the spec: `name` "-x" is not an agent's name, which matches \^\[A-Za-z0-9\]\[A-Za-z0-9\._-\]\*\$$/u,
+      /the agent -x breaks the spec: `name` "-x" is not an agent's name, which matches \^\(\?:\[A-Za-z0-9\]\[A-Za-z0-9\._-\]\*:\)\*\[A-Za-z0-9\]\[A-Za-z0-9\._-\]\*\$$/u,
     ],
     [{name: 'a/b'}, /`name` "a\/b" is not an agent's name/u],
     [{name: ''}, /`name` "" is not an agent's name/u],
