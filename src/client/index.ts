@@ -1,17 +1,15 @@
 /**
  * The client (docs/spec/client.md): it lists and describes a backend's agents,
- * reads TAFs, checks a call of either where the caller is, hands the run to an
- * adaptor, and registers TAFs with a backend.
+ * checks a call of one where the caller is, and hands the run to an adaptor.
  */
 export {
   type AbortOptions,
   type AdaptorOptions,
-  type AgentRef,
+  type Brought,
   type CheckOptions,
   type ClientOptions,
   createClient,
   type FinishOptions,
-  type RegisterOptions,
   type Result,
   type ResultOptions,
   type RunOptions,

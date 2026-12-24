@@ -1,12 +1,11 @@
 # The rpc adaptor for TAFs
 
-The rpc adaptor for TAFs carries the client's verbs to a backend that serves [tau's
-services](../spec/rpc.md), `tau.v1.Agents` and `tau.v1.Runs`, over Connect, and, for TAFs,
-`taf.v1.Tafs` and `taf.v1.Registry`, such as a runner of TAFs. `createTafRpcAdaptor`, of
-`@sleepymug/tau/taf/rpc`, makes it for a client, over a **transport** the caller gives, tau's rpc
-adaptor beside `taf.v1`'s services; the `tau` command has it as `rpc`, and the fleet adaptor carries
-the same verbs over fleet's transports (see [The fleet
-adaptor](../spec/client.md#the-fleet-adaptor)).
+The rpc adaptor for TAFs is the TAF adaptor to a backend that serves `taf.v1.Tafs` and
+`taf.v1.Registry` over Connect, such as a runner of TAFs, beside [tau's services](../spec/rpc.md),
+`tau.v1.Agents` and `tau.v1.Runs`, which tau's rpc adaptor carries. `createTafRpcAdaptor`, of
+`@sleepymug/tau/taf/rpc`, makes it for a TAF client, over a **transport** the caller gives; the
+`tau` command has both as `rpc`, and fleet's TAF adaptor is it over fleet's transports (see [The
+fleet adaptor](../spec/client.md#the-fleet-adaptor)).
 
 ## The services
 

@@ -29,6 +29,7 @@ import {
   unpackCall,
   unpackResult,
 } from '../../wire-tar/index.js';
+import type {Adaptor} from '../../adaptor/index.js';
 import type {TafAdaptor} from '../adaptor/adaptor.js';
 import {packTaf, unpackTaf} from '../format/bundle.js';
 import {describeTaf, loadTaf, type Taf} from '../format/taf.js';
@@ -112,8 +113,13 @@ interface About {
   readonly trace: Trace;
 }
 
-/** The dummy adaptor, its runner running `options.agent`. */
-export function createDummyAdaptor(options: DummyOptions = {}): TafAdaptor {
+/**
+ * The dummy adaptor, its runner running `options.agent`: tau's adaptor to it,
+ * and its TAF adaptor.
+ */
+export function createDummyAdaptor(
+  options: DummyOptions = {},
+): Adaptor & TafAdaptor {
   const {agent: dummy = echoAgent} = options;
   const state =
     options.state ?? path.join(os.tmpdir(), `tau-dummy-${os.userInfo().uid}`);

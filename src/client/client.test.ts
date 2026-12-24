@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 import {
   existsSync,
-  mkdirSync,
   mkdtempSync,
   readdirSync,
   readFileSync,
@@ -33,47 +32,15 @@ import {
   type LoopbackAgent,
   type LoopbackRun,
 } from '../loopback/index.js';
-import type {TafAdaptor, TafJob} from '../taf/adaptor/adaptor.js';
-import {
-  createDummyAdaptor,
-  DUMMY_TRACE,
-  type DummyAgent,
-  type DummyRun,
-} from '../taf/dummy/dummy.js';
 import {createClient} from './client.js';
+import {CALL, EDIT, editor, homeAt} from './edit.test.util.js';
 
 const tmp = mkdtempSync(path.join(os.tmpdir(), 'tau-client-'));
 after(() => rmSync(tmp, {recursive: true, force: true}));
 
-/**
- * Writes `files` under `dir`, made fresh in the test directory, and returns its
- * absolute path; a name ending in `/` is a directory.
- */
-function write(dir: string, files: Record<string, string>): string {
-  const root = path.join(tmp, dir);
-  for (const [file, text] of Object.entries(files)) {
-    mkdirSync(path.dirname(path.join(root, file)), {recursive: true});
-    if (file.endsWith('/')) {
-      mkdirSync(path.join(root, file), {recursive: true});
-    } else {
-      writeFileSync(path.join(root, file), text);
-    }
-  }
-  return root;
-}
-
-/**
- * The caller's folder: a site, its rules, a text to shout, and somewhere for
- * the outputs.
- */
+/** The caller's folder `dir`, as {@link homeAt} fills it. */
 function home(dir: string): string {
-  return write(dir, {
-    'site/index.md': 'old\n',
-    'site/kept.md': 'kept\n',
-    'style.md': 'rules\n',
-    'text.txt': 'hello\n',
-    'out/': '',
-  });
+  return homeAt(path.join(tmp, dir));
 }
 
 /** A promise, and what resolves it. */
@@ -88,23 +55,6 @@ function deferred<T = void>(): {
   return {promise, resolve};
 }
 
-const EDIT: Agent = {
-  name: 'edit',
-  description: 'Edits a site by its rules.',
-  files: {
-    site: {kind: 'dir', mode: 'replace', description: 'The site.'},
-    rules: {kind: 'file', mode: 'in', description: 'How.'},
-    report: {kind: 'file', mode: 'out', description: 'What changed.'},
-    pages: {kind: 'dir', mode: 'out', description: 'New pages.'},
-    extras: {mode: 'in', description: 'Anything else to read.'},
-  },
-  args: {
-    type: 'object',
-    properties: {tone: {type: 'string', description: 'How it reads.'}},
-    required: ['tone'],
-  },
-};
-
 const SHOUT: Agent = {
   name: 'shout',
   description: 'Shouts a text.',
@@ -118,43 +68,7 @@ const WAIT: Agent = {name: 'wait', files: {}};
 
 const FAIL: Agent = {name: 'fail', files: {}};
 
-const CALL = {
-  files: {
-    site: 'site',
-    rules: 'style.md',
-    report: 'out/report.md',
-    pages: 'out/pages',
-    extras: ['style.md', 'site/kept.md'],
-  },
-  args: {tone: 'dry, as ${rules} says,'},
-};
-
 const SHOUT_CALL: Call = {files: {text: 'text.txt', loud: 'out/loud.txt'}};
-
-/**
- * An agent that edits the site, writes the report and a page, and records each
- * run it is given.
- */
-function editor(seen: LoopbackRun[] = []): LoopbackAgent {
-  return {
-    agent: EDIT,
-    async run(run) {
-      seen.push(run);
-      const at = (name: string) => run.placed.places[name] as string;
-      writeFileSync(path.join(at('site'), 'index.md'), 'new\n');
-      mkdirSync(path.join(at('site'), 'new'));
-      writeFileSync(path.join(at('site'), 'new', 'page.md'), 'page\n');
-      writeFileSync(
-        at('report'),
-        `rules: ${readFileSync(at('rules'), 'utf8')}`,
-      );
-      mkdirSync(at('pages'));
-      writeFileSync(path.join(at('pages'), 'a.md'), 'a\n');
-      run.trace({type: 'edited'});
-      return {ok: true, text: 'Done.'};
-    },
-  };
-}
 
 /** An agent that writes its text, uppercased, to its loud file. */
 const shouter: LoopbackAgent = {
@@ -1025,202 +939,50 @@ test('a report from an adaptor that does not give back what its targets ask is a
   );
 });
 
-/** A TAF that edits a site, as {@link EDIT} does, in a directory of its own. */
-function editTaf(dir: string): string {
-  return write(dir, {
-    'PROMPT.md':
-      'Edit ${site} by ${rules}, in a ${tone} tone, with ${extras}; report to ${report}, and write ${pages}. Your notes are in ${self}/notes.md.\n',
-    'taf.json': JSON.stringify({
-      description: 'Edits a site by its rules.',
-      files: EDIT.files,
-      args: EDIT.args,
-      exclude: ['tests'],
-    }),
-    'notes.md': 'Be brief.\n',
-    'skills/edit/SKILL.md': 'Edit.\n',
-    'tests/case.md': 'not for the run\n',
-  });
-}
-
-/**
- * A dummy agent that edits as {@link editor} does, and records each run it is
- * given, and what the TAF it was given holds.
- */
-function tafEditor(
-  seen: Array<{run: DummyRun; notes: string; tests: boolean}> = [],
-): DummyAgent {
-  const edit = editor();
-  return async run => {
-    seen.push({
-      run,
-      notes: readFileSync(path.join(run.rendered.self, 'notes.md'), 'utf8'),
-      tests: existsSync(path.join(run.rendered.self, 'tests')),
-    });
-    return edit.run({
-      placed: run.placed,
-      signal: run.signal,
-      trace: run.trace,
-    });
-  };
-}
-
-/** A dummy adaptor of its own, keeping what it keeps under `state`. */
-function dummy(state: string, agent: DummyAgent): TafAdaptor {
-  return createDummyAdaptor({agent, state: path.join(tmp, state)});
-}
-
-/** A TAF adaptor that records each job of a TAF, and hands it to `inner`. */
-function recordingTafs(inner: TafAdaptor, jobs: TafJob[]): TafAdaptor {
-  return {
-    ...inner,
-    submitTaf: (job, signal) => (jobs.push(job), inner.submitTaf(job, signal)),
-  };
-}
-
-test('a TAF is run by its directory: described and checked where the caller is, and its TAF, but what it leaves out, goes with the call', async () => {
-  const taf = editTaf('taf-anonymous');
-  const caller = home('home-taf');
-  const seen: Array<{run: DummyRun; notes: string; tests: boolean}> = [];
-  const jobs: TafJob[] = [];
-  const adaptor = recordingTafs(
-    dummy('state-anonymous', tafEditor(seen)),
-    jobs,
-  );
-  const client = createClient({adaptors: {dummy: adaptor}});
-
-  // Read where the caller is; the backend is not asked, and knows no agent.
-  const described: Agent = {...EDIT, name: 'taf-anonymous'};
-  assert.deepEqual(await client.describe({taf}), described);
-  assert.deepEqual(
-    (await client.check({taf}, CALL, {cwd: caller})).paths.site,
-    path.join(caller, 'site'),
-  );
-  assert.deepEqual(await client.agents(), {agents: [], missing: []});
-  assert.deepEqual(await client.runs(), {runs: [], missing: []});
-
-  const run = await client.start({taf}, CALL, {cwd: caller});
-  assert.match(run.id, /^dummy:/u);
-  assert.deepEqual(await client.runs(), {
-    runs: [
-      {
-        id: run.id,
-        agent: 'taf-anonymous',
-        status: {state: 'ended', result: 1, ok: true},
-      },
-    ],
-    missing: [],
-  });
-  assert.deepEqual(await run.finish(), {
-    result: 1,
-    ok: true,
-    text: 'Done.',
-  });
-  assert.equal(
-    readFileSync(path.join(caller, 'out', 'report.md'), 'utf8'),
-    'rules: rules\n',
-  );
-
-  // The TAF goes with the call, as the agent its name gives.
-  const [job] = jobs as [TafJob];
-  assert.equal(job.agent, 'taf-anonymous');
-  assert.equal(job.taf.dir, taf);
-  assert.deepEqual(job.inputs.rules, path.join(caller, 'style.md'));
-
-  // The runner has its own copy of the TAF, without what `exclude` leaves out,
-  // and renders the prompt with its places and where the TAF is.
-  const [{run: given, notes, tests}] = seen as [
-    {run: DummyRun; notes: string; tests: boolean},
-  ];
-  const {placed, rendered} = given;
-  const at = (name: string) => placed.places[name] as string;
-  assert.notEqual(rendered.self, taf);
-  assert.equal(notes, 'Be brief.\n');
-  assert.equal(tests, false);
-  assert.equal(
-    rendered.prompt,
-    `Edit ${at('site')} by ${at('rules')}, in a dry, as ${at('rules')} says, tone, with ${at('extras')}; report to ${at('report')}, and write ${at('pages')}. Your notes are in ${rendered.self}/notes.md.\n`,
-  );
-  assert.deepEqual(rendered.context, {
-    self: rendered.self,
-    files: placed.places,
-    args: {tone: `dry, as ${at('rules')} says,`},
-  });
-  assert.deepEqual(
-    rendered.skills.map(({name}) => name),
-    ['edit'],
-  );
-  assert.deepEqual((await run.trace()).format, DUMMY_TRACE);
-  await run.release();
-  assert.deepEqual(await client.runs(), {runs: [], missing: []});
-});
-
-test('a TAF registered with a backend is its agent, by its name, until it is unregistered', async () => {
-  const taf = editTaf('edit-site');
-  const caller = home('home-registered');
-  const seen: Array<{run: DummyRun; notes: string; tests: boolean}> = [];
-  const client = createClient({
-    adaptors: {dummy: dummy('state-registered', tafEditor(seen))},
-  });
-  const named: Agent = {...EDIT, name: 'edit-site'};
-  const renamed: Agent = {...EDIT, name: 'editor'};
-  assert.deepEqual(await client.register(taf), named);
-  assert.deepEqual(await client.register(taf, {name: 'editor'}), renamed);
-  assert.deepEqual(await client.agents(), {
-    agents: [named, renamed],
-    missing: [],
-  });
-  assert.deepEqual(await client.describe('editor'), renamed);
-
-  // The backend keeps its own copy: what changes in the directory since does
-  // not reach it, until it is registered again.
-  writeFileSync(path.join(taf, 'notes.md'), 'Be thorough.\n');
-  assert.deepEqual(await client.run('editor', CALL, {cwd: caller}), {
-    result: 1,
-    ok: true,
-    text: 'Done.',
-  });
-  assert.equal(seen[0]?.notes, 'Be brief.\n');
-  assert.equal(seen[0]?.tests, false);
-  assert.equal(
-    readFileSync(path.join(caller, 'out', 'report.md'), 'utf8'),
-    'rules: rules\n',
-  );
-  await client.register(taf, {name: 'editor'});
-  await client.run('editor', CALL, {cwd: home('home-registered-again')});
-  assert.equal(seen[1]?.notes, 'Be thorough.\n');
-
-  await client.unregister('edit-site');
-  assert.deepEqual(await client.agents(), {agents: [renamed], missing: []});
-  await assert.rejects(
-    client.describe('edit-site'),
-    /^Error: no agent edit-site$/u,
-  );
-});
-
-test("a client's adaptors may be tau's own, which run its agents by name, beside TAF adaptors, which run TAFs too", async () => {
-  const caller = home('home-mixed');
-  const taf = editTaf('taf-mixed');
-  const client = createClient({
-    adaptors: {
-      loopback: loopback(shouter),
-      dummy: dummy('state-mixed', tafEditor()),
+test("an agent the caller brings is checked by its description and its own check, and handed over its own way, its run then the adaptor's", async () => {
+  const caller = home('home-brought');
+  const inner = loopback(shouter);
+  const own: Job[] = [];
+  const named: Job[] = [];
+  // The backend's own way to take a run of it, beside tau's submit.
+  const brought = {
+    agent: {...SHOUT, name: 'brought'},
+    check: ({args}: {args: object}) => {
+      if ('quiet' in args) throw new Error('it is never quiet');
     },
+    submit: (job: Job) => (
+      own.push(job),
+      inner.submit({...job, agent: 'shout'})
+    ),
+  };
+  const client = createClient({
+    adaptors: {loopback: recording(inner, named)},
   });
-  assert.deepEqual(await client.run('shout', SHOUT_CALL, {cwd: caller}), {
+  assert.equal(
+    (await client.check(brought, SHOUT_CALL, {cwd: caller})).paths.text,
+    path.join(caller, 'text.txt'),
+  );
+  const run = await client.start(brought, SHOUT_CALL, {cwd: caller});
+  assert.match(run.id, /^loopback:/u);
+  assert.deepEqual(
+    (await client.runs()).runs.map(({id}) => id),
+    [run.id],
+  );
+  const again = client.hydrate(run.id);
+  assert.equal((await again.finish({targets: {}})).text, 'Shouted.');
+  await again.release();
+  assert.deepEqual(await client.run(brought, SHOUT_CALL, {cwd: caller}), {
     result: 1,
     ok: true,
     text: 'Shouted.',
   });
-  assert.deepEqual(
-    await client.run({taf}, CALL, {cwd: caller, adaptor: 'dummy'}),
-    {result: 1, ok: true, text: 'Done.'},
-  );
   assert.equal(
     readFileSync(path.join(caller, 'out', 'loud.txt'), 'utf8'),
     'HELLO\n',
   );
-  assert.equal(
-    readFileSync(path.join(caller, 'out', 'report.md'), 'utf8'),
-    'rules: rules\n',
+  assert.deepEqual(
+    own.map(({agent}) => agent),
+    ['brought', 'brought'],
   );
+  assert.deepEqual(named, []);
 });

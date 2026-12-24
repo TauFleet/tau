@@ -9,13 +9,13 @@ import {
   createRouterTransport,
   type Transport,
 } from '@connectrpc/connect';
-import {createClient} from '../../client/index.js';
+import {createClient, type TauClient} from '../../client/index.js';
 import {
   CALL,
   FAKE_TRACE,
   home as homeAt,
 } from '../../rpc/fake-backend.test.util.js';
-import {rpcTransport} from '../../rpc/index.js';
+import {createRpcAdaptor, rpcTransport} from '../../rpc/index.js';
 import {
   refused,
   serveRoutes,
@@ -23,6 +23,7 @@ import {
   writeFiles,
 } from '../../rpc/serve.test.util.js';
 import {packCall} from '../../wire-tar/index.js';
+import {createTafClient, type TafClient} from '../client/index.js';
 import {packTaf} from '../format/bundle.js';
 import {loadTaf} from '../format/taf.js';
 import {
@@ -77,15 +78,20 @@ async function listening(backend: TafBackend, prefix = ''): Promise<Transport> {
   );
 }
 
-function clientOf(transport: Transport, project?: string) {
-  return createClient({
-    adaptors: {
-      rpc: createTafRpcAdaptor({
-        transport,
-        ...(project === undefined ? {} : {project}),
-      }),
-    },
-  });
+/** tau's client of the backend at `transport`, and the TAF client on it. */
+function clientsOf(
+  transport: Transport,
+  project?: string,
+): {client: TauClient; tafs: TafClient} {
+  const options = {transport, ...(project === undefined ? {} : {project})};
+  const client = createClient({adaptors: {rpc: createRpcAdaptor(options)}});
+  return {
+    client,
+    tafs: createTafClient({
+      client,
+      adaptors: {rpc: createTafRpcAdaptor(options)},
+    }),
+  };
 }
 
 for (const [name, transport] of [
@@ -102,8 +108,8 @@ for (const [name, transport] of [
   test(`a run of a TAF goes to the backend ${name}, the TAF with its call, and its outputs come back to the caller's paths`, async () => {
     const caller = home(`home-${name.replaceAll(/\W+/gu, '-')}`);
     const backend = writer();
-    const client = clientOf(await transport(backend), caller);
-    const run = await client.start({taf: TAF}, CALL, {cwd: caller});
+    const {client, tafs} = clientsOf(await transport(backend), caller);
+    const run = await tafs.start(TAF, CALL, {cwd: caller});
     assert.match(run.id, /^rpc:session-[0-9a-f-]+$/u);
     const id = run.id.slice('rpc:'.length);
     // The backend is told the name the TAF is described by, and where its
@@ -152,9 +158,12 @@ for (const [name, transport] of [
 test('a TAF registered with the backend is its agent of a name, listed, described and run by it, until it is unregistered', async () => {
   const caller = home('home-registered');
   const backend = writer();
-  const client = clientOf(await listening(backend, '/services/taf'), caller);
-  assert.deepEqual(await client.register(TAF), greet('greet'));
-  assert.deepEqual(await client.register(TAF, {name: 'hello'}), greet('hello'));
+  const {client, tafs} = clientsOf(
+    await listening(backend, '/services/taf'),
+    caller,
+  );
+  assert.deepEqual(await tafs.register(TAF), greet('greet'));
+  assert.deepEqual(await tafs.register(TAF, {name: 'hello'}), greet('hello'));
   assert.deepEqual(await client.agents(), {
     agents: [greet('greet'), greet('hello')],
     missing: [],
@@ -183,13 +192,13 @@ test('a TAF registered with the backend is its agent of a name, listed, describe
       args: METADATA.args,
     }),
   });
-  await client.register(terse, {name: 'hello'});
+  await tafs.register(terse, {name: 'hello'});
   assert.equal(
     (await client.describe('hello')).description,
     'Write a terse card.',
   );
 
-  await client.unregister('hello');
+  await tafs.unregister('hello');
   assert.deepEqual(await client.agents(), {
     agents: [greet('greet')],
     missing: [],
@@ -199,7 +208,7 @@ test('a TAF registered with the backend is its agent of a name, listed, describe
     refused('no agent hello', Code.NotFound),
   );
   await assert.rejects(
-    client.unregister('hello'),
+    tafs.unregister('hello'),
     refused('no agent hello', Code.NotFound),
   );
 });
@@ -312,9 +321,9 @@ test('the backend serving a TAF is the one its context gives, as by who calls', 
       },
     },
   );
-  const client = clientOf(transport);
-  await client.run({taf: TAF}, CALL, {cwd: caller});
-  await client.register(TAF);
+  const {tafs} = clientsOf(transport);
+  await tafs.run(TAF, CALL, {cwd: caller});
+  await tafs.register(TAF);
   assert.deepEqual(backends.get('ana')?.submitted, []);
   assert.deepEqual(await backends.get('ana')?.agents(), {agents: []});
   assert.equal(backends.get('bo')?.submitted.length, 1);

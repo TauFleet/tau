@@ -28,19 +28,20 @@ const CORE = [
  * transfer helpers the API alone, none of them another, so that neither a
  * client nor a backend knows how files move; the tar codec the transfer
  * helpers too; the adaptors built in, any of those, the rpc adaptor tau.v1's
- * generated code too; and the router the API and the rpc adaptor's.
+ * generated code too; the router the API and the rpc adaptor's; and the client
+ * the API and the adaptor alone, so that it knows nothing of how files move,
+ * nor of TAFs.
  *
  * TAF's (docs/taf/index.md), each any of the core's too: the format none of
  * TAF's; the runner, the format; the TAF adaptor the format; the dummy adaptor
- * any of those; and the rpc adaptor for TAFs the format and the TAF adaptor,
- * and taf.v1's generated code.
+ * any of those; the rpc adaptor for TAFs the format and the TAF adaptor, and
+ * taf.v1's generated code; and the TAF client tau's client, the format and the
+ * TAF adaptor, so that it knows nothing of how a TAF runs.
  *
- * The client's (docs/spec/protocol.md#modules): the client the API, the
- * adaptors and the format, so that it knows nothing of how files move, nor of
- * how a TAF runs; the others any of the core's too: the fleet adaptor, over the
- * rpc adaptors; the setup, which puts the client and its adaptors together as
- * the default client; the command, on the default client; and the root, the
- * client's and the setup's.
+ * The setup's (docs/spec/protocol.md#modules), each any of the core's too: the
+ * fleet adaptors, over the rpc adaptors; the setup, which puts the clients and
+ * their adaptors together as the default clients; the command, on those; and
+ * the root, the clients' and the setup's.
  */
 const ALLOWED: Readonly<Record<string, readonly string[]>> = {
   api: [],
@@ -51,6 +52,7 @@ const ALLOWED: Readonly<Record<string, readonly string[]>> = {
   loopback: ['api', 'adaptor', 'backend', 'transfer', 'wire-tar'],
   rpc: ['api', 'adaptor', 'backend', 'transfer', 'wire-tar', 'gen/tau'],
   router: ['api', 'rpc'],
+  client: ['api', 'adaptor'],
 
   taf: [...CORE, 'taf/format'],
   'taf/format': [...CORE],
@@ -58,35 +60,35 @@ const ALLOWED: Readonly<Record<string, readonly string[]>> = {
   'taf/adaptor': [...CORE, 'taf/format'],
   'taf/dummy': [...CORE, 'taf/format', 'taf/runner', 'taf/adaptor'],
   'taf/rpc': [...CORE, 'taf/format', 'taf/adaptor', 'gen/taf'],
+  'taf/client': ['api', 'adaptor', 'client', 'taf/format', 'taf/adaptor'],
 
-  client: ['api', 'adaptor', 'taf/format', 'taf/adaptor'],
   fleet: [...CORE, 'taf/adaptor', 'taf/rpc'],
   setup: [
     ...CORE,
-    'taf/format',
+    'client',
     'taf/adaptor',
+    'taf/client',
     'taf/dummy',
     'taf/rpc',
-    'client',
     'fleet',
   ],
-  cli: [...CORE, 'taf/format', 'taf/adaptor', 'client', 'setup'],
-  '.': [...CORE, 'taf/adaptor', 'client', 'setup'],
+  cli: [...CORE, 'client', 'taf/adaptor', 'taf/client', 'setup'],
+  '.': [...CORE, 'client', 'taf/adaptor', 'taf/client', 'setup'],
 };
 
 /**
- * The layers, each importing only its own and those before it: the core
- * neither TAF's nor the client's, so that a backend uses it alone; TAF's the
- * core's alone; and the client any.
+ * The layers, each importing only its own and those before it: the core, tau's
+ * client in it, neither TAF's nor the setup's, so that it is used without TAFs;
+ * TAF's the core's alone; and the setup any.
  */
-const LAYERS = ['core', 'taf', 'client'] as const;
+const LAYERS = ['core', 'taf', 'setup'] as const;
 
 function layerOf(module: string): (typeof LAYERS)[number] {
   if (module === 'taf' || module.startsWith('taf/') || module === 'gen/taf') {
     return 'taf';
   }
-  if (['.', 'client', 'fleet', 'setup', 'cli'].includes(module)) {
-    return 'client';
+  if (['.', 'fleet', 'setup', 'cli'].includes(module)) {
+    return 'setup';
   }
   return 'core';
 }

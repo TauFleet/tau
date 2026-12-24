@@ -13,10 +13,15 @@ import {
 } from '../api/index.js';
 import type {Adaptor} from '../adaptor/index.js';
 import type {TafAdaptor} from '../taf/adaptor/adaptor.js';
-import type {AgentRef, Result, TauClient} from '../client/client.js';
+import type {Result, TauClient} from '../client/client.js';
+import type {TafClient} from '../taf/client/index.js';
 import {traceLines} from '../client/trace.js';
 import {messageOf} from '../api/util.js';
-import {defaultClient} from '../setup/index.js';
+import {
+  defaultClient,
+  defaultTafClient,
+  type DefaultTafClientOptions,
+} from '../setup/index.js';
 import {config, ConfigUsageError} from './config.js';
 import {usageOf} from './usage.js';
 
@@ -97,7 +102,12 @@ export interface CliContext {
   readonly stdout: (text: string) => void;
   readonly stderr: (text: string) => void;
   /** The adaptors, by name; by default the setup's `defaultAdaptors`. */
-  readonly adaptors?: {readonly [name: string]: Adaptor | TafAdaptor};
+  readonly adaptors?: {readonly [name: string]: Adaptor};
+  /**
+   * The TAF adaptors, by name; by default the setup's `defaultTafAdaptors`, or,
+   * for `adaptors` given, none.
+   */
+  readonly tafAdaptors?: {readonly [name: string]: TafAdaptor};
   /**
    * Aborted when the command is interrupted: a run started by `run` is
    * released, and `finish` stops waiting; `exec` leaves it to its program,
@@ -187,15 +197,20 @@ export async function main(
     return 0;
   }
   try {
-    const client = await defaultClient({
+    const options: DefaultTafClientOptions = {
       cwd: context.cwd,
       env: context.env,
       ...(command.values.adaptor === undefined
         ? {}
         : {adaptor: command.values.adaptor}),
       ...(context.adaptors === undefined ? {} : {adaptors: context.adaptors}),
-    });
-    return await execute(command, client, context);
+      ...(context.tafAdaptors === undefined
+        ? {}
+        : {tafAdaptors: context.tafAdaptors}),
+    };
+    const client = await defaultClient(options);
+    const tafs = await defaultTafClient(options);
+    return await execute(command, client, tafs, context);
   } catch (error) {
     if (context.signal?.aborted === true) {
       context.stderr(`tau: ${messageOf(error)}\n`);
@@ -293,14 +308,23 @@ async function configure(
   }
 }
 
-/** Do what `command` asks of `client`; gives the exit code. */
+/**
+ * Do what `command` asks of `client`, or, for a TAF, of `tafs`; gives the exit
+ * code.
+ */
 async function execute(
   command: Command,
   client: TauClient,
+  tafs: TafClient,
   context: CliContext,
 ): Promise<number> {
   const {verb, target, values} = command;
-  const agent = refOf(target, context.cwd);
+  // An agent by its name is the client's, a TAF by its directory the TAF
+  // client's, whose verbs are the same.
+  const dir = tafDirOf(target, context.cwd);
+  const agent = dir ?? target;
+  const agents: Pick<TafClient, 'describe' | 'check' | 'start' | 'run'> =
+    dir === undefined ? client : tafs;
   const signal = context.signal === undefined ? {} : {signal: context.signal};
   const print = (result: Result): number => {
     if (values.text === true) {
@@ -330,7 +354,7 @@ async function execute(
       `tau: ${messageOf(error)}; waiting until the backend can be reached\n`,
     );
   };
-  const described = (): Promise<Agent> => client.describe(agent, signal);
+  const described = (): Promise<Agent> => agents.describe(agent, signal);
   switch (verb) {
     case 'agents': {
       const {agents, missing} = await client.agents(signal);
@@ -348,19 +372,19 @@ async function execute(
       const {files} = await described();
       if (!givesCall(command)) {
         context.stdout(
-          `${target}: ${typeof agent === 'string' ? 'an agent' : 'a TAF'}\n`,
+          `${target}: ${dir === undefined ? 'an agent' : 'a TAF'}\n`,
         );
         return 0;
       }
       const call = await callOf(command, context, files);
-      await client.check(agent, call, {cwd: context.cwd, ...signal});
+      await agents.check(agent, call, {cwd: context.cwd, ...signal});
       context.stdout(`${target}: the call fits the agent\n`);
       return 0;
     }
     case 'run': {
       const call = await callOf(command, context, (await described()).files);
       return print(
-        await client.run(agent, call, {
+        await agents.run(agent, call, {
           cwd: context.cwd,
           ...signal,
           ...(writeTrace === undefined ? {} : {trace: writeTrace}),
@@ -370,7 +394,7 @@ async function execute(
     }
     case 'start': {
       const call = await callOf(command, context, (await described()).files);
-      const run = await client.start(agent, call, {
+      const run = await agents.start(agent, call, {
         cwd: context.cwd,
         ...signal,
       });
@@ -418,7 +442,7 @@ async function execute(
       return 0;
     }
     case 'register': {
-      const {name} = await client.register(path.resolve(context.cwd, target), {
+      const {name} = await tafs.register(path.resolve(context.cwd, target), {
         ...signal,
         ...(values.name === undefined ? {} : {name: values.name}),
       });
@@ -426,7 +450,7 @@ async function execute(
       return 0;
     }
     case 'unregister':
-      await client.unregister(target, signal);
+      await tafs.unregister(target, signal);
       return 0;
     default:
       await client.hydrate(target).release();
@@ -523,13 +547,13 @@ function pairOf(arg: string): Pair {
 }
 
 /**
- * What `target` names, as the command line gives it, in `cwd`: a TAF, by its
- * directory, for `.`, `..`, or what has a `/`; else an agent, by its name.
+ * The directory, in `cwd`, of the TAF `target` names, as the command line gives
+ * it: for `.`, `..`, or what has a `/`; none for an agent's name.
  */
-function refOf(target: string, cwd: string): AgentRef {
+function tafDirOf(target: string, cwd: string): string | undefined {
   return target === '.' || target === '..' || target.includes('/')
-    ? {taf: path.resolve(cwd, target)}
-    : target;
+    ? path.resolve(cwd, target)
+    : undefined;
 }
 
 /** Whether `command` gives a call: pairs, or its JSON. */

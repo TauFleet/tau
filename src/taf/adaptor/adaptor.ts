@@ -1,20 +1,19 @@
 import type {Job} from '../../api/index.js';
-import type {Adaptor} from '../../adaptor/index.js';
 import type {Taf} from '../format/taf.js';
 
 /**
- * A TAF adaptor (docs/spec/client.md#adaptors): tau's adaptor to a backend
- * (see `@sleepymug/tau/adaptor`), and what it does with TAFs, if its backend
- * runs them: a run of a TAF the call brings, and a registry of TAFs, each the
- * agent of a name, which the backend's agents then list and describe, and its
- * runs run.
+ * A TAF adaptor (docs/taf/protocol.md#what-a-taf-adaptor-does): what a client
+ * has done with TAFs by a backend that runs them, beside tau's adaptor to the
+ * same backend (see `@sleepymug/tau/adaptor`): a run of a TAF the call brings,
+ * and a registry of TAFs, each the agent of a name. The runs and the agents are
+ * then reached through tau's.
  */
-export interface TafAdaptor extends Adaptor {
+export interface TafAdaptor {
   /**
    * Hand a run of `job.taf` to the backend, the TAF going with the call, as
    * the agent `job.agent`. Aborting `signal` stops the handing over.
-   * @returns the run's id, by which this adaptor knows it, from any process,
-   *     as any other run of its.
+   * @returns the run's id, by which tau's adaptor to the backend knows it, from
+   *     any process, as any other run of its.
    * @throws when the backend refuses the TAF, or the call.
    */
   submitTaf(job: TafJob, signal?: AbortSignal): Promise<string>;

@@ -14,8 +14,8 @@ tau runs agents as a service. The **runtime** this spec speaks of is two parts, 
   the files, carries them, and puts the outputs at the caller's paths. tau's core has two: the
   **rpc** adaptor, whose backend serves `tau.v1` over Connect (see [The rpc adaptor](rpc.md)), and
   the **loopback** adaptor, whose backend is its own, in the client's process, running agents given
-  to it as functions, for tests; tau's client, the `tau` command and its SDK, has those that run
-  TAFs too (see [Client](client.md#adaptors)).
+  to it as functions, for tests; the default client has more built in (see
+  [Client](client.md#adaptors)).
 - The **backend** runs the agents. Which agents it runs, how it makes them, and where and how each
   runs, the model, its tools and its isolation, are the backend's. A backend may be in front of
   others, as a gateway that lists the agents of several, and carries each run to the one that runs
@@ -167,6 +167,27 @@ only the runs it reaches, and treats any other as one it does not know. Which ag
 reaches is the backend's. A backend learns who calls, and whom it acts for, from what carries the
 call, never from the call itself (see [The rpc adaptor](rpc.md#the-service)).
 
+## Agents and runs made otherwise
+
+tau's API calls agents by their names, and manages runs. How an agent comes to be a backend's, and
+any other way to start a run, is the backend's: it may serve an API of its own beside tau's for
+either, such as one that takes an agent with its call, or one that keeps an agent it is given. What
+is made so is tau's from then on:
+
+- An agent it keeps is one of the backend's agents: listed, described, and run by its name.
+- A run it starts is one of the backend's runs, by the id it gives: its status, its result, its
+  trace, its release and its listing are tau's, and it is its submitter's, as any other.
+
+So a client, an adaptor and a router that know tau alone list every agent and follow every run,
+whatever made them, and who may make them is the backend's to say. A router carries none of such an
+API, only tau's: a caller of it reaches the backend itself, and knows the run it started there
+through the router as `<upstream>/<id>` (see [The router](router.md#runs)).
+
+A client of such an API builds on tau's: it describes the agent it brings itself, and starts the
+run its own way, the rest tau's client's (see [An agent a caller
+brings](client.md#an-agent-a-caller-brings)). TAF's is one, a run of a TAF the call brings, and a
+registry of TAFs (see [TAFs in the protocol](../taf/protocol.md)).
+
 ## Traces
 
 Every run has a trace, from when it is submitted until it is released, which its backend keeps:
@@ -214,10 +235,11 @@ loopback adaptors use.
 ## Modules
 
 `@sleepymug/tau` is built of modules in three layers: the **core**, tau's API and what implements
-it, for a client and for a backend, which knows nothing of TAFs; the **TAF**'s, what a client and a
-runner do with TAFs (see [the TAF spec](../taf/index.md)), on the core alone; and the **client**'s,
-the SDK, its adaptors built in and the `tau` command (see [Client](client.md)), on both. A backend,
-a runner of TAFs or not, needs no module of the client's. The modules know of one another only as
+it, for a client, its SDK's client among it, and for a backend, which knows nothing of TAFs; the
+**TAF**'s, what a client and a runner do with TAFs (see [the TAF spec](../taf/index.md)), on the
+core alone; and the **setup**'s, the default clients, their adaptors built in and the `tau` command
+(see [Client](client.md)), on both. A backend, a runner of TAFs or not, needs neither the client nor
+a module of the setup's. The modules know of one another only as
 follows, each taking what it uses as arguments, never loading it by name:
 
 | Module | What it is | What it uses |
@@ -230,18 +252,19 @@ follows, each taking what it uses as arguments, never loading it by name:
 | `loopback` (`@sleepymug/tau/loopback`) | The loopback adaptor | any of the above |
 | `rpc` (`@sleepymug/tau/rpc`) | The rpc adaptor, its transport, the routes for a backend, and `tau.v1`, generated | any of the above |
 | `router` (`@sleepymug/tau/router`) | The router, a backend in front of named upstreams that serve `tau.v1` | `api`, `rpc` |
+| `client` (`@sleepymug/tau`) | The client | `api`, `adaptor` |
 | `taf/format` (`@sleepymug/tau/taf`) | TAF: a TAF read and checked, its description, what its agent is given, and its archive | the core |
 | `taf/runner` (`@sleepymug/tau/taf/runner`) | What a runner does with a call of a TAF | the core, `taf/format` |
-| `taf/adaptor` (`@sleepymug/tau/taf/adaptor`) | The TAF adaptor, an adaptor that runs TAFs too | the core, `taf/format` |
+| `taf/adaptor` (`@sleepymug/tau/taf/adaptor`) | The TAF adaptor, what a TAF client takes beside the adaptor to the same backend | the core, `taf/format` |
 | `taf/rpc` (`@sleepymug/tau/taf/rpc`) | The rpc adaptor for TAFs, the routes for a runner, and `taf.v1`, generated | the core, `taf/format`, `taf/adaptor` |
 | `taf/dummy` (`@sleepymug/tau/taf/dummy`) | The dummy adaptor | the core, `taf/format`, `taf/runner`, `taf/adaptor` |
-| `client` (`@sleepymug/tau`) | The SDK | `api`, `adaptor`, `taf/format`, `taf/adaptor` |
-| `fleet` (`@sleepymug/tau/fleet`) | The fleet adaptor | the core, `taf/adaptor`, `taf/rpc` |
-| `setup` (`@sleepymug/tau`) | The default client, which puts the client and its adaptors together as the environment and the config file say | the core, `taf/format`, `taf/adaptor`, `taf/dummy`, `taf/rpc`, `client`, `fleet` |
-| `cli` | The `tau` command, on the default client | the core, `taf/format`, `taf/adaptor`, `client`, `setup` |
+| `taf/client` (`@sleepymug/tau`) | The TAF client, on tau's | `api`, `adaptor`, `client`, `taf/format`, `taf/adaptor` |
+| `fleet` (`@sleepymug/tau/fleet`) | The fleet adaptor, and its TAF adaptor | the core, `taf/adaptor`, `taf/rpc` |
+| `setup` (`@sleepymug/tau`) | The default clients, tau's and the TAF one, each put together with its adaptors as the environment and the config file say | the core, `client`, `taf/adaptor`, `taf/client`, `taf/dummy`, `taf/rpc`, `fleet` |
+| `cli` | The `tau` command, on the default clients | the core, `client`, `taf/adaptor`, `taf/client`, `setup` |
 
-Neither the API, the `Adaptor`, the backend's helpers nor the client know how files move, nor
-does the client know how a TAF runs.
+Neither the API, the `Adaptor`, the backend's helpers nor the client know how files move; the
+client knows nothing of TAFs, nor the TAF client how one runs.
 
 ## Open
 

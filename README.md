@@ -35,12 +35,13 @@ the core alone; a runner of TAFs, TAF's modules too.
 | `src/router` | `@sleepymug/tau/router` | The router, a backend in front of named upstreams, each a backend that serves `tau.v1`: their agents as one catalog, and each run carried to its upstream ([router.md](docs/spec/router.md)) |
 | `src/taf/format` | `@sleepymug/tau/taf` | TAF: a TAF read and checked, its description, what its agent is given, its archive |
 | `src/taf/runner` | `@sleepymug/tau/taf/runner` | What a runner does with a call of a TAF: `admitTaf`, `place`, `render`, `collect` ([runner.md](docs/taf/runner.md)) |
-| `src/taf/adaptor` | `@sleepymug/tau/taf/adaptor` | The TAF adaptor, an adaptor that runs TAFs too: `submitTaf`, `register`, `unregister` |
-| `src/taf/rpc` | `@sleepymug/tau/taf/rpc` | The rpc adaptor for TAFs, agents of a backend that serves `tau.v1` and `taf.v1` over Connect, and the routes for such a backend ([rpc.md](docs/taf/rpc.md)) |
+| `src/taf/adaptor` | `@sleepymug/tau/taf/adaptor` | The TAF adaptor, what the TAF client takes beside the adaptor to the same backend: `submitTaf`, `register`, `unregister` |
+| `src/taf/rpc` | `@sleepymug/tau/taf/rpc` | The rpc adaptor for TAFs, to a backend that serves `taf.v1` beside `tau.v1` over Connect, and the routes for such a backend ([rpc.md](docs/taf/rpc.md)) |
 | `src/taf/dummy` | `@sleepymug/tau/taf/dummy` | The dummy adaptor, a runner in the same process, for dry runs |
-| `src/client` | `@sleepymug/tau` | The SDK: `createClient`, agents by name or as TAFs ([client.md](docs/spec/client.md)) |
-| `src/setup` | `@sleepymug/tau` | The default client, `defaultClient()`, as the `tau` command makes its client: its adaptors, the config file, the state directory ([client.md](docs/spec/client.md#the-default-client)) |
-| `src/fleet` | `@sleepymug/tau/fleet` | The fleet adaptor, to fleet's services `tau` and `taf` ([client.md](docs/spec/client.md#the-fleet-adaptor)) |
+| `src/taf/client` | `@sleepymug/tau` | The TAF client: `createTafClient`, TAFs run by their directories, and registered ([client.md](docs/spec/client.md#the-taf-client)) |
+| `src/client` | `@sleepymug/tau` | The client: `createClient`, agents by name, and those a caller brings ([client.md](docs/spec/client.md)) |
+| `src/setup` | `@sleepymug/tau` | The default clients, `defaultClient()` and `defaultTafClient()`, as the `tau` command makes them: their adaptors, the config file, the state directory ([client.md](docs/spec/client.md#the-default-client)) |
+| `src/fleet` | `@sleepymug/tau/fleet` | The fleet adaptor, to fleet's service `tau`, and its TAF adaptor, to `taf` ([client.md](docs/spec/client.md#the-fleet-adaptor)) |
 | `src/cli` | the `tau` command, and `@sleepymug/tau/cli`, which runs it | `agents`, `describe`, `usage`, `check`, `run`, `exec`, `start`, `status`, `result`, `trace`, `finish`, `release`, `runs`, `register`, `unregister`, `config` |
 
 ## Deploying

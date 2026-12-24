@@ -13,10 +13,12 @@ import {
 import {routes as tauRoutes, rpcTransport} from '../rpc/index.js';
 import {serveHttp2, testDir} from '../rpc/serve.test.util.js';
 import {router} from '../router/index.js';
+import {createTafClient} from '../taf/client/index.js';
 import {greet, greetTaf, writer} from '../taf/rpc/fake-backend.test.util.js';
 import {routes, type TafBackend} from '../taf/rpc/index.js';
 import {
   createFleetAdaptor,
+  createFleetTafAdaptor,
   FLEET_TAF_SERVICE,
   FLEET_TAU_SERVICE,
 } from './index.js';
@@ -77,12 +79,16 @@ test("the fleet adaptor goes to fleet's service tau for agents and runs, and to 
   const client = createClient({
     adaptors: {fleet: createFleetAdaptor({project: caller})},
   });
-  assert.deepEqual(await client.register(TAF), greet('greet'));
+  const tafs = createTafClient({
+    client,
+    adaptors: {fleet: createFleetTafAdaptor({project: caller})},
+  });
+  assert.deepEqual(await tafs.register(TAF), greet('greet'));
   assert.deepEqual(await client.agents(), {
     agents: [greet('greet')],
     missing: [],
   });
-  const run = await client.start({taf: TAF}, CALL, {cwd: caller});
+  const run = await tafs.start(TAF, CALL, {cwd: caller});
   const [listed] = (await runner.runs()).runs;
   assert.ok(listed !== undefined);
   const {id} = listed;
@@ -134,18 +140,18 @@ test("the fleet adaptor given its transports goes to fleet's services through th
   const runner = writer(tmp);
   const {socket, calls} = await gateway(runner);
   const named: string[] = [];
-  const client = createClient({
-    adaptors: {
-      fleet: createFleetAdaptor({
-        project: caller,
-        transport: service => {
-          named.push(service);
-          return rpcTransport({socket, path: `/services/${service}`});
-        },
-      }),
+  const options = {
+    project: caller,
+    transport: (service: string) => {
+      named.push(service);
+      return rpcTransport({socket, path: `/services/${service}`});
     },
+  };
+  const tafs = createTafClient({
+    client: createClient({adaptors: {fleet: createFleetAdaptor(options)}}),
+    adaptors: {fleet: createFleetTafAdaptor(options)},
   });
-  const run = await client.start({taf: TAF}, CALL, {cwd: caller});
+  const run = await tafs.start(TAF, CALL, {cwd: caller});
   assert.match(run.id, /^fleet:taf\//u);
   assert.equal((await run.finish({cwd: caller})).ok, true);
   assert.deepEqual(named.sort(), ['taf', 'tau']);

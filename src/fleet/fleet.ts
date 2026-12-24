@@ -1,18 +1,20 @@
 import type {Transport} from '@connectrpc/connect';
-import {createRpcAdaptor} from '../rpc/index.js';
+import type {Adaptor} from '../adaptor/index.js';
+import {createRpcAdaptor, type RpcOptions} from '../rpc/index.js';
 import type {TafAdaptor} from '../taf/adaptor/index.js';
 import {createTafRpcAdaptor} from '../taf/rpc/index.js';
 
 /**
- * The fleet adaptor (docs/spec/client.md#the-fleet-adaptor): the rpc adaptor's
- * verbs over fleet's transports, as fleet finds them, in a box of fleet's or
- * as a client of fleet's gateway: agents and runs to the gateway's service
+ * The fleet adaptor (docs/spec/client.md#the-fleet-adaptor): the rpc adaptor
+ * over fleet's transports, as fleet finds them, in a box of fleet's or as a
+ * client of fleet's gateway, to the gateway's service
  * {@link FLEET_TAU_SERVICE}, tau's router in front of the tau backends the
- * caller reaches, and TAFs to the service {@link FLEET_TAF_SERVICE}, a
- * runner's, which the router has behind it by that name. tau names no socket
- * nor path of fleet's: fleet's `@sleepymug/fleet-service-client` gives the
- * transports, loaded as the adaptor is first used, so that tau runs without
- * fleet, and fails this adaptor's verbs alone.
+ * caller reaches; and its TAF adaptor, the rpc one for TAFs, to the service
+ * {@link FLEET_TAF_SERVICE}, a runner's, which the router has behind it by that
+ * name. tau names no socket nor path of fleet's: fleet's
+ * `@sleepymug/fleet-service-client` gives the transports, loaded as an adaptor
+ * is first used, so that tau runs without fleet, and fails these adaptors'
+ * verbs alone.
  */
 
 /**
@@ -55,8 +57,10 @@ export const FLEET_BOX_CLIENT: FleetBoxClient = {
   client:
     '`defaultClient()` calls agents, as the `tau` command does, in a script written for the task at hand that ' +
     '`tau exec <script>` runs: `const tau = await defaultClient(); await tau.run(agent, call)` runs one and waits, ' +
-    'giving its result, `{ result, ok, text, failure }`, the agent by its name, or `{ taf: dir }`; `start` gives a ' +
-    "run, whose `finish` and `release` let several run at once. What a TAF's call is, and what a run promises: " +
+    'giving its result, `{ result, ok, text, failure }`, the agent by its name; `start` gives a run, whose `finish` ' +
+    'and `release` let several run at once. `defaultTafClient()` does the same with TAFs, each by its directory: ' +
+    '`const tafs = await defaultTafClient(); await tafs.run("./plan-trip", call)`. ' +
+    "What a TAF's call is, and what a run promises: " +
     "TAF.md, at the package's root.",
 };
 
@@ -68,7 +72,7 @@ interface FleetClient {
   serviceTransport(name: string): Transport;
 }
 
-/** What the fleet adaptor tells the backends. */
+/** What the fleet adaptors tell the backends. */
 export interface FleetOptions {
   /**
    * The caller's folder, absolute, such as its working directory, which the
@@ -84,48 +88,43 @@ export interface FleetOptions {
 }
 
 /**
- * The fleet adaptor, over fleet's transports to its services
- * {@link FLEET_TAU_SERVICE} and {@link FLEET_TAF_SERVICE}.
+ * The rpc adaptor `make` makes over the transport to fleet's service
+ * `service`, made as it is first asked for, and again once it could not be.
  */
-export function createFleetAdaptor({
-  project,
-  transport,
-}: FleetOptions = {}): TafAdaptor {
-  let made: Promise<TafAdaptor> | undefined;
-  const adaptor = (): Promise<TafAdaptor> => {
-    made ??= (async () => {
-      let fleet: FleetClient;
-      if (transport !== undefined) {
-        fleet = {serviceTransport: transport};
-      } else {
-        try {
-          fleet = (await import(FLEET_CLIENT)) as FleetClient;
-        } catch (error) {
-          made = undefined;
-          throw new Error(
-            `the fleet adaptor needs ${FLEET_CLIENT}, which is not installed beside tau`,
-            {cause: error},
-          );
-        }
-      }
-      const told = project === undefined ? {} : {project};
-      const runner = createTafRpcAdaptor({
-        transport: fleet.serviceTransport(FLEET_TAF_SERVICE),
-        ...told,
-      });
-      return {
-        ...createRpcAdaptor({
-          transport: fleet.serviceTransport(FLEET_TAU_SERVICE),
-          ...told,
-        }),
-        submitTaf: async (job, signal) =>
-          `${FLEET_TAF_SERVICE}/${await runner.submitTaf(job, signal)}`,
-        register: runner.register,
-        unregister: runner.unregister,
-      };
-    })();
+function lazily<T>(
+  service: string,
+  {project, transport}: FleetOptions,
+  make: (options: RpcOptions) => T,
+): () => Promise<T> {
+  const transportTo = async (): Promise<Transport> => {
+    if (transport !== undefined) return transport(service);
+    let fleet: FleetClient;
+    try {
+      fleet = (await import(FLEET_CLIENT)) as FleetClient;
+    } catch (error) {
+      throw new Error(
+        `the fleet adaptor needs ${FLEET_CLIENT}, which is not installed beside tau`,
+        {cause: error},
+      );
+    }
+    return fleet.serviceTransport(service);
+  };
+  let made: Promise<T> | undefined;
+  return () => {
+    made ??= transportTo().then(
+      to => make({transport: to, ...(project === undefined ? {} : {project})}),
+      (error: unknown) => {
+        made = undefined;
+        throw error;
+      },
+    );
     return made;
   };
+}
+
+/** The fleet adaptor, to fleet's service {@link FLEET_TAU_SERVICE}. */
+export function createFleetAdaptor(options: FleetOptions = {}): Adaptor {
+  const adaptor = lazily(FLEET_TAU_SERVICE, options, createRpcAdaptor);
   return {
     agents: async signal => (await adaptor()).agents(signal),
     describe: async (name, signal) => (await adaptor()).describe(name, signal),
@@ -135,7 +134,19 @@ export function createFleetAdaptor({
     trace: async (id, signal) => (await adaptor()).trace(id, signal),
     release: async id => (await adaptor()).release(id),
     runs: async signal => (await adaptor()).runs(signal),
-    submitTaf: async (job, signal) => (await adaptor()).submitTaf(job, signal),
+  };
+}
+
+/**
+ * The fleet adaptor's TAF adaptor, to fleet's service
+ * {@link FLEET_TAF_SERVICE}, whose runs {@link FLEET_TAU_SERVICE} knows, as any
+ * service's, by its name and their ids there.
+ */
+export function createFleetTafAdaptor(options: FleetOptions = {}): TafAdaptor {
+  const adaptor = lazily(FLEET_TAF_SERVICE, options, createTafRpcAdaptor);
+  return {
+    submitTaf: async (job, signal) =>
+      `${FLEET_TAF_SERVICE}/${await (await adaptor()).submitTaf(job, signal)}`,
     register: async (...args) => (await adaptor()).register(...args),
     unregister: async (name, signal) =>
       (await adaptor()).unregister(name, signal),

@@ -1,13 +1,15 @@
 /**
  * `@sleepymug/tau`: the client (docs/spec/client.md). It lists and describes
- * the agents of a backend, reads TAFs, checks a call of either where the caller
- * is, and hands the run to an adaptor, which carries it to the backend, with
- * the TAF, and puts what comes back at the caller's paths; it registers TAFs
- * with a backend; and the default client, which the `tau` command runs on.
+ * the agents of a backend, checks a call of one where the caller is, and hands
+ * the run to an adaptor, which carries it to the backend, and puts what comes
+ * back at the caller's paths; the TAF client, on it, which runs TAFs by their
+ * directories, and registers them with a backend; and the default clients,
+ * which the `tau` command runs on.
  */
 export * from './client/index.js';
 export * from './setup/index.js';
 export type {TafAdaptor, TafJob} from './taf/adaptor/index.js';
+export * from './taf/client/index.js';
 export {
   type Agent,
   type AgentList,
@@ -16,6 +18,7 @@ export {
   type CallPaths,
   type FileDeclaration,
   type GivenFile,
+  type Job,
   type Json,
   type Kind,
   type ListedRun,

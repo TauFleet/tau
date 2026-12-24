@@ -13,6 +13,7 @@ import {
   defaultAdaptors,
   defaultClient,
   defaultRpcPlace,
+  defaultTafClient,
   loadConfig,
   stateDir,
 } from './index.js';
@@ -188,6 +189,11 @@ test('the rpc adaptor fails each verb, saying how to name its backend, when noth
   });
   await assert.rejects(client.agents(), why);
   await assert.rejects(client.start('hello', {}), why);
+  const tafs = await defaultTafClient({
+    adaptor: 'rpc',
+    env: {TAU_CONFIG: plain, TAU_RPC_SOCKET: ' '},
+  });
+  await assert.rejects(tafs.unregister('hello'), why);
   const rpc = defaultAdaptors(path.join(tmp, 'state'), {}, tmp).rpc;
   assert.ok(rpc !== undefined);
   for (const verb of [
@@ -257,7 +263,7 @@ test('the state directory is $TAU_STATE_DIR, or tau in $XDG_STATE_HOME, or in ~/
   assert.equal(stateDir({}), path.join(os.homedir(), '.local', 'state', 'tau'));
 });
 
-test('the default client runs TAFs on the dummy adaptor, which keeps them in the state directory: a run one default client starts, another finishes, from its id', async () => {
+test('the default TAF client runs TAFs on the dummy adaptor, which keeps them in the state directory: a run it starts, a default client finishes, from its id', async () => {
   const root = home('dummy', '');
   mkdirSync(path.join(root, 'greet'));
   writeFileSync(path.join(root, 'greet', 'PROMPT.md'), 'Write ${card}.\n');
@@ -273,11 +279,9 @@ test('the default client runs TAFs on the dummy adaptor, which keeps them in the
   };
   const client = await defaultClient({cwd: root, env});
   assert.equal(client.adaptor, 'dummy');
-  const run = await client.start(
-    {taf: path.join(root, 'greet')},
-    {},
-    {cwd: root},
-  );
+  const tafs = await defaultTafClient({cwd: root, env});
+  assert.equal(tafs.adaptor, 'dummy');
+  const run = await tafs.start(path.join(root, 'greet'), {}, {cwd: root});
   const again = (await defaultClient({cwd: root, env})).hydrate(run.id);
   assert.equal(
     (await again.finish({targets: {card: 'card.txt'}, cwd: root})).ok,
@@ -286,7 +290,7 @@ test('the default client runs TAFs on the dummy adaptor, which keeps them in the
   assert.equal(readFileSync(path.join(root, 'card.txt'), 'utf8'), '');
   await again.release();
   // A TAF registered by one default client is an agent to another.
-  await client.register(path.join(root, 'greet'));
+  await tafs.register(path.join(root, 'greet'));
   assert.deepEqual(
     (await (await defaultClient({cwd: root, env})).agents()).agents.map(
       ({name}) => name,

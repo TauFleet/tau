@@ -1,6 +1,6 @@
 import {create} from '@bufbuild/protobuf';
 import {createClient} from '@connectrpc/connect';
-import {createRpcAdaptor, type RpcOptions} from '../../rpc/index.js';
+import type {RpcOptions} from '../../rpc/index.js';
 import {packCall} from '../../wire-tar/index.js';
 import type {TafAdaptor} from '../adaptor/adaptor.js';
 import {packTaf} from '../format/bundle.js';
@@ -9,11 +9,11 @@ import {SubmitRequestSchema, Tafs} from '../../gen/taf/v1/tafs_pb.js';
 import {backend, broke, options} from '../../rpc/calls.js';
 
 /**
- * The rpc adaptor for TAFs (docs/taf/rpc.md): agents of a backend that serves
- * `tau.v1.Agents` and `tau.v1.Runs`, the core's rpc adaptor's, and, for TAFs,
- * `taf.v1.Tafs` and `taf.v1.Registry`, over one Connect transport, such as
+ * The rpc adaptor for TAFs (docs/taf/rpc.md): the TAF adaptor to a backend that
+ * serves `taf.v1.Tafs` and `taf.v1.Registry`, over a Connect transport, such as
  * `rpcTransport`'s to a socket, a gateway's that carries the calls to the
- * backend, or a backend's own routes in the caller's process.
+ * backend, or a backend's own routes in the caller's process; the core's rpc
+ * adaptor, over the same, is tau's to it.
  */
 
 /** The rpc adaptor for TAFs, over `transport`. */
@@ -21,14 +21,9 @@ export function createTafRpcAdaptor({
   transport,
   project,
 }: RpcOptions): TafAdaptor {
-  const core = createRpcAdaptor({
-    transport,
-    ...(project === undefined ? {} : {project}),
-  });
   const tafs = createClient(Tafs, transport);
   const registry = createClient(Registry, transport);
   return {
-    ...core,
     async submitTaf(job, signal) {
       async function* requests() {
         yield create(SubmitRequestSchema, {

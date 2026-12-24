@@ -45,15 +45,16 @@ use these, and no others.
 
 | Name | What it is |
 |---|---|
-| **client** | What calls agents where the caller is, a command or an SDK, such as tau's, the `tau` command and its SDK: it lists and describes a backend's agents, reads TAFs, checks a call and its paths, hands the run to an adaptor, and registers TAFs. |
-| **agent reference** | What names the agent of a verb, an `AgentRef`: its name, an agent of the backend's, or `{taf: dir}`, a TAF by its directory, which goes with the call; on the command line, an argument that is `.` or `..`, or has a `/`, is a directory. |
-| **default client** | The client the `tau` command runs on, `defaultClient()`: the adaptors built into tau, and the one a verb goes through, as the environment and the config file say. |
+| **client** | What calls agents where the caller is, a command or an SDK, such as tau's, the `tau` command and its SDK: it lists and describes a backend's agents, checks a call and its paths, and hands the run to an adaptor. |
+| **TAF client** | What runs TAFs by their directories, on a client: it reads one where the caller is, brings it to the client, its TAF adaptor handing it over with the call, and registers TAFs with a backend. |
+| **brought**, of an agent | One a caller has itself, in place of naming a backend's, a `Brought`: its description, and its own way to start a run, such as a TAF; the run is tau's from then on. |
+| **default client** | The client the `tau` command runs on, `defaultClient()`: the adaptors built into tau, and the one a verb goes through, as the environment and the config file say; and the default TAF client, `defaultTafClient()`, on it. |
 | **adaptor** | The part of a client that talks to one backend: it asks for the backend's agents, packages a run, carries it, checks what comes back, and puts the outputs at the targets. |
-| **TAF adaptor** | An adaptor that runs TAFs too: `submitTaf`, a run of a TAF the call brings, and `register` and `unregister`, a registry's. |
-| **rpc adaptor** | The adaptor to a backend that serves `tau.v1` over Connect, and, as a TAF adaptor, `taf.v1` too. |
+| **TAF adaptor** | What a TAF client has beside the adaptor to the same backend: `submitTaf`, a run of a TAF the call brings, and `register` and `unregister`, a registry's. |
+| **rpc adaptor** | The adaptor to a backend that serves `tau.v1` over Connect, and the TAF adaptor to one that serves `taf.v1` too. |
 | **loopback adaptor** | The adaptor to a backend of its own, in the client's process, running agents given to it as functions, for tests. |
-| **dummy adaptor** | A TAF adaptor built in: a runner of its own, in the client's process, its TAFs and runs kept in the state directory, whose agent gives back the prompt, for dry runs. |
-| **fleet adaptor** | A TAF adaptor built in: the rpc adaptor's verbs, over the transports fleet gives to its services, which fleet finds, in a box of its or at its gateway's address: agents and runs to the gateway's service `tau`, a router in front of the tau backends the caller reaches, and TAFs to the service `taf`, a runner's, whose run `<id>` is `taf/<id>` at `tau`. |
+| **dummy adaptor** | An adaptor and a TAF adaptor built in: a runner of its own, in the client's process, its TAFs and runs kept in the state directory, whose agent gives back the prompt, for dry runs. |
+| **fleet adaptor** | The rpc adaptors built in over the transports fleet gives to its services, which fleet finds, in a box of its or at its gateway's address: to the gateway's service `tau`, a router in front of the tau backends the caller reaches, for agents and runs; and, the TAF adaptor, to the service `taf`, a runner's, whose run `<id>` is `taf/<id>` at `tau`. |
 | **transport** | What carries the rpc adaptor's calls to the backend, and their answers back: Connect's over a socket, a backend's routes in its process, or another, such as a gateway's. |
 | **backend** | What runs agents, wherever it is, and serves tau's API for them: its own, or, as a router, those of the backends behind it. |
 | **qualified name** | An agent's name after that of the router's upstream it is of, `<upstream>:<name>`, which calls it whatever names other upstreams give. |
@@ -74,6 +75,7 @@ use these, and no others.
 | **finish** | The client's verb, a run's in the SDK, and the `tau` command's: its status, asked again, a longer pause each time, until it has ended, a backend that cannot be reached asked again too, then its result; no adaptor or backend sees it. |
 | **hydrate** | The client's verb: a run made again from its id alone, in any process, holding no targets. |
 | **pair** | How the `tau` command takes a call's declared files and top-level args: `name=value`, a path or a string, and `name:=json`, any JSON; the rest of a call it takes as JSON. |
+| **agent argument** | What a verb of the `tau` command names its agent by: a name, or, for an argument that is `.` or `..`, or has a `/`, a TAF's directory. |
 | **exec** | The `tau` command's verb: run a program, such as a script written for the task at hand, with `node`, its imports of `@sleepymug/tau` finding the command's own. |
 | **content** | A file or a directory as a stream of entries, which the transfer helpers read, check and make: an input's, or an output's. |
 
@@ -149,3 +151,4 @@ use these, and no others.
 | TAU, Transportable Agent Unit; a tau, an agent packaged as a directory; `tau.json`, `.tau/`, `TAU_CONTEXT`, `TAU_SKIP`, `TAU_RUN`, `TAU_FALLBACK`; TAU.md, TAU_DEV.md; the TAU runner | TAF, Transportable Agent Format; a TAF; `taf.json`, `.taf/`, `TAF_CONTEXT`, `TAF_SKIP`, `TAF_RUN`, `TAF_FALLBACK`; TAF.md, TAF_DEV.md; the TAF runner. |
 | `tau.v1.Taus`, `tau.v1.Registry`; the runner's service `tau`, `FLEET_TAU_SERVICE` naming it | `taf.v1.Tafs`, `taf.v1.Registry`; the service `taf`, `FLEET_TAF_SERVICE`. `tau.v1` and `FLEET_TAU_SERVICE` now name the core's API and the gateway's service (above). |
 | `@sleepymug/tau/format`, `/runner`, `/adaptors`; the TAF adaptor of `@sleepymug/tau`; `/rpc`'s `createRpcAdaptor` for TAFs, and its fleet adaptor | `@sleepymug/tau/taf`, `/taf/runner`, `/taf/dummy`, `/taf/adaptor`; `/taf/rpc`'s `createTafRpcAdaptor`; `@sleepymug/tau/fleet`. |
+| agent reference, `AgentRef`, `{taf: dir}`; `register` and `unregister` of `TauClient`; a TAF adaptor that is an adaptor too | An agent's name, or a `Brought`; the TAF client, `TafClient`, by a TAF's directory; an adaptor and a TAF adaptor to one backend. |

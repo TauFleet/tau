@@ -3,16 +3,18 @@
 A TAF runs on [tau's protocol](../spec/protocol.md): a client, where the caller is, and a backend,
 which runs agents, its adaptor between them carrying a backend's agents and a run's life, `agents`,
 `describe`, `submit`, `status`, `result`, `trace`, `release` and `runs`, as JSON and paths, the
-files' contents as the adaptor and its backend will. What this spec adds to it is for TAFs, and a
-backend that runs none need not know it:
+files' contents as the adaptor and its backend will. What this spec adds to it is [a way of its
+own](../spec/protocol.md#agents-and-runs-made-otherwise) to make agents and runs, which are tau's
+from then on: only a runner of TAFs and a client of it, the TAF client, need know it, and no router,
+adaptor or other client of tau's:
 
 ```
  caller ──► client: tau, or its SDK ═══ wire ═══► backend: runs its agents;
             its adaptor packs, carries          a runner runs TAFs
 ```
 
-- **A run of a TAF the call brings.** The client reads the TAF where the caller is, describes it,
-  and checks the call against that description, as against any agent's. Its adaptor hands the
+- **A run of a TAF the call brings.** The TAF client reads the TAF where the caller is, describes it,
+  and checks the call against that description, as against any agent's. Its TAF adaptor hands the
   backend the TAF with the call, `submitTaf`; the run that starts is one of the backend's runs, as
   any other, its status, its result, its trace, its release and its listing tau's.
 - **A registry of TAFs.** A backend may keep TAFs, each as its agent of a name: `register` gives it
@@ -45,19 +47,23 @@ Beside tau's, the protocol models:
   gives one way.
 - **The TAF's job**: a job, as tau has it, of the agent the TAF is described as, and the TAF.
 
-## What an adaptor does with TAFs
+## What a TAF adaptor does
 
 ```ts
-interface TafAdaptor extends Adaptor {  // tau's Adaptor
+interface TafAdaptor {
   submitTaf(job: TafJob, signal?: AbortSignal): Promise<string>;
   register(name: string, taf: Taf, signal?: AbortSignal): Promise<void>;
   unregister(name: string, signal?: AbortSignal): Promise<void>;
 }
 ```
 
+A **TAF adaptor** goes to a backend that a client has tau's adaptor to as well, which every run it
+starts, and every TAF it registers, is reached through.
+
 - **Submit a TAF.** The adaptor hands the run to its backend, the TAF with the call, which the
   backend may refuse: a TAF that breaks the spec, a call that does not fit it, or one it cannot run.
-  It gives the run's **id**, which tau's verbs take, as any other run's.
+  It gives the run's **id**, as
+  tau's adaptor to the backend knows it, whose verbs take it as any other run's.
 - **Register.** The backend keeps the TAF as its agent `name`, replacing a TAF it kept by that name.
   It may refuse a name another agent of its has, and the TAF.
 - **Unregister.** The backend drops the TAF it keeps as its agent `name`; runs of it already started
@@ -67,8 +73,7 @@ Who may register and unregister, and which names, is the backend's to decide: it
 that may not. Whoever reaches the backend's agents may call an agent a TAF registered, as any other
 of its agents.
 
-An adaptor whose backend runs no TAFs is a plain adaptor, tau's core's: the client runs no TAF
-through it.
+A backend that runs no TAFs has tau's adaptor alone: the TAF client runs nothing there.
 
 ## Trust
 

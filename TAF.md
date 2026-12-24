@@ -108,7 +108,8 @@ run and prints its id, for `tau finish <id>`, which takes where the outputs go a
 
 More than that, several runs, runs that depend on one another, or calls made from data, is a
 script's, on the SDK, written for the task at hand and run with `tau exec`, where it imports
-`@sleepymug/tau` wherever it is:
+`@sleepymug/tau` wherever it is, `defaultClient()` for agents by name, and `defaultTafClient()` for
+TAFs by their directories, `tafs.run("./plan-trip", call)`:
 
 ```sh
 cat > trips.mts <<'EOF'
