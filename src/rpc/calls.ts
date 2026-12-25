@@ -45,13 +45,12 @@ export function fromBackend(error: unknown): unknown {
     : new Error(error.rawMessage, {cause: error});
 }
 
-/** The codes connect-node gives a call whose connection was lost. */
-const CUT: ReadonlySet<Code> = new Set([
-  Code.Canceled,
-  Code.InvalidArgument,
-  Code.Aborted,
-  Code.Internal,
-]);
+/**
+ * The codes, beside `unavailable`, connect-node gives a call whose connection
+ * was lost: `canceled` as its stream was closed with it, `internal` as its
+ * answer was cut short.
+ */
+const CUT: ReadonlySet<Code> = new Set([Code.Canceled, Code.Internal]);
 
 /**
  * Whether a call failed since its server could not be reached, as `error`
