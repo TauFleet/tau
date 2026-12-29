@@ -43,6 +43,10 @@
       "types": "./dist/rpc/index.d.ts",
       "import": "./dist/rpc/index.js"
     },
+    "./rpc/schema": {
+      "types": "./dist/rpc/schema.d.ts",
+      "import": "./dist/rpc/schema.js"
+    },
     "./router": {
       "types": "./dist/router/index.d.ts",
       "import": "./dist/router/index.js"
