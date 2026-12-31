@@ -353,6 +353,10 @@ test('a file given as a reference goes to the backend as it is given, with nothi
     run.result({targets: {repo: 'out/repo'}, cwd: caller}),
     /the run gave nothing back for repo; it gave back loud$/u,
   );
+  await assert.rejects(
+    run.result({targets: {loud: 'vol:logs'}, cwd: caller}),
+    /^Error: loud: vol:logs is a reference, which only the call that starts a run gives; a path that begins so is given as \.\/vol:logs$/u,
+  );
   await run.release();
 });
 

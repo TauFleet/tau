@@ -305,7 +305,7 @@ tau run plan-trip wishes=wishes.md trip=portugal itinerary=itinerary.md \
   `repo=vol:data` (see [References](calls.md#references)); a path that begins so is given after
   `./`, as `./notes:old.md`.
 - `name:=json` gives the JSON `json`, parsed: to a declared file, as it is given in a call, a path,
-  a list of paths, or the file with its mode; to anything else, as an arg.
+  a list of paths, or an object, with its path or its `ref`; to anything else, as an arg.
 - A declared file given `=` more than once is given the list of its paths, in order. Any other name
   given more than once is refused.
 - Pairs give the top-level args alone, and the declared files: an extra file, or anything else of a

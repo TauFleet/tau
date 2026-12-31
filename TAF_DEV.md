@@ -51,6 +51,8 @@ console.log(`The trip was booked already; wrote its itinerary, from ${bookings.l
 - **The run context**: init and the agent's programs read `TAF_CONTEXT`, a JSON file, `{ self,
   files, args }`: the TAF's directory, the place of each file, extra files included, by its name,
   and the args, their placeholders expanded.
+- **At a file's place**, change what a directory holds, but never remove or rename the directory
+  itself, and write nothing in an `in`: either may be mounted there.
 - **What else it needs** is its runtime's: a command, a service, the network. The TAF says so in
   its prompt, and runs only where it is there.
 - **exclude**, optional, lists what of the directory does not go with it: paths relative to it,

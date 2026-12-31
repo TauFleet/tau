@@ -512,12 +512,11 @@ test("a TAF's call is tau's, but no file of it is named `self`, which names the 
     files: {notes: {mode: 'in', kind: 'file', base: 'n.md'}},
     args: {},
   } as const;
-  assert.equal(checkTafCall(envelope), envelope);
+  checkTafCall(envelope);
   assert.throws(
     () =>
       checkTafCall({
         files: {self: {mode: 'in', kind: 'file', base: 'n.md'}},
-        args: {},
       }),
     /^TypeError: the call does not fit the TAF: self: names the TAF's own directory, which no file does$/u,
   );

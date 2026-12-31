@@ -1,4 +1,4 @@
-import {KINDS, type Kind, MODES, type Mode} from './model.js';
+import {KINDS, type Kind, MODES, type Mode, REFERENCE} from './model.js';
 
 /** Whether `value` is an object, neither an array nor null. */
 export function isObject(value: unknown): value is Record<string, unknown> {
@@ -13,6 +13,11 @@ export function isMode(value: unknown): value is Mode {
 /** Whether `value` is a kind a file may be. */
 export function isKind(value: unknown): value is Kind {
   return (KINDS as readonly unknown[]).includes(value);
+}
+
+/** Whether `value` is a reference, `<scheme>:<rest>`. */
+export function isReference(value: unknown): value is string {
+  return typeof value === 'string' && REFERENCE.test(value);
 }
 
 /** A kind with its article, as a problem names it: `a file`, `a directory`. */

@@ -8,8 +8,8 @@ import {
   type Call,
   type Json,
   NAME,
+  isReference,
   readCall,
-  REFERENCE,
   type Trace,
 } from '../api/index.js';
 import type {Adaptor} from '../adaptor/index.js';
@@ -719,10 +719,12 @@ async function callOf(
   }
   for (const [name, pairs] of named) {
     const [pair] = pairs as [Pair];
-    const file = Object.hasOwn(declared, name);
-    if (pairs.length === 1) {
-      (file ? given : more)[name] = file ? fileOf(pair) : pair.value;
-    } else if (file && pairs.every(isPath)) {
+    const isFile = Object.hasOwn(declared, name);
+    if (!isFile && pairs.length === 1) {
+      more[name] = pair.value;
+    } else if (pairs.length === 1) {
+      given[name] = fileOf(pair);
+    } else if (isFile && pairs.every(isPath)) {
       given[name] = pairs.map(({value}) => value);
     } else {
       throw new UsageError(
@@ -735,7 +737,7 @@ async function callOf(
 
 /** Whether a declared file's `pair` gives a path, not JSON or a reference. */
 function isPath({json, value}: Pair): boolean {
-  return !json && !REFERENCE.test(value as string);
+  return !json && !isReference(value);
 }
 
 /** A declared file as its `pair` gives it: a path, a reference, or its JSON. */

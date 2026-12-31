@@ -70,6 +70,8 @@ test("what is given back replaces what is at the caller's path whole, a director
     report: 'report\n',
   });
   chmodSync(path.join(staged, 'site/new/run.sh'), 0o750);
+  chmodSync(path.join(staged, 'site'), 0o700);
+  const site = lstatSync(path.join(caller, 'site'));
   symlinkSync('run.sh', path.join(staged, 'site/new/latest'));
   const report = await deliverFrom(
     {site: {kind: 'dir'}, report: {kind: 'file'}},
@@ -91,6 +93,11 @@ test("what is given back replaces what is at the caller's path whole, a director
     readFileSync(path.join(caller, 'site', 'old'), 'utf8'),
     'a file now\n',
   );
+  // The directory itself is the one it was, as one mounted there must stay,
+  // with the mode of what is given back.
+  const now = lstatSync(path.join(caller, 'site'));
+  assert.equal(now.ino, site.ino);
+  assert.equal(now.mode & 0o777, 0o700);
   // The caller's link was removed, not followed.
   assert.ok(lstatSync(path.join(caller, 'site', 'link.md')).isFile());
   assert.equal(

@@ -11,7 +11,7 @@ A call is JSON:
 
 ```
 call  := {"files": {name: file, …}, "args": {name: json, …}}
-file  := paths | {"mode": mode, "path": paths, "kind": kind} | {"mode": mode, "ref": ref, "kind": kind}
+file  := paths | {"mode": mode?, "path": paths?, "kind": kind?} | {"mode": mode?, "ref": ref, "kind": kind?}
 paths := path | [path, …]
 ref   := "<scheme>:<rest>"
 ```
@@ -22,7 +22,8 @@ ref   := "<scheme>:<rest>"
   An `in` file whose kind is not `file` may be given a list of paths instead, whose base names
   differ: the agent sees one directory, holding what is at each path under its base name.
 - A **reference**, `ref`, in place of a path, names what the backend finds itself, such as a volume
-  it keeps (see [References](#references)). A string alone is always a path.
+  it keeps (see [References](#references)). A string alone is a path, and one that begins as a reference
+  does is refused, since its caller may have meant one: a path that begins so is given after `./`.
 - A call that starts a run whose result is asked for later (see [Later results](#later-results))
   may leave out the path of an `out` file: a declared one it leaves out altogether, an extra one
   it gives without its `path`.
@@ -92,8 +93,9 @@ it names, at the file's place, or refuses the call, as for a scheme it does not 
 - To the agent it is a file as any other: it sees it at its place, and does with it what its mode
   says.
 - What the agent does at the place of an `out` or a `replace` file given so, it does to what the
-  reference names, as it does it, and it stays if the run fails. The result gives nothing back for
-  it, so it has no target.
+  reference names, as it does it: nothing is replaced whole as the run succeeds, and what is done
+  stays if the run fails. The result gives nothing back for it, so it has no target. Whether an
+  `out` file may be given what holds something already is the backend's to say.
 - What a path may hold (see [Paths](paths.md)) is not asked of what a reference names.
 
 ## Places

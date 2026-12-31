@@ -117,6 +117,7 @@ test("a call's form is read before any agent, listing every problem", () => {
           nothing: {},
           both: {path: 'b', ref: 'vol:b'},
           bare: {ref: 'vol:'},
+          meant: 'vol:data',
         },
         args: {},
         more: 1,
@@ -128,14 +129,15 @@ test("a call's form is read before any agent, listing every problem", () => {
         '  rules: a path cannot be empty',
         '  notes: {"mode":"share","path":"x"} is neither a path, a list of paths, nor a file, {mode, path, kind} or {mode, ref, kind}, whose path only an `out` may leave out',
         '  report: 7 is not a path',
-        '  pages: "" is not a path',
+        '  pages: a path cannot be empty',
         '  draft: {"mode":"in"} is neither a path, a list of paths, nor a file, {mode, path, kind} or {mode, ref, kind}, whose path only an `out` may leave out',
         '  kept: {"mode":"in","path":"k","kind":"link"} is neither a path, a list of paths, nor a file, {mode, path, kind} or {mode, ref, kind}, whose path only an `out` may leave out',
         '  more: {"mode":"in","path":"m","at":"x"} is neither a path, a list of paths, nor a file, {mode, path, kind} or {mode, ref, kind}, whose path only an `out` may leave out',
         '  blank: a path cannot be empty',
         '  nothing: {} is neither a path, a list of paths, nor a file, {mode, path, kind} or {mode, ref, kind}, whose path only an `out` may leave out',
-        '  both: {"path":"b","ref":"vol:b"} is neither a path, a list of paths, nor a file, {mode, path, kind} or {mode, ref, kind}, whose path only an `out` may leave out',
+        '  both: is given both a path and a reference, of which it has one',
         '  bare: "vol:" is not a reference, <scheme>:<rest>',
+        '  meant: "vol:data" is a reference, given as {"ref": "vol:data"}; a path that begins so is given as "./vol:data"',
       ]);
       return true;
     },
@@ -262,7 +264,7 @@ test('an `in` given a list of paths is a directory holding each under its base n
   );
   assert.throws(
     () => resolveCall(agent, {files: {...call.files, pages: ['a', '']}}, cwd),
-    /pages: "" is not a path/u,
+    /pages: a path cannot be empty/u,
   );
 });
 

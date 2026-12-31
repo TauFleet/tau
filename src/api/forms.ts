@@ -6,13 +6,19 @@ import {
   type Json,
   type Kind,
   NAME,
-  REFERENCE,
   type Report,
   type Status,
   type Targets,
   type Trace,
 } from './model.js';
-import {article, isKind, isMode, isObject, refuseKeys} from './util.js';
+import {
+  article,
+  isKind,
+  isMode,
+  isObject,
+  isReference,
+  refuseKeys,
+} from './util.js';
 
 /**
  * The forms of what the client and the backend send each other
@@ -195,17 +201,12 @@ function checkFile(file: unknown, at: string): void {
     throw new TypeError(`${at}: \`mode\` is "in", "out" or "replace"`);
   }
   checkBase(base, at);
-  if (ref !== undefined) checkRef(ref, at);
-  // Without content, its kind is what the agent, or the call, says it is, if
-  // either does.
-  const isSent = mode !== 'out' && ref === undefined;
-  if (isSent || kind !== undefined) checkKind(kind, at);
-}
-
-function checkRef(ref: unknown, at: string): void {
-  if (typeof ref !== 'string' || !REFERENCE.test(ref)) {
+  if (ref !== undefined && !isReference(ref)) {
     throw new TypeError(`${at}: \`ref\` is a reference, <scheme>:<rest>`);
   }
+  // Without content, its kind is what the agent, or the call, says it is, if
+  // either does.
+  if (hasInput({mode, ref}) || kind !== undefined) checkKind(kind, at);
 }
 
 function checkKind(kind: unknown, at: string): void {

@@ -195,15 +195,13 @@ export function describeTaf(
 }
 
 /**
- * `envelope`, checked against its agent, as a TAF's call is besides: no extra
- * file of it is named `self`, which names the TAF's own directory. Throws
- * TypeError.
+ * Check `call`, checked against its agent, as a TAF's is besides: no extra file
+ * of it is named `self`, which names the TAF's own directory. Throws TypeError.
  */
-export function checkTafCall(envelope: Envelope): Envelope {
-  if (Object.hasOwn(envelope.files, SELF)) {
+export function checkTafCall(call: Pick<Envelope, 'files'>): void {
+  if (Object.hasOwn(call.files, SELF)) {
     throw new TypeError(
       `the call does not fit the TAF: ${SELF}: names the TAF's own directory, which no file does`,
     );
   }
-  return envelope;
 }

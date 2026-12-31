@@ -121,7 +121,7 @@ use these, and no others.
 | JSON Pointer, blob id | A file's name, which keys outputs and names content in an archive. |
 | `bind`, `BoundFile`, `Placing`, a file's `host` and `view` | `resolveCall`, a call on the caller's side, with its paths; `checkEnvelope`, an envelope on the backend's; `expand`, with each file's place. |
 | an API's name, an API declared for its tau; `api/<alias>/`, an alias, `@api/<alias>`; an implementation that fits an API, `checkImplementation`, `loadApis`, `loadExposed` | Contracts, then nothing in the format, as API, below. |
-| the library, `Runtime`, `runTau`, `placeCall`, `applyResult`, `CheckedCall`, `call.json`'s `tau` | The client and its adaptors, `client.run`, the backend helpers' `admit` and `place`, an adaptor's `result`; an envelope, with its TAF when the call brings one. |
+| the library, `Runtime`, `runTau`, `placeCall`, `applyResult`, `CheckedCall`, `call.json`'s `tau` | The client and its adaptors, `client.run`, the backend helpers' `admitCall` and `place`, an adaptor's `result`; an envelope, with its TAF when the call brings one. |
 | finish, as an adaptor's verb, which waited for a run's result | The client's finish: the adaptor's status, until the run ended, then its result. |
 | history, fleet's `history` op and `fleet history` | A run's trace: `tau trace`, and the adaptor's `trace`. |
 | backend, as the client's link; remote service; server SDK | An adaptor; a backend; tau's backend helpers, `@sleepymug/tau/backend`. |
@@ -141,7 +141,7 @@ use these, and no others.
 | the client's verbs on a run's id, `client.status(id)` and the rest; the client's `wait` | A run, `TauRun`, as `start` and `hydrate` give it, with its own verbs; the client's `run`, which finishes and releases a run it starts. |
 | `tau wait`, finish, then the trace, then release | `tau finish --release`, with `--trace` if asked. |
 | wire adaptor; the dummy backend | An adaptor, or a TAF adaptor; the dummy adaptor's runner. |
-| the backend SDK, `createBackendSdk`, `admit(envelope, tauDir)`, as a `@sleepymug/tau/backend` for taus | The runner's helpers, `admitTaf(taf, envelope, name)`, of `@sleepymug/tau/taf/runner`, on tau's backend helpers, `@sleepymug/tau/backend`. |
+| the backend SDK, `createBackendSdk`, `admit(envelope, tauDir)`, as a `@sleepymug/tau/backend` for taus | The runner's helpers, `admitTafCall(taf, envelope, name)`, of `@sleepymug/tau/taf/runner`, on tau's backend helpers, `@sleepymug/tau/backend`. |
 | `@sleepymug/tau/core`; a tau's `resolve` and `check` | TAF, `@sleepymug/tau/taf`, and tau's API, `@sleepymug/tau/api`; its `resolveCall` and `checkEnvelope`, against the TAF's description. |
 | a `tau.v1.Runs` that ran taus, its `title`; `runsRoutes`, `RunBackend`; a call's archive carrying its tau, at `tau/` | The core's `tau.v1.Runs`, and `taf.v1.Tafs.Submit`, its `agent`; `routes`, `TafBackend`; the TAF's archive, before the call's. |
 | `TauDescription`, its `dir`, `skills`, `init` and `backends`; `tau describe <dir>` printing them | A TAF's description, tau's `Agent`; `tau describe` printing it. |

@@ -5,10 +5,10 @@ import {
   type Agent,
   type CallFile,
   type Envelope,
-  hasOutput,
   type Json,
   type Outcome,
   type Output,
+  outputNames,
   type Report,
 } from '../api/model.js';
 import {
@@ -148,9 +148,7 @@ function placed(
       // Every output of a run that succeeded, and each that fits of one
       // that failed.
       const given = result.ok
-        ? Object.entries(envelope.files)
-            .filter(([, file]) => hasOutput(file))
-            .map(([name]) => name)
+        ? outputNames(envelope.files)
         : fittingOutputs(envelope, places);
       const outputs: Record<string, Output> = {};
       const sources: Record<string, string> = {};

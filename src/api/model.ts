@@ -83,11 +83,11 @@ export interface GivenFile {
 }
 
 /**
- * A call as a caller gives it (docs/spec/calls.md): a path for each file the
- * agent declares, and for any extra file, by name, and the args, either left
- * out when it would be empty. Its paths are relative to the caller's working
- * directory, or absolute. Whatever takes one checks it as it is given, so a
- * call parsed from JSON may be passed as it is.
+ * A call as a caller gives it (docs/spec/calls.md): a path, or a reference, for
+ * each file the agent declares, and for any extra file, by name, and the args,
+ * either left out when it would be empty. Its paths are relative to the
+ * caller's working directory, or absolute. Whatever takes one checks it as it
+ * is given, so a call parsed from JSON may be passed as it is.
  */
 export interface Call {
   readonly files?: {readonly [name: string]: CallPaths | GivenFile};
@@ -115,17 +115,29 @@ export interface CallFile {
   readonly ref?: string;
 }
 
+/** What of a file says whether its content travels. */
+interface Travels {
+  readonly mode: Mode;
+  readonly ref?: string | undefined;
+}
+
 /** Whether a file's content goes with the call. */
-export function hasInput({mode, ref}: Pick<CallFile, 'mode' | 'ref'>): boolean {
+export function hasInput({mode, ref}: Travels): boolean {
   return mode !== 'out' && ref === undefined;
 }
 
 /** Whether a run gives back, in its result, what is at a file's place. */
-export function hasOutput({
-  mode,
-  ref,
-}: Pick<CallFile, 'mode' | 'ref'>): boolean {
+export function hasOutput({mode, ref}: Travels): boolean {
   return mode !== 'in' && ref === undefined;
+}
+
+/** The names of those of `files` that a run gives back in its result. */
+export function outputNames(files: {
+  readonly [name: string]: CallFile;
+}): string[] {
+  return Object.entries(files)
+    .filter(([, file]) => hasOutput(file))
+    .map(([name]) => name);
 }
 
 /**
@@ -245,8 +257,8 @@ export interface Job {
   /** The agent's name. */
   readonly agent: string;
   /**
-   * The call, without the caller's paths, each `in` and `replace` file with the
-   * kind of what is at its path.
+   * The call, without the caller's paths, each `in` and `replace` file that has
+   * a path with the kind of what is there.
    */
   readonly envelope: Envelope;
   /**

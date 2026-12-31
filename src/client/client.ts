@@ -3,13 +3,12 @@ import {
   type Agent,
   type AgentList,
   type Call,
-  type CallFile,
-  type CallPaths,
   checkInputs,
   checkReportTargets,
   checkTargets,
+  isReference,
   type Job,
-  kindAt,
+  jobOf,
   type RunList,
   type Outcome,
   type Report,
@@ -236,7 +235,7 @@ function sleep(ms: number, signal: AbortSignal | undefined): Promise<void> {
 
 /**
  * `targets`, as a caller gives them, each path resolved against `cwd`. Throws
- * for an empty path, as a call does.
+ * for an empty path, and for a reference, as a call does for a path.
  */
 function targetsOf(
   targets: {readonly [name: string]: string},
@@ -245,6 +244,12 @@ function targetsOf(
   const empty = Object.keys(targets).filter(name => targets[name] === '');
   if (empty.length > 0) {
     throw new Error(`${empty.join(', ')}: a path cannot be empty`);
+  }
+  for (const [name, target] of Object.entries(targets)) {
+    if (!isReference(target)) continue;
+    throw new Error(
+      `${name}: ${target} is a reference, which only the call that starts a run gives; a path that begins so is given as ./${target}`,
+    );
   }
   return Object.fromEntries(
     Object.entries(targets).map(([name, file]) => [
@@ -418,33 +423,6 @@ async function begin(
   const taker = typeof agent === 'string' ? adaptor : agent;
   const their = await taker.submit(job, signal);
   return runOf(adaptors, name, their, targets);
-}
-
-/**
- * `call` of `agent`, resolved and checked, as a job for an adaptor, and where
- * the call wants its outputs.
- */
-function jobOf(agent: Agent, call: ResolvedCall): {job: Job; targets: Targets} {
-  const files: Record<string, CallFile> = {};
-  const inputs: Record<string, CallPaths> = {};
-  const targets: Record<string, string> = {};
-  for (const [name, file] of Object.entries(call.files)) {
-    const at = call.paths[name];
-    if (file.ref !== undefined) {
-      files[name] = file;
-      continue;
-    }
-    if (file.mode !== 'in' && at !== undefined) targets[name] = at as string;
-    if (file.mode === 'out') {
-      files[name] = file;
-      continue;
-    }
-    const kind = typeof at === 'string' ? kindAt(at) : 'dir';
-    files[name] = {...file, kind};
-    inputs[name] = at as CallPaths;
-  }
-  const envelope = {files, args: call.args};
-  return {job: {agent: agent.name, envelope, inputs}, targets};
 }
 
 /**

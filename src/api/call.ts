@@ -12,11 +12,10 @@ import {
   type Json,
   type Kind,
   type Mode,
-  REFERENCE,
   type ResolvedCall,
 } from './model.js';
 import {expansion, type Scope, scopeOf} from './placeholders.js';
-import {article, isKind, isMode, isObject} from './util.js';
+import {article, isKind, isMode, isObject, isReference} from './util.js';
 
 /**
  * A call checked against its agent (docs/spec/calls.md): a caller's, its form
@@ -322,33 +321,40 @@ function refuseUnfit(declared: Declared, problems: readonly string[]): void {
 function givenProblem(given: unknown): string | undefined {
   if (!isObject(given)) return pathsProblem(given);
   const {mode, path: paths, ref, kind, ...rest} = given;
+  if (paths !== undefined && ref !== undefined) {
+    return 'is given both a path and a reference, of which it has one';
+  }
   const isKnown =
     (mode === undefined || isMode(mode)) &&
     (kind === undefined || isKind(kind));
-  const isPlaced =
-    paths === undefined
-      ? ref !== undefined || mode === 'out'
-      : ref === undefined;
-  if (!isKnown || !isPlaced || Object.keys(rest).length > 0) {
+  const hasSource = paths !== undefined || ref !== undefined || mode === 'out';
+  if (!isKnown || !hasSource || Object.keys(rest).length > 0) {
     return `${JSON.stringify(given)} is neither a path, a list of paths, nor a file, {mode, path, kind} or {mode, ref, kind}, whose path only an \`out\` may leave out`;
   }
-  if (ref !== undefined) return refProblem(ref);
+  if (ref !== undefined && !isReference(ref)) {
+    return `${JSON.stringify(ref)} is not a reference, <scheme>:<rest>`;
+  }
   return paths === undefined ? undefined : pathsProblem(paths);
-}
-
-/** Why `ref` is not a reference; undefined when it is. */
-function refProblem(ref: unknown): string | undefined {
-  if (typeof ref === 'string' && REFERENCE.test(ref)) return undefined;
-  return `${JSON.stringify(ref)} is not a reference, <scheme>:<rest>`;
 }
 
 /** Why `paths` is neither a path nor a list of paths; undefined when it is. */
 function pathsProblem(paths: unknown): string | undefined {
-  if (paths === '') return 'a path cannot be empty';
-  if (typeof paths === 'string') return undefined;
-  if (!Array.isArray(paths)) return `${JSON.stringify(paths)} is not a path`;
-  const odd = paths.find(item => typeof item !== 'string' || item === '');
-  return odd === undefined ? undefined : `${JSON.stringify(odd)} is not a path`;
+  if (!Array.isArray(paths)) return pathProblem(paths);
+  return paths.map(pathProblem).find(problem => problem !== undefined);
+}
+
+/**
+ * Why `value` is not a path; undefined when it is. One that reads as a
+ * reference is refused, since it would name a file of the caller's where its
+ * caller meant what the backend has.
+ */
+function pathProblem(value: unknown): string | undefined {
+  if (value === '') return 'a path cannot be empty';
+  const given = JSON.stringify(value);
+  if (typeof value !== 'string') return `${given} is not a path`;
+  if (!isReference(value)) return undefined;
+  const asPath = JSON.stringify(`./${value}`);
+  return `${given} is a reference, given as {"ref": ${given}}; a path that begins so is given as ${asPath}`;
 }
 
 /**
@@ -405,12 +411,14 @@ interface ResolvedFile {
 /** Records the problem of a file, which then resolves to nothing. */
 type Refuse = (problem: string) => undefined;
 
-/** `given` as an object: as it is, or, a path or a list of them, with it. */
+/** Whether a file is given as a path, or a list of paths, and no object. */
+export function isPaths(given: CallPaths | GivenFile): given is CallPaths {
+  return typeof given === 'string' || Array.isArray(given);
+}
+
+/** `given` as an object: a path, or a list of paths, becomes its `path`. */
 function fileOf(given: CallPaths | GivenFile): GivenFile {
-  if (typeof given !== 'string' && !Array.isArray(given)) {
-    return given as GivenFile;
-  }
-  return {path: given as CallPaths};
+  return isPaths(given) ? {path: given} : given;
 }
 
 /**

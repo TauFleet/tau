@@ -8,6 +8,7 @@
 export {checkAgent, readAgent} from './agent.js';
 export {
   checkEnvelope,
+  isPaths,
   readCall,
   type ResolveOptions,
   resolveCall,
@@ -23,6 +24,7 @@ export {
   readStatus,
   readTrace,
 } from './forms.js';
+export {jobOf} from './job.js';
 export {rootedLinkProblems} from './links.js';
 export {
   AGENT_NAME,
@@ -48,7 +50,7 @@ export {
   type Numbered,
   type Outcome,
   type Output,
-  REFERENCE,
+  outputNames,
   type Report,
   type ResolvedCall,
   type RunList,
@@ -74,3 +76,4 @@ export {
   scopeOf,
   type Template,
 } from './placeholders.js';
+export {isReference} from './util.js';

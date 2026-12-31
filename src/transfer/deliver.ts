@@ -90,8 +90,9 @@ async function stage(
 
 /**
  * Put each output, `staged` at a path of its own, by its file's name, at its
- * target, replacing whatever is there, a directory and all it holds included,
- * with a copy that keeps modes and symlinks; a target's symlinks are followed,
+ * target, replacing whatever is there, all a directory holds included, with a
+ * copy that keeps modes and symlinks, a directory put at one keeping the one
+ * there; a target's symlinks are followed,
  * and targets that lie in one another are put outer first. What is staged is
  * not checked here; see `checkOutputs`, of the API, for that.
  * @throws for an output with no target, before anything is put.
@@ -116,8 +117,27 @@ function depth(file: string): number {
 }
 
 async function put(from: string, to: string): Promise<void> {
+  const staged = await lstat(from);
+  const there = await lstat(to).catch(() => undefined);
+  if (staged.isDirectory() && there?.isDirectory() === true) {
+    await refill(to, from);
+    if (there.mode !== staged.mode) await chmod(to, staged.mode & 0o777);
+    return;
+  }
   await rm(to, {recursive: true, force: true});
   await cp(from, to, {recursive: true, verbatimSymlinks: true});
+}
+
+/**
+ * Have the directory `dir` hold what `from` does, and nothing else. It is not
+ * removed itself: it may be a mount point, which cannot be, as a volume in the
+ * box of an agent that has another change it.
+ */
+async function refill(dir: string, from: string): Promise<void> {
+  for (const name of await readdir(dir)) {
+    await rm(path.join(dir, name), {recursive: true, force: true});
+  }
+  await cp(from, dir, {recursive: true, verbatimSymlinks: true});
 }
 
 /**
