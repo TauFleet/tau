@@ -24,8 +24,8 @@ import {packTaf, unpackTaf} from '../format/bundle.js';
 import {describeTaf, type Taf} from '../format/taf.js';
 import {messageOf} from '../../api/util.js';
 import {
-  type AdmittedTaf,
-  admitTaf,
+  type AdmittedTafCall,
+  admitTafCall,
   type PlacedTaf,
   type Rendered,
 } from '../runner/runner.js';
@@ -204,16 +204,16 @@ async function serve(
 
 /** Take in the archive of `job`'s call, of `taf`, its files placed in `dir`. */
 async function takeIn(job: Job, taf: Taf, dir: string): Promise<PlacedTaf> {
-  let admitted: AdmittedTaf | undefined;
+  let admitted: AdmittedTafCall | undefined;
   let places: {readonly [name: string]: string} = {};
   await unpackCall(packCall(job), {
     place(envelope) {
-      admitted = admitTaf(taf, envelope, job.agent);
+      admitted = admitTafCall(taf, envelope, job.agent);
       places = placesUnder(dir, admitted.envelope);
       return places;
     },
   });
-  return (admitted as AdmittedTaf).place(places);
+  return (admitted as AdmittedTafCall).place(places);
 }
 
 /** How `agent` ended `run`: failed, if it threw, or the run was stopped. */

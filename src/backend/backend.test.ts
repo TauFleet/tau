@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import {after, test} from 'node:test';
 import {type Envelope, readAgent} from '../api/index.js';
-import {admit, placesUnder} from './index.js';
+import {admitCall, placesUnder} from './index.js';
 
 const tmp = mkdtempSync(path.join(os.tmpdir(), 'tau-backend-'));
 after(() => rmSync(tmp, {recursive: true, force: true}));
@@ -57,7 +57,7 @@ function placeFiles(
 
 test('a call is admitted against its agent; then placed, its args expanded with the places, and collected, as often as the run goes on', () => {
   const work = workspace();
-  const admitted = admit(ENVELOPE, AGENT);
+  const admitted = admitCall(ENVELOPE, AGENT);
   assert.equal(admitted.agent, AGENT);
   assert.deepEqual(admitted.envelope, {
     files: {
@@ -117,7 +117,7 @@ test('extra files are placed and named in the args as declared ones are, and an 
     },
     args: {task: 'Keep notes in ${notes}, after ${draft}.'},
   };
-  const admitted = admit(envelope, AGENT);
+  const admitted = admitCall(envelope, AGENT);
   assert.deepEqual(Object.keys(admitted.envelope.files), [
     'numbers',
     'total',
@@ -153,9 +153,37 @@ test('extra files are placed and named in the args as declared ones are, and an 
   });
 });
 
+test('a file given as a reference has a place the args name, where the backend alone knows what is, and is not collected', () => {
+  const work = workspace();
+  const envelope: Envelope = {
+    files: {
+      numbers: {mode: 'in', kind: 'file', base: 'numbers', ref: 'vol:numbers'},
+      total: {mode: 'out', kind: 'file', base: 'total.txt'},
+      kept: {mode: 'replace', kind: 'dir', base: 'kept', ref: 'vol:kept'},
+    },
+    args: {task: 'Sum ${numbers} into ${kept}.'},
+  };
+  const admitted = admitCall(envelope, AGENT);
+  assert.deepEqual(admitted.envelope, envelope);
+  const places = placeFiles(work, admitted.envelope, {});
+  const placed = admitted.place(places);
+  assert.deepEqual(placed.args, {
+    task: `Sum ${places.numbers} into ${places.kept}.`,
+  });
+  writeFileSync(places.total as string, '6\n');
+  const total = {total: {kind: 'file'}};
+  assert.deepEqual(placed.collect({ok: true, text: ''}), {
+    report: {ok: true, text: '', outputs: total},
+    sources: {total: places.total},
+  });
+  // As much of a run that failed.
+  const failed = placed.collect({ok: false, text: '', failure: 'stopped'});
+  assert.deepEqual(failed.report.outputs, total);
+});
+
 test('a call that cannot run as declared is refused before any file is taken', () => {
   const refused = (envelope: unknown, pattern: RegExp) =>
-    assert.throws(() => admit(envelope, AGENT), pattern);
+    assert.throws(() => admitCall(envelope, AGENT), pattern);
   refused(
     {...ENVELOPE, agent: 'sum'},
     /^TypeError: the call breaks the protocol: it: unknown key "agent"$/u,
@@ -190,7 +218,7 @@ test('a call that cannot run as declared is refused before any file is taken', (
 
 test('files are placed as the call asks: each where its base name is kept, an input as it was, an output in a directory that exists', () => {
   const work = workspace();
-  const admitted = admit(ENVELOPE, AGENT);
+  const admitted = admitCall(ENVELOPE, AGENT);
   assert.throws(
     () =>
       admitted.place({

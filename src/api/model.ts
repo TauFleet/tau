@@ -61,17 +61,23 @@ export interface Agent {
 export type CallPaths = string | readonly string[];
 
 /**
- * A file a caller gives with its mode (docs/spec/calls.md): an extra file,
- * which must be given so, or a declared one, its mode, and its kind, if given,
- * those the agent declares.
+ * A file a caller gives as an object (docs/spec/calls.md): an extra file,
+ * which must be given so, with its mode, or a declared one, its mode and its
+ * kind, if given, those the agent declares. It has a path or a reference.
  */
 export interface GivenFile {
-  readonly mode: Mode;
+  /** Left out only of a file the agent declares. */
+  readonly mode?: Mode;
   /**
-   * Left out only of an `out` file of a run whose result is asked for later
-   * (docs/spec/calls.md#later-results).
+   * Left out of a file given as a reference, or of an `out` file of a run whose
+   * result is asked for later (docs/spec/calls.md#later-results).
    */
   readonly path?: CallPaths;
+  /**
+   * What the backend finds itself, `<scheme>:<rest>`, in place of a path
+   * (docs/spec/calls.md#references).
+   */
+  readonly ref?: string;
   /** What it is; without it, it may be either. */
   readonly kind?: Kind;
 }
@@ -98,15 +104,34 @@ export interface CallFile {
   readonly kind?: Kind;
   /**
    * The base name its place keeps: its path's, or its name, for an `in` given a
-   * list of paths, or an `out` given none.
+   * list of paths, an `out` given none, or a file given as a reference.
    */
   readonly base: string;
+  /**
+   * What the backend finds itself, as the caller gave it, for a file given as a
+   * reference: nothing of it travels, either way
+   * (docs/spec/calls.md#references).
+   */
+  readonly ref?: string;
+}
+
+/** Whether a file's content goes with the call. */
+export function hasInput({mode, ref}: Pick<CallFile, 'mode' | 'ref'>): boolean {
+  return mode !== 'out' && ref === undefined;
+}
+
+/** Whether a run gives back, in its result, what is at a file's place. */
+export function hasOutput({
+  mode,
+  ref,
+}: Pick<CallFile, 'mode' | 'ref'>): boolean {
+  return mode !== 'in' && ref === undefined;
 }
 
 /**
  * A call, checked against its agent, without the caller's paths: what the
  * client sends the backend (docs/spec/protocol.md). In an envelope that is
- * sent, each `in` and `replace` file has the kind of its content.
+ * sent, each file whose content goes with it has the kind of that content.
  */
 export interface Envelope {
   /**
@@ -122,7 +147,7 @@ export interface Envelope {
 export interface ResolvedCall extends Envelope {
   /**
    * Each file's path, by name, absolute, or, for an `in` given a list, each of
-   * its paths; none for an `out` given none.
+   * its paths; none for an `out` given none, or a file given as a reference.
    */
   readonly paths: {readonly [name: string]: CallPaths};
 }
@@ -145,7 +170,10 @@ export interface Output {
  * How a run ended, and what it gives back: what the backend sends the client.
  */
 export interface Report extends Outcome {
-  /** By the name of each `out` and `replace` file it gives back. */
+  /**
+   * By the name of each `out` and `replace` file it gives back, none given as
+   * a reference.
+   */
   readonly outputs: {readonly [name: string]: Output};
 }
 
@@ -223,7 +251,7 @@ export interface Job {
   readonly envelope: Envelope;
   /**
    * The caller's path of each `in` and `replace` file, absolute, by its name,
-   * or, for an `in`, its paths.
+   * or, for an `in`, its paths; none for a file given as a reference.
    */
   readonly inputs: {readonly [name: string]: CallPaths};
 }
@@ -237,6 +265,8 @@ export interface Targets {
   readonly [name: string]: string;
 }
 
+/** What begins a reference: its scheme, and that it has more. */
+export const REFERENCE: RegExp = /^[A-Za-z][A-Za-z0-9+.-]*:./su;
 /** What a file, or an arg the schema declares, may be named. */
 export const NAME: RegExp = /^[A-Za-z_][A-Za-z0-9_]*$/u;
 /**

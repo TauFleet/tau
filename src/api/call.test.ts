@@ -107,13 +107,16 @@ test("a call's form is read before any agent, listing every problem", () => {
         files: {
           site: 'site',
           rules: '',
-          notes: {path: 'x'},
+          notes: {mode: 'share', path: 'x'},
           report: 7,
           pages: ['a', ''],
           draft: {mode: 'in'},
           kept: {mode: 'in', path: 'k', kind: 'link'},
           more: {mode: 'in', path: 'm', at: 'x'},
           blank: {mode: 'out', path: ''},
+          nothing: {},
+          both: {path: 'b', ref: 'vol:b'},
+          bare: {ref: 'vol:'},
         },
         args: {},
         more: 1,
@@ -123,13 +126,16 @@ test("a call's form is read before any agent, listing every problem", () => {
         'the call is malformed:',
         '  the call has no "more", only "files" and "args"',
         '  rules: a path cannot be empty',
-        '  notes: {"path":"x"} is neither a path, a list of paths, nor a file with its mode, {mode, path, kind}, whose path only an `out` may leave out',
+        '  notes: {"mode":"share","path":"x"} is neither a path, a list of paths, nor a file, {mode, path, kind} or {mode, ref, kind}, whose path only an `out` may leave out',
         '  report: 7 is not a path',
         '  pages: "" is not a path',
-        '  draft: {"mode":"in"} is neither a path, a list of paths, nor a file with its mode, {mode, path, kind}, whose path only an `out` may leave out',
-        '  kept: {"mode":"in","path":"k","kind":"link"} is neither a path, a list of paths, nor a file with its mode, {mode, path, kind}, whose path only an `out` may leave out',
-        '  more: {"mode":"in","path":"m","at":"x"} is neither a path, a list of paths, nor a file with its mode, {mode, path, kind}, whose path only an `out` may leave out',
+        '  draft: {"mode":"in"} is neither a path, a list of paths, nor a file, {mode, path, kind} or {mode, ref, kind}, whose path only an `out` may leave out',
+        '  kept: {"mode":"in","path":"k","kind":"link"} is neither a path, a list of paths, nor a file, {mode, path, kind} or {mode, ref, kind}, whose path only an `out` may leave out',
+        '  more: {"mode":"in","path":"m","at":"x"} is neither a path, a list of paths, nor a file, {mode, path, kind} or {mode, ref, kind}, whose path only an `out` may leave out',
         '  blank: a path cannot be empty',
+        '  nothing: {} is neither a path, a list of paths, nor a file, {mode, path, kind} or {mode, ref, kind}, whose path only an `out` may leave out',
+        '  both: {"path":"b","ref":"vol:b"} is neither a path, a list of paths, nor a file, {mode, path, kind} or {mode, ref, kind}, whose path only an `out` may leave out',
+        '  bare: "vol:" is not a reference, <scheme>:<rest>',
       ]);
       return true;
     },
@@ -178,7 +184,7 @@ test('a call must fit the agent, listing every problem', () => {
         'the call does not fit the agent replace:',
         "  args.site: is a file's name, which no arg has",
         '  no path for rules, report, guides',
-        '  extra: is no file the agent declares, so the call gives its mode, as {"mode": "in", "path": "x"}',
+        '  extra: is no file the agent declares, so the call gives its mode, as {"mode":"in","path":"x"}',
         "  args: must have required property 'edits'",
         '  args.opts.tone: must be string',
       ]);
@@ -318,7 +324,7 @@ test('a call may give extra files, each with its mode, and a declared file with 
         "  no-name: is not a file's name, which matches ^[A-Za-z_][A-Za-z0-9_]*$",
         "  taken: is an arg's name, which no file has",
         '  site: is an `in` in the call, and a `replace` to the agent',
-        '  x: is no file the agent declares, so the call gives its mode, as {"mode": "in", "path": "x.md"}',
+        '  x: is no file the agent declares, so the call gives its mode, as {"mode":"in","path":"x.md"}',
         '  z: is given a list of paths, which only an `in` that may be a directory takes',
       ]);
       return true;
@@ -332,6 +338,60 @@ test('a call may give extra files, each with its mode, and a declared file with 
         cwd,
       ),
     /^TypeError: the call does not fit the agent extras:\n {2}site: holds a file, where a directory goes$/u,
+  );
+});
+
+test('a file given as a reference has no path, keeps its name as its base name, and is checked as any other', () => {
+  const agent = readAgent({
+    name: 'fix',
+    files: {
+      repo: {kind: 'dir', mode: 'replace', description: 'What to fix.'},
+      rules: {mode: 'in', description: 'How.'},
+      log: {kind: 'file', mode: 'out', description: 'What changed.'},
+    },
+  });
+  const files: Call['files'] = {
+    repo: {ref: 'vol:data'},
+    rules: {path: 'style.md'},
+    log: {mode: 'out', ref: 's3://logs/fix'},
+    cache: {mode: 'in', kind: 'dir', ref: 'vol:cache'},
+  };
+  const resolved = resolveCall(agent, {files}, cwd);
+  assert.deepEqual(resolved, {
+    files: {
+      repo: {mode: 'replace', kind: 'dir', base: 'repo', ref: 'vol:data'},
+      rules: {mode: 'in', base: 'style.md'},
+      log: {mode: 'out', kind: 'file', base: 'log', ref: 's3://logs/fix'},
+      cache: {mode: 'in', kind: 'dir', base: 'cache', ref: 'vol:cache'},
+    },
+    paths: {rules: '/home/u/style.md'},
+    args: {},
+  });
+  const envelope = {files: resolved.files, args: {}};
+  assert.deepEqual(checkEnvelope(agent, envelope), envelope);
+  assert.throws(
+    () =>
+      resolveCall(
+        agent,
+        {
+          files: {
+            ...files,
+            repo: {mode: 'in', ref: 'vol:data'},
+            log: {kind: 'dir', ref: 'vol:logs'},
+            cache: {ref: 'vol:cache'},
+          },
+        },
+        cwd,
+      ),
+    (error: Error) => {
+      assert.deepEqual(error.message.split('\n'), [
+        'the call does not fit the agent fix:',
+        '  repo: is an `in` in the call, and a `replace` to the agent',
+        '  log: holds a directory, where a file goes',
+        '  cache: is no file the agent declares, so the call gives its mode, as {"mode":"in","ref":"vol:cache"}',
+      ]);
+      return true;
+    },
   );
 });
 

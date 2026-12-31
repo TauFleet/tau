@@ -76,9 +76,12 @@ test("an envelope's form is its files, each with its mode, base name and the kin
       '`files`.a: `kind` is "file" or "dir"',
     ],
     [file({mode: 'out', kind: 'link'}), '`files`.a: `kind` is "file" or "dir"'],
+    [file({ref: 'data'}), '`files`.a: `ref` is a reference, <scheme>:<rest>'],
   ]);
-  // An `out` has no content, so it may leave its kind out.
+  // An `out`, or a file given as a reference, has no content, so it may leave
+  // its kind out.
   readEnvelope(file({mode: 'out', kind: undefined}));
+  readEnvelope(file({kind: undefined, ref: 'vol:data'}));
   readEnvelope(file({base: '..a'}));
 });
 
@@ -201,9 +204,9 @@ test('a report fits its run when it gives back only what the `out` and `replace`
     (error: Error) => {
       assert.deepEqual(error.message.split('\n'), [
         'the report does not fit the run:',
-        '  rules: is no `out` or `replace` file of the run',
+        '  rules: is no `out` or `replace` file the run gives back',
         '  site: is a directory, given back as a file',
-        '  extra: is no `out` or `replace` file of the run',
+        '  extra: is no `out` or `replace` file the run gives back',
         '  report: the run succeeded, but gave nothing back for it',
         '  notes: the run succeeded, but gave nothing back for it',
       ]);
@@ -217,6 +220,25 @@ test('a report fits its run when it gives back only what the `out` and `replace`
         ENVELOPE.files,
       ),
     /^Error: the report does not fit the run:\n {2}report: is a file, given back as a directory$/u,
+  );
+});
+
+test('a file given as a reference sends no content, and is given none back', () => {
+  const files = {
+    ...ENVELOPE.files,
+    site: {mode: 'replace', kind: 'dir', base: 'site', ref: 'vol:site'},
+    rules: {mode: 'in', base: 'rules', ref: 'vol:rules'},
+  } as const;
+  assert.deepEqual(inputKinds({files, args: {}}), new Map());
+  const outputs = {report: {kind: 'file'}, notes: {kind: 'dir'}} as const;
+  checkReport({ok: true, text: '', outputs}, files);
+  assert.throws(
+    () =>
+      checkReport(
+        {ok: true, text: '', outputs: {...outputs, site: {kind: 'dir'}}},
+        files,
+      ),
+    /site: is no `out` or `replace` file the run gives back$/u,
   );
 });
 

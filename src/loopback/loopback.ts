@@ -15,7 +15,7 @@ import type {
 import {compareText, messageOf} from '../api/util.js';
 import {
   type Admitted,
-  admit,
+  admitCall,
   type Placed,
   placesUnder,
 } from '../backend/backend.js';
@@ -184,7 +184,7 @@ async function takeIn(
     let places: {readonly [name: string]: string} = {};
     await unpackCall(packCall(job), {
       place(envelope) {
-        admitted = admit(envelope, agent);
+        admitted = admitCall(envelope, agent);
         places = placesUnder(work, admitted.envelope);
         return places;
       },

@@ -1,6 +1,7 @@
 # Paths
 
-A runtime checks each file's path (see [Calls](calls.md)) against the file system:
+A runtime checks each file's path (see [Calls](calls.md)) against the file system, a file given as a
+[reference](calls.md#references) having none:
 - **When the run starts**, the path of each `in` and `replace` file is a file or a directory, as its
   kind says, if it has one, and each path of an `in` file given a list is a file or a directory;
   the path of each `out` file it is given lies in a directory that exists, and is not something of

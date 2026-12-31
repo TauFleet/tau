@@ -6,7 +6,7 @@ import {after, test} from 'node:test';
 import type {Envelope} from '../../api/index.js';
 import {placesUnder} from '../../backend/index.js';
 import {loadTaf} from '../format/taf.js';
-import {admitTaf, initDecision} from './index.js';
+import {admitTafCall, initDecision} from './index.js';
 
 const tmp = mkdtempSync(path.join(os.tmpdir(), 'taf-runner-'));
 after(() => rmSync(tmp, {recursive: true, force: true}));
@@ -63,7 +63,7 @@ function placeFiles(work: string, envelope: Envelope) {
 
 test('a call is admitted against its TAF; then placed, rendered, and collected, as often as the run goes on', () => {
   const work = workspace();
-  const admitted = admitTaf(TAF, ENVELOPE, 'sum');
+  const admitted = admitTafCall(TAF, ENVELOPE, 'sum');
   assert.equal(admitted.taf, TAF);
   assert.equal(admitted.agent.name, 'sum');
   assert.deepEqual(admitted.envelope, {
@@ -74,7 +74,7 @@ test('a call is admitted against its TAF; then placed, rendered, and collected, 
     args: {style: 'words'},
   });
   // Without a name, the TAF is described by its directory's.
-  assert.equal(admitTaf(TAF, ENVELOPE).agent.name, 'sum');
+  assert.equal(admitTafCall(TAF, ENVELOPE).agent.name, 'sum');
 
   const places = placeFiles(work, admitted.envelope);
   const numbers = path.join(work, 'files', 'numbers', 'numbers.txt');
@@ -125,7 +125,7 @@ test('a call is admitted against its TAF; then placed, rendered, and collected, 
 
 test('a call that cannot run as declared is refused before any file is taken', () => {
   const refused = (envelope: unknown, pattern: RegExp) =>
-    assert.throws(() => admitTaf(TAF, envelope, 'sum'), pattern);
+    assert.throws(() => admitTafCall(TAF, envelope, 'sum'), pattern);
   refused(
     {...ENVELOPE, taf: true},
     /^TypeError: the call breaks the protocol: it: unknown key "taf"$/u,
@@ -159,7 +159,7 @@ test('a call that cannot run as declared is refused before any file is taken', (
 
 test('files are placed as the call asks: each where its base name is kept, an input as it was, an output in a directory that exists', () => {
   const work = workspace();
-  const admitted = admitTaf(TAF, ENVELOPE);
+  const admitted = admitTafCall(TAF, ENVELOPE);
   assert.throws(
     () =>
       admitted.place({

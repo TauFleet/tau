@@ -12,6 +12,7 @@ import {
   type Json,
   type Kind,
   type Mode,
+  REFERENCE,
   type ResolvedCall,
 } from './model.js';
 import {expansion, type Scope, scopeOf} from './placeholders.js';
@@ -35,10 +36,10 @@ export interface ResolveOptions {
 
 /**
  * `json` as a call (docs/spec/calls.md), its form checked, not yet against an
- * agent: an object of `files`, each a path, a list of paths, or a file with its
- * mode, `{mode, path, kind}`, its path left out only for an `out`, and `args`,
- * an object; either `{}` when left out. Throws TypeError, listing every
- * problem.
+ * agent: an object of `files`, each a path, a list of paths, or a file as an
+ * object, `{mode, path, kind}`, its path left out only for an `out`, or `{mode,
+ * ref, kind}`, and `args`, an object; either `{}` when left out. Throws
+ * TypeError, listing every problem.
  */
 export function readCall(json: unknown): Call {
   const problems: string[] = [];
@@ -138,13 +139,13 @@ export function checkEnvelope(agent: Agent, envelope: Envelope): Envelope {
   for (const name of names) {
     if (scope.get(name) !== 'file') continue;
     const declaredFile = files[name];
-    const {mode, kind, base} = envelope.files[name] as CallFile;
+    const {mode, kind, base, ref} = envelope.files[name] as CallFile;
     const misfit = fitProblem(declaredFile, mode, kind);
     if (misfit !== undefined) {
       problems.push(`${name}: ${misfit}`);
       continue;
     }
-    checked[name] = callFile(mode, kind ?? declaredFile?.kind, base);
+    checked[name] = callFile(mode, kind ?? declaredFile?.kind, base, ref);
   }
   refuseUnfit(declared, [
     ...problems,
@@ -219,10 +220,18 @@ function withLaterOuts(
   return files;
 }
 
-/** A file of a call, checked, with no `kind` while it may be either. */
-function callFile(mode: Mode, kind: Kind | undefined, base: string): CallFile {
-  if (kind === undefined) return {mode, base};
-  return {mode, kind, base};
+/**
+ * A file of a call, checked, with no `kind` while it may be either, and with
+ * its reference, if it is given as one.
+ */
+function callFile(
+  mode: Mode,
+  kind: Kind | undefined,
+  base: string,
+  ref?: string,
+): CallFile {
+  const file = kind === undefined ? {mode, base} : {mode, kind, base};
+  return ref === undefined ? file : {...file, ref};
 }
 
 /**
@@ -307,19 +316,30 @@ function refuseUnfit(declared: Declared, problems: readonly string[]): void {
 
 /**
  * Why `given`, a file in a call, is not one: a path, not empty; a list of such
- * paths; or a file with its mode, `{mode, path, kind}`, its path one of those.
- * Undefined when it is one.
+ * paths; or a file as an object, `{mode, path, kind}`, its path one of those,
+ * or `{mode, ref, kind}`. Undefined when it is one.
  */
 function givenProblem(given: unknown): string | undefined {
   if (!isObject(given)) return pathsProblem(given);
-  const {mode, path: paths, kind, ...rest} = given;
-  const hasPath = paths !== undefined || mode === 'out';
-  const hasKnownKind = kind === undefined || isKind(kind);
-  const hasOthers = Object.keys(rest).length > 0;
-  if (!isMode(mode) || !hasPath || !hasKnownKind || hasOthers) {
-    return `${JSON.stringify(given)} is neither a path, a list of paths, nor a file with its mode, {mode, path, kind}, whose path only an \`out\` may leave out`;
+  const {mode, path: paths, ref, kind, ...rest} = given;
+  const isKnown =
+    (mode === undefined || isMode(mode)) &&
+    (kind === undefined || isKind(kind));
+  const isPlaced =
+    paths === undefined
+      ? ref !== undefined || mode === 'out'
+      : ref === undefined;
+  if (!isKnown || !isPlaced || Object.keys(rest).length > 0) {
+    return `${JSON.stringify(given)} is neither a path, a list of paths, nor a file, {mode, path, kind} or {mode, ref, kind}, whose path only an \`out\` may leave out`;
   }
+  if (ref !== undefined) return refProblem(ref);
   return paths === undefined ? undefined : pathsProblem(paths);
+}
+
+/** Why `ref` is not a reference; undefined when it is. */
+function refProblem(ref: unknown): string | undefined {
+  if (typeof ref === 'string' && REFERENCE.test(ref)) return undefined;
+  return `${JSON.stringify(ref)} is not a reference, <scheme>:<rest>`;
 }
 
 /** Why `paths` is neither a path nor a list of paths; undefined when it is. */
@@ -334,9 +354,10 @@ function pathsProblem(paths: unknown): string | undefined {
 /**
  * The file `name`, as `given` in a call, its form read: a path; for an `in`
  * whose kind is not `file`, a list of paths whose base names differ; or the
- * file with its mode, which an extra file is given as, and, `later`, an `out`
- * without its path. For a file the agent declares, `declared`, the mode and
- * kind given fit it. Undefined once `refuse` has its problem.
+ * file as an object, which an extra file is given as, a file given as a
+ * reference, and, `later`, an `out` without its path. For a file the agent
+ * declares, `declared`, the mode and kind given fit it. Undefined once `refuse`
+ * has its problem.
  */
 function resolveFile(
   name: string,
@@ -349,13 +370,14 @@ function resolveFile(
   const stated = statedFile(given, declared);
   if (stated === undefined) {
     return refuse(
-      `is no file the agent declares, so the call gives its mode, as {"mode": "in", "path": ${JSON.stringify(given)}}`,
+      `is no file the agent declares, so the call gives its mode, as ${withMode(given)}`,
     );
   }
-  const {mode, path: paths} = stated;
+  const {mode, path: paths, ref} = stated;
   const misfit = fitProblem(declared, mode, stated.kind);
   if (misfit !== undefined) return refuse(misfit);
   const kind = stated.kind ?? declared?.kind;
+  if (ref !== undefined) return {file: callFile(mode, kind, name, ref)};
   if (paths === undefined) {
     if (later) return {file: callFile(mode, kind, name)};
     return refuse(
@@ -383,19 +405,30 @@ interface ResolvedFile {
 /** Records the problem of a file, which then resolves to nothing. */
 type Refuse = (problem: string) => undefined;
 
+/** `given` as an object: as it is, or, a path or a list of them, with it. */
+function fileOf(given: CallPaths | GivenFile): GivenFile {
+  if (typeof given !== 'string' && !Array.isArray(given)) {
+    return given as GivenFile;
+  }
+  return {path: given as CallPaths};
+}
+
 /**
- * `given` as a file with its mode: as it is, or, a path or a list of them, with
- * the mode `declared`; undefined when nothing says its mode.
+ * `given` as a file with its mode, the one it gives, or else the one
+ * `declared`; undefined when nothing says its mode.
  */
 function statedFile(
   given: CallPaths | GivenFile,
   declared: FileDeclaration | undefined,
-): GivenFile | undefined {
-  if (typeof given !== 'string' && !Array.isArray(given)) {
-    return given as GivenFile;
-  }
-  if (declared === undefined) return undefined;
-  return {mode: declared.mode, path: given as CallPaths};
+): (GivenFile & {readonly mode: Mode}) | undefined {
+  const file = fileOf(given);
+  const mode = file.mode ?? declared?.mode;
+  return mode === undefined ? undefined : {...file, mode};
+}
+
+/** `given`, which lacks its mode, as a call may give it, as JSON. */
+function withMode(given: CallPaths | GivenFile): string {
+  return JSON.stringify({mode: 'in', ...fileOf(given)});
 }
 
 /** A file given the path `host`, absolute, whose base name its place keeps. */

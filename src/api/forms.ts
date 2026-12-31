@@ -1,9 +1,12 @@
 import {
   type CallFile,
   type Envelope,
+  hasInput,
+  hasOutput,
   type Json,
   type Kind,
   NAME,
+  REFERENCE,
   type Report,
   type Status,
   type Targets,
@@ -19,8 +22,9 @@ import {article, isKind, isMode, isObject, refuseKeys} from './util.js';
 
 /**
  * `json` as an envelope that is sent: `files`, each by a file's name, with its
- * `mode`, its `base`, and its `kind`, which an `in` and a `replace` have, the
- * kind of their content; and `args`, an object. Throws TypeError for the first
+ * `mode`, its `base`, its `ref`, if it is given as a reference, and its `kind`,
+ * which an `in` and a `replace` given no `ref` have, the kind of their content;
+ * and `args`, an object. Throws TypeError for the first
  * problem.
  */
 export function readEnvelope(json: unknown): Envelope {
@@ -99,8 +103,8 @@ export function readTrace(json: unknown): Trace {
 
 /**
  * Whether a report fits the run of `files`: each output an `out` or `replace`
- * file's, of the kind it is, if it has one; and if the run succeeded, every
- * such file has one. Throws, listing every problem.
+ * file's, not given as a reference, of the kind it is, if it has one; and if
+ * the run succeeded, every such file has one. Throws, listing every problem.
  */
 export function checkReport(
   report: Report,
@@ -108,12 +112,14 @@ export function checkReport(
 ): void {
   const problems: string[] = [];
   const given = new Map(
-    Object.entries(files).filter(([, {mode}]) => mode !== 'in'),
+    Object.entries(files).filter(([, file]) => hasOutput(file)),
   );
   for (const [name, {kind}] of Object.entries(report.outputs)) {
     const file = given.get(name);
     if (file === undefined) {
-      problems.push(`${name}: is no \`out\` or \`replace\` file of the run`);
+      problems.push(
+        `${name}: is no \`out\` or \`replace\` file the run gives back`,
+      );
     } else if (file.kind !== undefined && kind !== file.kind) {
       problems.push(
         `${name}: is ${article(file.kind)}, given back as ${article(kind)}`,
@@ -155,13 +161,13 @@ function missingOutputs(report: Report, names: readonly string[]): string[] {
 }
 
 /**
- * The kind of what each `in` and `replace` file of an envelope holds, by its
- * name.
+ * The kind of what each file of an envelope whose content goes with it holds,
+ * by its name.
  */
 export function inputKinds(envelope: Envelope): Map<string, Kind> {
   const kinds = new Map<string, Kind>();
-  for (const [name, {mode, kind}] of Object.entries(envelope.files)) {
-    if (mode !== 'out') kinds.set(name, kind as Kind);
+  for (const [name, file] of Object.entries(envelope.files)) {
+    if (hasInput(file)) kinds.set(name, file.kind as Kind);
   }
   return kinds;
 }
@@ -181,17 +187,25 @@ function checkFileName(name: string, at: string): void {
   }
 }
 
-/** A file of an envelope: its `mode`, its `base` and its `kind`. */
+/** A file of an envelope: its `mode`, its `base`, its `ref` and its `kind`. */
 function checkFile(file: unknown, at: string): void {
-  const {mode, base, kind, ...others} = record(file, at);
+  const {mode, base, ref, kind, ...others} = record(file, at);
   refuseKeys(others, at);
   if (!isMode(mode)) {
     throw new TypeError(`${at}: \`mode\` is "in", "out" or "replace"`);
   }
   checkBase(base, at);
-  // An `out` has no content, so its kind is what the agent must leave, if the
-  // call says.
-  if (mode !== 'out' || kind !== undefined) checkKind(kind, at);
+  if (ref !== undefined) checkRef(ref, at);
+  // Without content, its kind is what the agent, or the call, says it is, if
+  // either does.
+  const isSent = mode !== 'out' && ref === undefined;
+  if (isSent || kind !== undefined) checkKind(kind, at);
+}
+
+function checkRef(ref: unknown, at: string): void {
+  if (typeof ref !== 'string' || !REFERENCE.test(ref)) {
+    throw new TypeError(`${at}: \`ref\` is a reference, <scheme>:<rest>`);
+  }
 }
 
 function checkKind(kind: unknown, at: string): void {

@@ -5,8 +5,8 @@
  * agent runs.
  */
 export {
-  type AdmittedTaf,
-  admitTaf,
+  type AdmittedTafCall,
+  admitTafCall,
   type Context,
   initDecision,
   type PlacedTaf,

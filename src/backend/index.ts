@@ -5,7 +5,7 @@
  */
 export {
   type Admitted,
-  admit,
+  admitCall,
   type Collected,
   type Placed,
   placesUnder,

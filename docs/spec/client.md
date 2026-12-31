@@ -301,6 +301,9 @@ tau run plan-trip wishes=wishes.md trip=portugal itinerary=itinerary.md \
 
 - `name=value` gives `value`, a string: to a file the agent declares, as its path, relative to the
   working directory; to anything else, as an arg.
+- A declared file's value that begins as a reference does, `<scheme>:`, is one, as in
+  `repo=vol:data` (see [References](calls.md#references)); a path that begins so is given after
+  `./`, as `./notes:old.md`.
 - `name:=json` gives the JSON `json`, parsed: to a declared file, as it is given in a call, a path,
   a list of paths, or the file with its mode; to anything else, as an arg.
 - A declared file given `=` more than once is given the list of its paths, in order. Any other name

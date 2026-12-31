@@ -1,5 +1,5 @@
 import {type Json} from '../../api/index.js';
-import {type Admitted, admit, type Placed} from '../../backend/index.js';
+import {type Admitted, admitCall, type Placed} from '../../backend/index.js';
 import {TAF_RUN, TAF_SKIP} from '../format/model.js';
 import type {Expanded} from '../format/placeholders.js';
 import {
@@ -22,7 +22,7 @@ import {
  * A call of a TAF the runner admitted: checked against the TAF, before any file
  * arrives.
  */
-export interface AdmittedTaf extends Admitted {
+export interface AdmittedTafCall extends Admitted {
   readonly taf: Taf;
   place(places: {readonly [name: string]: string}): PlacedTaf;
 }
@@ -66,12 +66,12 @@ export interface Rendered extends Expanded {
  * against the TAF, as from a client the runner does not trust. Throws when the
  * call cannot run as declared, before the runner need take any file.
  */
-export function admitTaf(
+export function admitTafCall(
   taf: Taf,
   envelope: unknown,
   name?: string,
-): AdmittedTaf {
-  const admitted = admit(envelope, describeTaf(taf, name));
+): AdmittedTafCall {
+  const admitted = admitCall(envelope, describeTaf(taf, name));
   checkTafCall(admitted.envelope);
   return {
     ...admitted,

@@ -430,6 +430,10 @@ function jobOf(agent: Agent, call: ResolvedCall): {job: Job; targets: Targets} {
   const targets: Record<string, string> = {};
   for (const [name, file] of Object.entries(call.files)) {
     const at = call.paths[name];
+    if (file.ref !== undefined) {
+      files[name] = file;
+      continue;
+    }
     if (file.mode !== 'in' && at !== undefined) targets[name] = at as string;
     if (file.mode === 'out') {
       files[name] = file;

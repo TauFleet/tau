@@ -15,8 +15,8 @@ import {unpackCall} from '../../wire-tar/index.js';
 import {unpackTaf} from '../format/bundle.js';
 import {describeTaf, type Taf} from '../format/taf.js';
 import {
-  type AdmittedTaf,
-  admitTaf,
+  type AdmittedTafCall,
+  admitTafCall,
   type PlacedTaf,
   type Rendered,
 } from '../runner/runner.js';
@@ -104,16 +104,16 @@ export class FakeTafBackend extends FakeBackend implements TafBackend {
   ): Promise<string> {
     return this.start(name, async work => {
       const taf = await tafOf(work);
-      let admitted: AdmittedTaf | undefined;
+      let admitted: AdmittedTafCall | undefined;
       let places: {readonly [name: string]: string} = {};
       await unpackCall(call, {
         place(envelope) {
-          admitted = admitTaf(taf, envelope, name);
+          admitted = admitTafCall(taf, envelope, name);
           places = placesUnder(path.join(work, 'files'), admitted.envelope);
           return places;
         },
       });
-      const placed = (admitted as AdmittedTaf).place(places);
+      const placed = (admitted as AdmittedTafCall).place(places);
       const rendered = placed.render();
       return {
         placed,

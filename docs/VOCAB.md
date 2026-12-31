@@ -28,9 +28,10 @@ use these, and no others.
 | **run** | One run of an agent, for one call. |
 | **submitter** | The caller that submitted a run, whose run it is: it, and whomever it acts for, reach the run. |
 | **acts for** | What a caller does on another's behalf, as the adaptor says: whom it acts for reaches what it starts, such as a box, for the boxes made for it, or a person, for its programs; a run's agent acts for the run's submitter. |
-| **call** | What a caller gives a run: a path for each file, extra files, and the args. |
+| **call** | What a caller gives a run: a path, or a reference, for each file, extra files, and the args. |
 | **extra file** | A file a call gives the agent that its description does not declare, with its mode, and its kind if any, which the args name. |
 | **path** | Where the caller has a file, relative to its working directory or absolute. |
+| **reference** | What a call may give a file as, in place of a path: `<scheme>:<rest>`, `ref`, which the backend alone understands, such as a volume it keeps; nothing of what it names travels with the call or the result. |
 | **place** | Where the agent sees a file, which the backend chooses, keeping the base name of the file's path. |
 | **placeholder** | `${name}` or `${a.b}`, in a string of the args, which **expanding** replaces: a file by its place, an arg by its value, expanded. |
 | **scope** | What a call's placeholders name, each by its first name: its files and its args, one name naming one thing. |
@@ -65,7 +66,7 @@ use these, and no others.
 | **registry** | The TAFs a backend keeps, each as its agent of a name: **register**, keep one; **unregister**, drop one. |
 | **job** | A run as the client hands it to its adaptor: its agent's name, its envelope, and the paths of its inputs. |
 | **TAF's job** | A job of the agent a TAF is described as, with the TAF. |
-| **envelope** | A call, checked, without the caller's paths: each file's mode, base name and kind, and the args. |
+| **envelope** | A call, checked, without the caller's paths: each file's mode, base name and kind, and its reference, if it is given as one, and the args. |
 | **report** | How a run ended, and the kind of each output it gives back. |
 | **status** | Where a run is: running, until it has a result; then ended, with its latest result's number and how it ended. |
 | **listed run** | A run as its backend lists it: its id, its agent's name, and its status. |

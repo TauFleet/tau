@@ -1,7 +1,14 @@
 import {lstatSync, type Stats, statSync} from 'node:fs';
 import path from 'node:path';
 import {valueLinkProblems} from './links.js';
-import type {CallFile, Envelope, Kind, ResolvedCall, Targets} from './model.js';
+import {
+  type CallFile,
+  type Envelope,
+  hasOutput,
+  type Kind,
+  type ResolvedCall,
+  type Targets,
+} from './model.js';
 import {messageOf} from './util.js';
 
 /**
@@ -73,7 +80,8 @@ export function checkTargets(targets: Targets): void {
  * file of `call`, fit it. Each place is absolute and ends in its file's base
  * name; each `in` and `replace` place holds what its path did, a file or a
  * directory as its kind says, which holds what a path may (see
- * `valueProblems`); and each `out` place lies in a directory that exists.
+ * `valueProblems`); and each `out` place lies in a directory that exists. What
+ * is at the place of a file given as a reference is the backend's to know.
  * Throws, listing every problem.
  */
 export function checkPlaced(
@@ -81,7 +89,7 @@ export function checkPlaced(
   places: {readonly [name: string]: string},
 ): void {
   const problems: string[] = [];
-  for (const [name, {mode, kind, base}] of Object.entries(call.files)) {
+  for (const [name, {mode, kind, base, ref}] of Object.entries(call.files)) {
     const place = places[name];
     if (place === undefined) {
       problems.push(`${name}: has no place`);
@@ -93,6 +101,7 @@ export function checkPlaced(
       );
       continue;
     }
+    if (ref !== undefined) continue;
     if (mode !== 'out') {
       problems.push(...named(name, valueProblems(place, kind)));
       continue;
@@ -109,22 +118,23 @@ export function checkPlaced(
 
 /**
  * When the run ends, on the backend, if the agent returned normally: whether it
- * left what the call asks. What is at each `out` and `replace` file's place, in
- * `places`, is a file or a directory as its kind says, and holds what a path
- * may (see `valueProblems`). Throws, listing every problem.
+ * left what the call asks. What is at the place, in `places`, of each `out` and
+ * `replace` file, but one given as a reference, is a file or a directory as its
+ * kind says, and holds what a path may (see `valueProblems`). Throws, listing
+ * every problem.
  */
 export function checkOutputs(
   call: Pick<Envelope, 'files'>,
   places: {readonly [name: string]: string},
 ): void {
   const problems: string[] = [];
-  for (const [name, {mode, kind}] of Object.entries(call.files)) {
-    if (mode === 'in') continue;
+  for (const [name, file] of Object.entries(call.files)) {
+    if (!hasOutput(file)) continue;
     const place = places[name];
     if (place === undefined) {
       problems.push(`${name}: has no place`);
     } else {
-      problems.push(...named(name, valueProblems(place, kind)));
+      problems.push(...named(name, valueProblems(place, file.kind)));
     }
   }
   if (problems.length > 0) {
@@ -144,10 +154,10 @@ export function fittingOutputs(
   call: Pick<Envelope, 'files'>,
   places: {readonly [name: string]: string},
 ): string[] {
-  const fits = (name: string, {mode, kind}: CallFile): boolean => {
+  const fits = (name: string, file: CallFile): boolean => {
     const place = places[name];
-    if (mode === 'in' || place === undefined) return false;
-    return valueProblems(place, kind).length === 0;
+    if (!hasOutput(file) || place === undefined) return false;
+    return valueProblems(place, file.kind).length === 0;
   };
   return Object.entries(call.files)
     .filter(([name, file]) => fits(name, file))

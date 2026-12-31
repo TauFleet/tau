@@ -1,14 +1,15 @@
 import path from 'node:path';
 import {checkEnvelope, scopeOfCall} from '../api/call.js';
 import {readEnvelope} from '../api/forms.js';
-import type {
-  Agent,
-  CallFile,
-  Envelope,
-  Json,
-  Outcome,
-  Output,
-  Report,
+import {
+  type Agent,
+  type CallFile,
+  type Envelope,
+  hasOutput,
+  type Json,
+  type Outcome,
+  type Output,
+  type Report,
 } from '../api/model.js';
 import {
   checkOutputs,
@@ -56,7 +57,8 @@ export interface Admitted {
   /**
    * The run, once the backend placed its files: each `in` and `replace` file's
    * content at its place, and each `out` file's place in a directory that
-   * exists, each place absolute and ending in its file's base name. Throws,
+   * exists, each place absolute and ending in its file's base name. What is at
+   * the place of a file given as a reference is the backend's. Throws,
    * listing every problem, when they are not placed as the call asks.
    */
   place(places: {readonly [name: string]: string}): Placed;
@@ -75,11 +77,12 @@ export interface Placed {
   readonly args: {readonly [name: string]: Json};
   /**
    * The run's report, once it ended as `outcome` says: if it succeeded, the
-   * kind of what the agent left at each `out` and `replace` file's place,
-   * checked as docs/spec/paths.md asks, and where each is, for the backend to
-   * send; if that does not fit, or the run failed, a run that failed, with
-   * why, giving back each output the agent left that fits. It may be
-   * collected again, as the run goes on, each time giving the latest.
+   * kind of what the agent left at each `out` and `replace` file's place, but
+   * one given as a reference, checked as docs/spec/paths.md asks, and where
+   * each is, for the backend to send; if that does not fit, or the run failed,
+   * a run that failed, with why, giving back each output the agent left that
+   * fits. It may be collected again, as the run goes on, each time giving the
+   * latest.
    */
   collect(outcome: Outcome): Collected;
 }
@@ -97,7 +100,7 @@ export interface Collected {
  * does not trust. Throws when the call cannot run as declared, before the
  * backend need take any file.
  */
-export function admit(envelope: unknown, agent: Agent): Admitted {
+export function admitCall(envelope: unknown, agent: Agent): Admitted {
   let given: Envelope;
   try {
     given = readEnvelope(envelope);
@@ -120,7 +123,7 @@ function placed(
   envelope: Envelope,
   places: {readonly [name: string]: string},
 ): Placed {
-  // `admit` refused args whose placeholders do not expand.
+  // `admitCall` refused args whose placeholders do not expand.
   const expanded = expansion(
     envelope.args,
     scopeOfCall(agent, envelope),
@@ -145,9 +148,9 @@ function placed(
       // Every output of a run that succeeded, and each that fits of one
       // that failed.
       const given = result.ok
-        ? Object.entries(envelope.files).flatMap(([name, {mode}]) =>
-            mode === 'in' ? [] : [name],
-          )
+        ? Object.entries(envelope.files)
+            .filter(([, file]) => hasOutput(file))
+            .map(([name]) => name)
         : fittingOutputs(envelope, places);
       const outputs: Record<string, Output> = {};
       const sources: Record<string, string> = {};

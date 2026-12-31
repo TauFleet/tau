@@ -431,6 +431,17 @@ test('a call is given as pairs, a declared file its path, or its paths, an arg a
     stderr: '',
   });
   assert.equal(readFileSync(path.join(pairs, 'new.txt'), 'utf8'), 'a.md\n');
+  // A file's value that begins with a scheme is a reference; after ./, a path.
+  const asked = ['check', 'sort', 'out=x', 'count:=1'];
+  const ref = await tau([...asked, 'notes=vol:a.md'], {cwd: pairs});
+  assert.deepEqual(ref, {
+    code: 0,
+    stdout: 'sort: the call fits the agent\n',
+    stderr: '',
+  });
+  const colon = await tau([...asked, 'notes=./vol:a.md'], {cwd: pairs});
+  assert.equal(colon.code, 3);
+  assert.match(colon.stderr, /notes: \S+\/pairs\/vol:a\.md does not exist/u);
   // A string where the schema asks a number is the call's, refused.
   const unfit = await tau(['check', 'sort', 'notes=a.md', 'out=x', 'count=3'], {
     cwd: pairs,
@@ -445,6 +456,7 @@ test('a call is given as pairs, a declared file its path, or its paths, an arg a
   for (const argv of [
     ['run', 'sort', 'notes=a.md', 'out=x', 'count:=1', 'count:=2'],
     ['run', 'sort', 'notes=a.md', 'notes:=["b.md"]', 'out=x', 'count:=1'],
+    ['run', 'sort', 'notes=a.md', 'notes=vol:b', 'out=x', 'count:=1'],
     ['run', 'sort', 'count:=nope'],
     ['run', 'sort', '=a'],
     ['run', 'sort', 'a'],

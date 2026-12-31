@@ -40,7 +40,8 @@ so that they can do it as well as they know how.
   by name, each with its `mode`; its `base`, the base name its place keeps (see
   [Calls](calls.md#places)), not empty, not `.` or `..`, with no `/` and no NUL; and its `kind`,
   `file` or `dir`, which an `in` and a `replace` have, the kind of what is at its path, and an `out`
-  may, as what the agent must leave; and `args`, as the caller gave them, their placeholders not
+  may, as what the agent must leave; and, of a file given as a [reference](calls.md#references), its
+  `ref`, and its `kind` only if the agent or the call says it; and `args`, as the caller gave them, their placeholders not
   yet expanded. Nothing else: the caller's paths stay the caller's.
 
   ```json
@@ -55,14 +56,15 @@ so that they can do it as well as they know how.
   ```
 
 - **The job**: what the client hands its adaptor: the agent's name; the envelope; and the caller's
-  path of each `in` and `replace` file, or, for an `in`, its paths.
+  path of each `in` and `replace` file, or, for an `in`, its paths; none for one given as a
+  reference, which the envelope has.
 - **The targets**: where the client asks its adaptor to put a run's outputs: a path of the
   caller's for each `out` and `replace` file whose output it wants, by the file's name, its
   **target** (see [Later results](calls.md#later-results)).
 - **The report**: how a run ended, and what it gives back: `ok`, whether it succeeded; `text`, the
   agent's final text, empty when it gave none; `failure`, why it failed, only when it did; and
   `outputs`, by the name of each `out` and `replace` file it gives back, its `kind`. A run that
-  succeeded gives back every one; one that failed gives back any of them its backend finds worth
+  succeeded gives back every one, but those given as references; one that failed gives back any of them its backend finds worth
   giving, such as what tells why it failed, or none.
 
   ```json

@@ -7,9 +7,9 @@ sends back. It works on JSON and paths: moving the files is the backend's, which
 helpers can do for it (see [Protocol](protocol.md#transfer)).
 
 ```ts
-import { admit, placesUnder } from "@sleepymug/tau/backend";
+import { admitCall, placesUnder } from "@sleepymug/tau/backend";
 
-const admitted = admit(envelope, agent);           // or refuse, before any file comes
+const admitted = admitCall(envelope, agent);       // or refuse, before any file comes
 const places = placesUnder(`${work}/files`, admitted.envelope);
 // … each `in` and `replace` file's content goes to its place, as it comes …
 const placed = admitted.place(places);
@@ -17,11 +17,16 @@ const placed = admitted.place(places);
 const { report, sources } = placed.collect({ ok, text, failure });   // send these back
 ```
 
-- **Admit a call.** `admit(envelope, agent)` checks the envelope's form, and checks it against
+- **Admit a call.** `admitCall(envelope, agent)` checks the envelope's form, and checks it against
   `agent`, the description of the agent the call names, as from a client the backend does not
   trust: each file's mode and kind against what the description declares, each extra file's name,
   the args against the schema, and their placeholders (see [Calls](calls.md)). It throws when the
   call cannot run as declared, before the backend need take any file.
+- **Find what the references name.** A file of the admitted envelope with a `ref` came with no
+  content (see [References](calls.md#references)). What it names is the backend's to find, and to
+  give the agent at the file's place, such as by mounting it; a backend refuses a reference it
+  cannot, or its agent finds nothing there. The other helpers pass such a file by: they check that
+  it has a place, not what is there, and collect nothing from it.
 - **Place the files.** The backend chooses each file's place, absolute and ending in its file's base
   name (`placesUnder(dir, envelope)` gives `<dir>/<name>/<base>`), puts each `in` and `replace`
   file's content there, and makes the directory of each `out` file's place.

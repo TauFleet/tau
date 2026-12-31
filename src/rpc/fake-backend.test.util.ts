@@ -15,7 +15,7 @@ import type {
 import {compareText, messageOf} from '../api/util.js';
 import {
   type Admitted,
-  admit,
+  admitCall,
   type Placed,
   placesUnder,
 } from '../backend/backend.js';
@@ -110,7 +110,7 @@ export class FakeBackend implements Backend {
       let places: {readonly [name: string]: string} = {};
       await unpackCall(call, {
         place(envelope) {
-          admitted = admit(envelope, agent.agent);
+          admitted = admitCall(envelope, agent.agent);
           places = placesUnder(work, admitted.envelope);
           return places;
         },

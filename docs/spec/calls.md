@@ -1,9 +1,9 @@
 # Calls
 
-A run takes a **call** of an agent: a path for each of the files its description declares, and for
-any other the caller gives the agent, and the args (see [Agents](agents.md)). It gives back the
-agent's final text and, if it succeeds, what the agent left at its `out` and `replace` files (see
-[Results](results.md)).
+A run takes a **call** of an agent: a path, or a reference, for each of the files its description
+declares, and for any other the caller gives the agent, and the args (see [Agents](agents.md)). It
+gives back the agent's final text and, if it succeeds, what the agent left at its `out` and
+`replace` files (see [Results](results.md)).
 
 ## Syntax
 
@@ -11,8 +11,9 @@ A call is JSON:
 
 ```
 call  := {"files": {name: file, …}, "args": {name: json, …}}
-file  := paths | {"mode": mode, "path": paths, "kind": kind}
+file  := paths | {"mode": mode, "path": paths, "kind": kind} | {"mode": mode, "ref": ref, "kind": kind}
 paths := path | [path, …]
+ref   := "<scheme>:<rest>"
 ```
 
 - `files` gives a path for each file the agent declares, and may give others, **extra files**. A
@@ -20,13 +21,15 @@ paths := path | [path, …]
   and with a base name, which its place keeps, as the root has none.
   An `in` file whose kind is not `file` may be given a list of paths instead, whose base names
   differ: the agent sees one directory, holding what is at each path under its base name.
+- A **reference**, `ref`, in place of a path, names what the backend finds itself, such as a volume
+  it keeps (see [References](#references)). A string alone is always a path.
 - A call that starts a run whose result is asked for later (see [Later results](#later-results))
   may leave out the path of an `out` file: a declared one it leaves out altogether, an extra one
   it gives without its `path`.
 - An extra file is given as an object, with its `mode`, `in`, `out` or `replace`, its `path` or
-  paths, and, optionally, its `kind`, `file` or `dir`; without one, it may be either. A declared
-  file may be given so too, its `mode` the one the agent declares, and its `kind`, if given, the
-  declared one, or either when the agent declares none.
+  paths, or its `ref`, and, optionally, its `kind`, `file` or `dir`; without one, it may be either.
+  A declared file may be given so too, its `mode`, if given, the one the agent declares, and its
+  `kind`, if given, the declared one, or either when the agent declares none.
 - An extra file is named as any file is, in the call's scope, where no arg, declared or given,
   has its name (see [Placeholders](placeholders.md)).
 - `args` are any JSON object that fits the schema (see [Agents](agents.md)). They hold no file:
@@ -73,13 +76,33 @@ asks for it, before it puts anything. Anything else a run changes, it changes th
 backend gives the agent, such as a service it reaches, which takes effect when done, and stays if
 the run fails.
 
+## References
+
+A file may be given as a reference, `<scheme>:<rest>`, in place of a path: the scheme letters,
+digits, `+`, `.` and `-`, starting with a letter, and the rest not empty.
+
+```json
+{ "files": { "repo": { "ref": "vol:data" }, "rules": "style.md" } }
+```
+
+What it names, and which schemes there are, is the backend's to say. The client passes it on as it
+is: it neither looks for what it names nor copies it, either way. The backend gives the agent what
+it names, at the file's place, or refuses the call, as for a scheme it does not know.
+
+- To the agent it is a file as any other: it sees it at its place, and does with it what its mode
+  says.
+- What the agent does at the place of an `out` or a `replace` file given so, it does to what the
+  reference names, as it does it, and it stays if the run fails. The result gives nothing back for
+  it, so it has no target.
+- What a path may hold (see [Paths](paths.md)) is not asked of what a reference names.
+
 ## Places
 
 The agent sees each file of the call at a **place** of its own, which keeps the base name of the
-caller's path, or, for an `in` file given a list of paths, or an `out` file given no path (see
-[Later results](#later-results)), the file's name: the caller's own file or directory, at its path
-or wherever the runtime gives it, or a copy. Where each place is, is the backend's to choose, and
-the agent learns it from the backend: the args name places, once expanded (see
+caller's path, or, for an `in` file given a list of paths, an `out` file given no path (see
+[Later results](#later-results)), or a file given as a [reference](#references), the file's name:
+the caller's own file or directory, at its path or wherever the runtime gives it, or a copy. Where
+each place is, is the backend's to choose, and the agent learns it from the backend: the args name places, once expanded (see
 [Placeholders](placeholders.md)), and how else the agent finds them is the backend's.
 
 ## Later results

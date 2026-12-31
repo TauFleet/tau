@@ -15,6 +15,7 @@ import type {
   Agent,
   AgentList,
   Call,
+  CallFile,
   Job,
   ListedRun,
   Numbered,
@@ -310,6 +311,51 @@ test('an `in` given several paths is a directory holding each, extra files trave
   );
 });
 
+test('a file given as a reference goes to the backend as it is given, with nothing of it, and nothing of it comes back', async () => {
+  const caller = home('home-refs');
+  const jobs: Job[] = [];
+  const agent: LoopbackAgent = {
+    agent: {
+      name: 'fix',
+      files: {
+        repo: {kind: 'dir', mode: 'replace', description: 'What to fix.'},
+        loud: {kind: 'file', mode: 'out', description: 'What changed.'},
+      },
+    },
+    async run({placed}) {
+      // What the backend knows by the reference.
+      const {ref} = placed.envelope.files.repo as CallFile;
+      writeFileSync(placed.places.loud as string, `fixed ${ref}`);
+      return {ok: true, text: ''};
+    },
+  };
+  const adaptors = {loopback: recording(loopback(agent), jobs)};
+  const client = createClient({adaptors});
+  const call: Call = {
+    files: {repo: {ref: 'vol:data'}, loud: 'out/loud.txt'},
+  };
+  const run = await client.start('fix', call, {cwd: caller});
+  assert.deepEqual(await run.finish(), {result: 1, ok: true, text: ''});
+  assert.equal(
+    readFileSync(path.join(caller, 'out', 'loud.txt'), 'utf8'),
+    'fixed vol:data',
+  );
+  const [job] = jobs as [Job];
+  assert.deepEqual(job.envelope.files.repo, {
+    mode: 'replace',
+    kind: 'dir',
+    base: 'repo',
+    ref: 'vol:data',
+  });
+  assert.deepEqual(job.inputs, {});
+  // It has no output to put anywhere.
+  await assert.rejects(
+    run.result({targets: {repo: 'out/repo'}, cwd: caller}),
+    /the run gave nothing back for repo; it gave back loud$/u,
+  );
+  await run.release();
+});
+
 test('a run whose agent fails, or does not leave what the call asks, fails, and puts nothing', async () => {
   const caller = home('home-fails');
   const lazy: LoopbackAgent = {
@@ -389,7 +435,7 @@ test("the call and the caller's paths are checked before the run goes anywhere",
   }
   await assert.rejects(
     client.start('edit', files({rules: {$in: 'style.md'}}), {cwd: caller}),
-    /^TypeError: the call is malformed:\n {2}rules: \{"\$in":"style\.md"\} is neither a path, a list of paths, nor a file with its mode, \{mode, path, kind\}, whose path only an `out` may leave out$/u,
+    /^TypeError: the call is malformed:\n {2}rules: \{"\$in":"style\.md"\} is neither a path, a list of paths, nor a file, \{mode, path, kind\} or \{mode, ref, kind\}, whose path only an `out` may leave out$/u,
   );
   await assert.rejects(
     client.start('edit', {files: CALL.files}, {cwd: caller}),

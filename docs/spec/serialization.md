@@ -4,8 +4,8 @@ How an adaptor carries a run to its backend, and back, is its own (see
 [Protocol](protocol.md)). This is one way, which `@sleepymug/tau/wire-tar` writes and reads, and
 the rpc and loopback adaptors use: a **call**, its envelope and the content of the files the agent
 reads, and a **result**, its report and the content the agent left at its `out` and `replace` files,
-each as a tar archive. Each stands alone: a result is read without its call. Neither names the
-agent: what carries a call names it beside the archive, as the rpc adaptor's submit does.
+each as a tar archive, but for what a [reference](calls.md#references) names. Each stands alone: a
+result is read without its call. Neither names the agent: what carries a call names it beside the archive, as the rpc adaptor's submit does.
 
 Each is an **archive**, written and read in one pass, so a large file never has to be held whole.
 `packCall(job)` writes a call from the caller's paths; `unpackCall(bytes, { place })` reads
@@ -49,7 +49,8 @@ archive so restricted, in one pass, for other archives of the same form, such as
   "files": {
     "notes":  { "mode": "in",    "kind": "file", "base": "notes.txt" },
     "site":   { "mode": "replace", "kind": "dir",  "base": "site" },
-    "counts": { "mode": "out",                   "base": "counts.txt" }
+    "counts": { "mode": "out",                   "base": "counts.txt" },
+    "data":   { "mode": "in",                    "base": "data", "ref": "vol:data" }
   },
   "args": { "top": 10 }
 }
@@ -57,15 +58,16 @@ archive so restricted, in one pass, for other archives of the same form, such as
 
 - `files` has each file of the call, by its name, in place of its path, the caller's paths staying
   the caller's: its `mode`, as the agent declares it, or the call gives it for an extra file; its
-  `base`, the base name of its path, or, for an `in` file given a list of paths, or an `out` given
-  none, its name, which
-  its place keeps (see [Calls](calls.md#places)): not empty, not `.` or `..`, with no `/` and no NUL;
+  `base`, the base name of its path, or, for an `in` file given a list of paths, an `out` given
+  none, or a file given as a reference, its name, which its place keeps (see
+  [Calls](calls.md#places)): not empty, not `.` or `..`, with no `/` and no NUL;
   and its `kind`, `file` or `dir`: for an `in` or a `replace`, what its content is, so that a call
   that does not fit the agent can be refused before its content is read; for an `out`, optional,
   what the agent leaves there, as the agent or the call says. An `in` file given a list of paths is
   a `dir`, holding what is at each path under its base name. Each `in` and `replace` file has its
   content in the archive, at `files/<name>`; an `out` has none, since what its place holds at
-  first is not specified.
+  first is not specified. A file given as a reference has it, `ref`, as the caller gave it, and no
+  content; its `kind` is optional, what the agent or the call says it is.
 - `args` are the call's args, as the caller gave them, their placeholders not yet expanded.
 
 `call.json` comes first, so that the backend can check the call against its agent before it reads
@@ -101,8 +103,9 @@ each `out` and `replace` file, and no other key:
   `failure` says why the run failed, and is there only when it did.
 - `outputs` has what the agent left at the place of each `out` and `replace` file, by the file's
   name: its `kind`, `file` or `dir`, and its content, at `files/<name>`.
-- When the run succeeded, there is an output for every `out` and `replace` file of the call, of the
-  kind [Paths](paths.md) asks. When it failed, there are outputs for any of them, or none, as its
+- There is none for a file given as a reference.
+- When the run succeeded, there is an output for every other `out` and `replace` file of the call,
+  of the kind [Paths](paths.md) asks. When it failed, there are outputs for any of them, or none, as its
   backend gives them back (see [Protocol](protocol.md)).
 
 Every content in the archive is an output's.

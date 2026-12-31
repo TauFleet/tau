@@ -9,6 +9,7 @@ import {
   type Json,
   NAME,
   readCall,
+  REFERENCE,
   type Trace,
 } from '../api/index.js';
 import type {Adaptor} from '../adaptor/index.js';
@@ -72,6 +73,8 @@ const USAGE = [
   'JSON; a declared file named again, a list of paths. The rest of a call, such as an extra file, goes',
   'as JSON, {"files": {...}, "args": {...}}: --call <file>, - for stdin, or --call-json \'<json>\',',
   'which the pairs add to. Its paths are relative to the working directory.',
+  "A declared file's value <scheme>:<rest>, such as repo=vol:data, is no path but a reference, to what",
+  'the backend has; a path that begins so is given as ./<path>.',
   'result and finish keep nothing of the call: they put the outputs of the files they are given pairs',
   'for, name=path, out or replace, and no other.',
   '`tau usage <agent>` shows the pairs an agent takes. Several runs, or calls made from data, are a',
@@ -697,9 +700,9 @@ function targetsOf(command: Command): {targets?: {[name: string]: string}} {
 /**
  * The call `command` gives, of an agent that declares `files`: its JSON, if
  * any, and then its pairs, each replacing what the JSON gives its name: a
- * declared file's in `files`, given a path, or, named more than once, a list of
- * paths, or its JSON; anything else's in `args`. Read as `readCall` reads a
- * call.
+ * declared file's in `files`, given a path or a reference, or, named more than
+ * once, a list of paths, or its JSON; anything else's in `args`. Read as
+ * `readCall` reads a call.
  */
 async function callOf(
   command: Command,
@@ -715,11 +718,12 @@ async function callOf(
     named.set(pair.name, [...(named.get(pair.name) ?? []), pair]);
   }
   for (const [name, pairs] of named) {
+    const [pair] = pairs as [Pair];
     const file = Object.hasOwn(declared, name);
     if (pairs.length === 1) {
-      (file ? given : more)[name] = (pairs[0] as Pair).value;
-    } else if (file && pairs.every(pair => !pair.json)) {
-      given[name] = pairs.map(pair => pair.value);
+      (file ? given : more)[name] = file ? fileOf(pair) : pair.value;
+    } else if (file && pairs.every(isPath)) {
+      given[name] = pairs.map(({value}) => value);
     } else {
       throw new UsageError(
         `${name} is given more than once, as only a declared file's paths may be, each ${name}=<path>`,
@@ -727,6 +731,17 @@ async function callOf(
     }
   }
   return readCall({files: given, args: more});
+}
+
+/** Whether a declared file's `pair` gives a path, not JSON or a reference. */
+function isPath({json, value}: Pair): boolean {
+  return !json && !REFERENCE.test(value as string);
+}
+
+/** A declared file as its `pair` gives it: a path, a reference, or its JSON. */
+function fileOf(pair: Pair): Json {
+  if (pair.json || isPath(pair)) return pair.value;
+  return {ref: pair.value};
 }
 
 /**
